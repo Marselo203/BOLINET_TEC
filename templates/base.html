@@ -1,0 +1,89 @@
+{% load static %}
+
+
+<!doctype html>
+<html lang="es" class="h-full">
+<head>
+ 
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>{% block title %}Panel de Reportes{% endblock %}</title>
+ <link href="https://stackpath.bootstrapcdn.com/bootstrap/4.3.1/css/bootstrap.min.css" rel="stylesheet">
+
+  <!-- Agrega jQuery -->
+  <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<!-- Agregar DataTables CSS -->
+<link href="https://cdn.datatables.net/1.11.3/css/jquery.dataTables.min.css" rel="stylesheet">
+
+<!-- Agregar jQuery -->
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+
+<!-- Agregar DataTables JS -->
+<script src="https://cdn.datatables.net/1.11.3/js/jquery.dataTables.min.js"></script>
+
+  <!-- Agrega Bootstrap JS -->
+  <script src="https://stackpath.bootstrapcdn.com/bootstrap/4.3.1/js/bootstrap.min.js"></script>
+  <!-- Tailwind (CDN) — solo para desarrollo -->
+  <script src="https://cdn.tailwindcss.com"></script>
+   <script>
+    // Config opcional de Tailwind para coincidir con la paleta de colores
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            bolivision: {
+              purple: '#5E2D96',  // Morado
+              blue: '#00A7FF',    // Azul
+              green: '#00D17A',   // Verde
+              yellow: '#F6E400',  // Amarillo
+              red: '#FF4C4C',     // Rojo
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- Fuente opcional -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <style> html,body{font-family:Inter,system-ui,Segoe UI,Roboto,Ubuntu,Arial} </style>
+  {% block head %}{% endblock %}
+</head>
+<body class="min-h-full bg-slate-950 text-slate-100">
+  <!-- Navbar -->
+  <header class="border-b border-white/10 bg-slate-950/70 backdrop-blur sticky top-0 z-40">
+    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <a href="/" class="flex items-center gap-3">
+        <img class="h-8 w-8" src="{% static 'img/logo.svg' %}" alt="Logo" onerror="this.style.display='none'">
+        <span class="text-lg font-semibold tracking-tight">Panel de Reportes</span>
+      </a>
+      <nav class="hidden sm:flex items-center gap-6 text-sm">
+         {% if user.is_authenticated %}
+  <span>Hola, {{ user.get_short_name|default:user.username }}</span>
+  <a href="{% url 'password_change' %}">Cambiar contraseña</a>
+  <form action="{% url 'logout' %}" method="post" style="display:inline">{% csrf_token %}
+    <button type="submit">Salir</button>
+  </form>
+{% else %}
+  <a href="{% url 'login' %}">Ingresar</a>
+{% endif %}
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main -->
+  <main class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10">
+    {% block content %}{% endblock %}
+  </main>
+
+  <!-- Footer -->
+  <footer class="mt-10 border-t border-white/10">
+    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 text-sm text-slate-400">
+      © {{ now|date:"Y" }} Reportes. Todos los derechos reservados.
+    </div>
+  </footer>
+
+  {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,116 @@
+{% extends 'tecnica/base_tecnica.html' %}
+
+{% block title %}Detalle Mantenimiento - SIMS Técnica{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">Detalle de Mantenimiento #{{ mantenimiento.id }}</h2>
+        <div>
+            <span class="badge badge-{{ mantenimiento.estado|slugify }}">{{ mantenimiento.get_estado_display }}</span>
+            <a href="{% url 'tecnica:editar_mantenimiento' mantenimiento.pk %}" class="btn btn-primary"
+                style="margin-left: 1rem;">Editar</a>
+        </div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 2rem;">
+        <div>
+            <h3 style="border-bottom: 2px solid #e2e8f0; padding-bottom: 0.5rem;">Información del Equipo</h3>
+            <p><strong>Nombre:</strong> {{ mantenimiento.equipo.nombre }}</p>
+            <p><strong>Marca:</strong> {{ mantenimiento.equipo.marca }}</p>
+            <p><strong>Modelo:</strong> {{ mantenimiento.equipo.modelo }}</p>
+            <p><strong>Serie:</strong> {{ mantenimiento.equipo.serie }}</p>
+            <p><strong>Código:</strong> {{ mantenimiento.equipo.codigo }}</p>
+            <p><strong>Categoría:</strong> {{ mantenimiento.equipo.categoria }}</p>
+            <p><strong>Sub Categoría:</strong> {{ mantenimiento.equipo.sub_categoria }}</p>
+            <p><strong>Ubicación Técnica:</strong> {{ mantenimiento.equipo.ubicacion }}</p>
+            <p><strong>Ciudad:</strong> {{ mantenimiento.equipo.region }}</p>
+            <p><strong>Área:</strong> {{ mantenimiento.equipo.area }}</p>
+            <p><strong>Responsable:</strong> {{ mantenimiento.equipo.responsable }}</p>
+            <p><strong>Estado Equipo:</strong> {{ mantenimiento.equipo.estado_equipo }}</p>
+            <p><strong>Descripción Equipo:</strong> {{ mantenimiento.equipo.descripcion }}</p>
+        </div>
+
+        <div>
+            <h3 style="border-bottom: 2px solid #e2e8f0; padding-bottom: 0.5rem;">Detalles de Asignación</h3>
+            <p><strong>Tipo:</strong> {{ mantenimiento.tipo_mantenimiento }}</p>
+            <p><strong>Asignado por:</strong>
+                {{ mantenimiento.usuario_jefe.first_name }}
+                {{ mantenimiento.usuario_jefe.last_name}}</p>
+            <p><strong>Fecha Asignada:</strong> {{ mantenimiento.fecha_asignada }}</p>
+            <p><strong>Fecha Próxima:</strong> {{ mantenimiento.fecha_proxima }}</p>
+            <p><strong>Fecha Ejecutada:</strong> {{ mantenimiento.fecha_ejecutada }}</p>
+            <p><strong>Hora Inicio:</strong> {{ mantenimiento.hora_inicio }}</p>
+            <p><strong>Hora Fin:</strong> {{ mantenimiento.hora_fin }}</p>
+            <p><strong>Técnicos Asignados:</strong></p>
+            <ul>
+                {% for tec in mantenimiento.tecnicos_asignados.all %}
+                <li>{{ tec.get_full_name|default:tec.username }}</li>
+                {% empty %}
+                <li>Sin asignar</li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+
+    <div style="margin-top: 2rem;">
+        <h3 style="border-bottom: 2px solid #e2e8f0; padding-bottom: 0.5rem;">Reporte Técnico</h3>
+
+        <div style="display: grid; grid-template-columns: 1fr; gap: 1rem;">
+            <div style="background: #f8fafc; padding: 1rem; border-radius: var(--radius);">
+                <strong>Descripción del Mantenimiento:</strong>
+                <p>{{ mantenimiento.descripcion_mantenimiento|default:"-"|linebreaks }}</p>
+            </div>
+
+            <div style="background: #f8fafc; padding: 1rem; border-radius: var(--radius);">
+                <strong>Descripción del Funcionamiento:</strong>
+                <p>{{ mantenimiento.descripcion_funcionamiento|default:"-"|linebreaks }}</p>
+            </div>
+
+            <div style="background: #f8fafc; padding: 1rem; border-radius: var(--radius);">
+                <strong>Procedimientos Realizados:</strong>
+                <p>{{ mantenimiento.procedimientos_realizados|default:"-"|linebreaks }}</p>
+            </div>
+
+            <div style="background: #f8fafc; padding: 1rem; border-radius: var(--radius);">
+                <strong>Observaciones:</strong>
+                <p>{{ mantenimiento.observaciones|default:"-"|linebreaks }}</p>
+            </div>
+
+            <div style="background: #f8fafc; padding: 1rem; border-radius: var(--radius);">
+                <strong>Conclusión:</strong>
+                <p>{{ mantenimiento.conclusion|default:"-"|linebreaks }}</p>
+            </div>
+
+            <div style="background: #f8fafc; padding: 1rem; border-radius: var(--radius);">
+                <strong>Resultados:</strong>
+                <p>{{ mantenimiento.resultados|default:"-"|linebreaks }}</p>
+            </div>
+
+            <div style="background: #f8fafc; padding: 1rem; border-radius: var(--radius);">
+                <strong>Equipo, Material e Insumos:</strong>
+                <p>{{ mantenimiento.equipo_material_insumos|default:"-"|linebreaks }}</p>
+            </div>
+
+            <div style="background: #f8fafc; padding: 1rem; border-radius: var(--radius);">
+                <strong>Contador de Horas:</strong>
+                <p>{{ mantenimiento.contador_horas }}</p>
+            </div>
+
+            <div style="background: #f8fafc; padding: 1rem; border-radius: var(--radius);">
+                <strong>Estado Recepción:</strong>
+                <p>{{ mantenimiento.estado_recepcion|default:"-" }}</p>
+            </div>
+
+            <div style="background: #f8fafc; padding: 1rem; border-radius: var(--radius);">
+                <strong>Estado Entrega:</strong>
+                <p>{{ mantenimiento.get_estado_entrega_display|default:"-" }}</p>
+            </div>
+        </div>
+    </div>
+
+    <div style="margin-top: 2rem; text-align: right;">
+        <a href="{% url 'tecnica:jefe_dashboard' %}" class="btn btn-secondary">Volver al Dashboard</a>
+    </div>
+</div>
+{% endblock %}

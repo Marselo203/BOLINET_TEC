@@ -1,0 +1,64 @@
+{% extends 'tecnica/base_tecnica.html' %}
+
+{% block title %}Dashboard Jefe - SIMS Técnica{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">Panel de Control - Jefe Técnico</h2>
+        <div style="display: flex; gap: 10px;">
+            <a href="{% url 'tecnica:programar_mantenimiento' %}" class="btn btn-primary">+ Programar Mantenimiento</a>
+            <a href="{% url 'tecnica:inventario_list' %}" class="btn btn-primary" style="background-color: #0ea5e9;">+
+                Inventario</a>
+            <a href="{% url 'tecnica:crear_usuario_tecnico' %}" class="btn btn-secondary">+ Nuevo Técnico</a>
+        </div>
+    </div>
+
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Equipo</th>
+                    <th>Tipo</th>
+                    <th>Técnicos</th>
+                    <th>Fecha Asignada</th>
+                    <th>Estado</th>
+                    <th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for mant in mantenimientos %}
+                <tr>
+                    <td>#{{ mant.id }}</td>
+                    <td>{{ mant.equipo }}</td>
+                    <td>{{ mant.tipo_mantenimiento }}</td>
+                    <td>
+                        {% for tec in mant.tecnicos_asignados.all %}
+                        <span style="display: block; font-size: 0.85em;">• {{ tec.first_name }} {{ tec.last_name }}
+                        </span>
+                        {% empty %}
+                        <span style="color: #94a3b8;">Sin asignar</span>
+                        {% endfor %}
+                    </td>
+                    <td>{{ mant.fecha_asignada|date:"d M Y" }}</td>
+                    <td>
+                        <span class="badge badge-{{ mant.estado|slugify }}">{{ mant.get_estado_display }}</span>
+                    </td>
+                    <td>
+                        <a href="{% url 'tecnica:detalle_mantenimiento' mant.pk %}" class="btn btn-secondary"
+                            style="padding: 0.25rem 0.5rem; font-size: 0.875rem;">Ver</a>
+                        <a href="{% url 'tecnica:editar_mantenimiento' mant.pk %}" class="btn btn-primary"
+                            style="padding: 0.25rem 0.5rem; font-size: 0.875rem;">Editar</a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" style="text-align: center; padding: 2rem;">No hay mantenimientos registrados.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

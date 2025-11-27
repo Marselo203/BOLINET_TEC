@@ -1,0 +1,20 @@
+Django
+gunicorn
+psycopg2-binary
+python-dotenv
+Pillow
+django-select2
+# Scraper
+pandas
+selenium
+webdriver-manager
+openpyxl
+reportlab
+# OCR e imagen
+pytesseract
+opencv-python-headless
+djangorestframework
+django-crontab
+setx TIGO_EMAIL "mary.herrera@redbolivision.tv.bo"
+setx TIGO_PASSWORD "Galavision2020"
+setx ENTEL_URL "https://micuenta.entel.bo/"

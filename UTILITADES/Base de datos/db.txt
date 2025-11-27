@@ -1,0 +1,1560 @@
+--
+-- PostgreSQL database dump
+--
+
+\restrict 3K37G5Ju8UruvcRshH7jMysJdlf3QbmM2avX7znPOZGcx9emNxYuYUi5H3LhhD2
+
+-- Dumped from database version 16.10
+-- Dumped by pg_dump version 16.10
+
+-- Started on 2025-11-13 06:57:07
+
+SET statement_timeout = 0;
+SET lock_timeout = 0;
+SET idle_in_transaction_session_timeout = 0;
+SET client_encoding = 'UTF8';
+SET standard_conforming_strings = on;
+SELECT pg_catalog.set_config('search_path', '', false);
+SET check_function_bodies = false;
+SET xmloption = content;
+SET client_min_messages = warning;
+SET row_security = off;
+
+--
+-- TOC entry 216 (class 1259 OID 16417)
+-- Name: accesorio_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+CREATE SEQUENCE public.accesorio_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE public.accesorio_id_seq OWNER TO postgres;
+
+--
+-- TOC entry 218 (class 1259 OID 16423)
+-- Name: area_id_area_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+CREATE SEQUENCE public.area_id_area_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE public.area_id_area_seq OWNER TO postgres;
+
+--
+-- TOC entry 236 (class 1259 OID 16471)
+-- Name: celulares_camco_id_celcom_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+CREATE SEQUENCE public.celulares_camco_id_celcom_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE public.celulares_camco_id_celcom_seq OWNER TO postgres;
+
+--
+-- TOC entry 240 (class 1259 OID 16484)
+-- Name: consumos_consumo_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+CREATE SEQUENCE public.consumos_consumo_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE public.consumos_consumo_id_seq OWNER TO postgres;
+
+--
+-- TOC entry 242 (class 1259 OID 16490)
+-- Name: cuentas_cuenta_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+CREATE SEQUENCE public.cuentas_cuenta_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE public.cuentas_cuenta_id_seq OWNER TO postgres;
+
+--
+-- TOC entry 244 (class 1259 OID 16494)
+-- Name: dispositivos_tecnica_id_disp_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+CREATE SEQUENCE public.dispositivos_tecnica_id_disp_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE public.dispositivos_tecnica_id_disp_seq OWNER TO postgres;
+
+--
+-- TOC entry 253 (class 1259 OID 16526)
+-- Name: en_de_coder_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+CREATE SEQUENCE public.en_de_coder_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE public.en_de_coder_id_seq OWNER TO postgres;
+
+SET default_tablespace = '';
+
+SET default_table_access_method = heap;
+
+--
+-- TOC entry 254 (class 1259 OID 16527)
+-- Name: tarjetas_videos; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.tarjetas_videos (
+    id_tvideo bigint NOT NULL,
+    marca text,
+    modelo text,
+    vram text,
+    serie text,
+    estado text,
+    comprado_en date,
+    region_id bigint,
+    responsable_id bigint,
+    area_id bigint
+);
+
+
+ALTER TABLE public.tarjetas_videos OWNER TO postgres;
+
+--
+-- TOC entry 255 (class 1259 OID 16532)
+-- Name: gpu_id_gpu_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+CREATE SEQUENCE public.gpu_id_gpu_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE public.gpu_id_gpu_seq OWNER TO postgres;
+
+--
+-- TOC entry 5140 (class 0 OID 0)
+-- Dependencies: 255
+-- Name: gpu_id_gpu_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: postgres
+--
+
+ALTER SEQUENCE public.gpu_id_gpu_seq OWNED BY public.tarjetas_videos.id_tvideo;
+
+
+--
+-- TOC entry 257 (class 1259 OID 16542)
+-- Name: impresoras_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+CREATE SEQUENCE public.impresoras_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE public.impresoras_id_seq OWNER TO postgres;
+
+--
+-- TOC entry 259 (class 1259 OID 16551)
+-- Name: lector_lto_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+CREATE SEQUENCE public.lector_lto_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE public.lector_lto_id_seq OWNER TO postgres;
+
+--
+-- TOC entry 266 (class 1259 OID 16578)
+-- Name: monitores_id_monitor_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+CREATE SEQUENCE public.monitores_id_monitor_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE public.monitores_id_monitor_seq OWNER TO postgres;
+
+--
+-- TOC entry 269 (class 1259 OID 16595)
+-- Name: pcs_id_pc_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+CREATE SEQUENCE public.pcs_id_pc_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE public.pcs_id_pc_seq OWNER TO postgres;
+
+--
+-- TOC entry 270 (class 1259 OID 16596)
+-- Name: proveedores; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.proveedores (
+    proveedor_id bigint NOT NULL,
+    nombre text NOT NULL,
+    activo boolean DEFAULT true NOT NULL,
+    created_at timestamp without time zone DEFAULT now() NOT NULL
+);
+
+
+ALTER TABLE public.proveedores OWNER TO postgres;
+
+--
+-- TOC entry 271 (class 1259 OID 16603)
+-- Name: proveedores_proveedor_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+CREATE SEQUENCE public.proveedores_proveedor_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE public.proveedores_proveedor_id_seq OWNER TO postgres;
+
+--
+-- TOC entry 5141 (class 0 OID 0)
+-- Dependencies: 271
+-- Name: proveedores_proveedor_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: postgres
+--
+
+ALTER SEQUENCE public.proveedores_proveedor_id_seq OWNED BY public.proveedores.proveedor_id;
+
+
+--
+-- TOC entry 272 (class 1259 OID 16604)
+-- Name: ram_id_ram_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+CREATE SEQUENCE public.ram_id_ram_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE public.ram_id_ram_seq OWNER TO postgres;
+
+--
+-- TOC entry 273 (class 1259 OID 16605)
+-- Name: regiones; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.regiones (
+    region_id integer NOT NULL,
+    nombre text NOT NULL,
+    codigo text NOT NULL,
+    activo boolean DEFAULT true NOT NULL
+);
+
+
+ALTER TABLE public.regiones OWNER TO postgres;
+
+--
+-- TOC entry 274 (class 1259 OID 16611)
+-- Name: regiones_region_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+CREATE SEQUENCE public.regiones_region_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE public.regiones_region_id_seq OWNER TO postgres;
+
+--
+-- TOC entry 5142 (class 0 OID 0)
+-- Dependencies: 274
+-- Name: regiones_region_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: postgres
+--
+
+ALTER SEQUENCE public.regiones_region_id_seq OWNED BY public.regiones.region_id;
+
+
+--
+-- TOC entry 275 (class 1259 OID 16612)
+-- Name: responsables; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.responsables (
+    id_responsable bigint NOT NULL,
+    nombre text,
+    apellido text,
+    region_id bigint
+);
+
+
+ALTER TABLE public.responsables OWNER TO postgres;
+
+--
+-- TOC entry 276 (class 1259 OID 16617)
+-- Name: responsables_id_responsable_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+CREATE SEQUENCE public.responsables_id_responsable_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE public.responsables_id_responsable_seq OWNER TO postgres;
+
+--
+-- TOC entry 5143 (class 0 OID 0)
+-- Dependencies: 276
+-- Name: responsables_id_responsable_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: postgres
+--
+
+ALTER SEQUENCE public.responsables_id_responsable_seq OWNED BY public.responsables.id_responsable;
+
+
+--
+-- TOC entry 277 (class 1259 OID 16618)
+-- Name: retornos_r; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.retornos_r (
+    color text,
+    marca text,
+    dispositivotecnica_ptr_id bigint
+)
+INHERITS (public.dispositivos_tecnica);
+
+
+ALTER TABLE public.retornos_r OWNER TO postgres;
+
+--
+-- TOC entry 278 (class 1259 OID 16623)
+-- Name: rom_id_rom_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+CREATE SEQUENCE public.rom_id_rom_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE public.rom_id_rom_seq OWNER TO postgres;
+
+--
+-- TOC entry 279 (class 1259 OID 16624)
+-- Name: roumod; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.roumod (
+    dispositivotecnica_ptr_id bigint NOT NULL,
+    nro_serie text NOT NULL,
+    marca text NOT NULL
+);
+
+
+ALTER TABLE public.roumod OWNER TO postgres;
+
+--
+-- TOC entry 280 (class 1259 OID 16629)
+-- Name: routers; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.routers (
+    id_router bigint NOT NULL,
+    marca text,
+    modelo text,
+    serie text,
+    puertos_ether integer,
+    puertos_wan integer,
+    antenas integer,
+    estado text,
+    disponibilidad boolean DEFAULT true,
+    descripcion text,
+    comprado_en date,
+    foto bytea,
+    codigo_qr text,
+    area_id integer,
+    region_id integer,
+    responsable_id integer,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    is_deleted boolean DEFAULT false NOT NULL
+);
+
+
+ALTER TABLE public.routers OWNER TO postgres;
+
+--
+-- TOC entry 281 (class 1259 OID 16638)
+-- Name: routers_id_router_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+CREATE SEQUENCE public.routers_id_router_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE public.routers_id_router_seq OWNER TO postgres;
+
+--
+-- TOC entry 5144 (class 0 OID 0)
+-- Dependencies: 281
+-- Name: routers_id_router_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: postgres
+--
+
+ALTER SEQUENCE public.routers_id_router_seq OWNED BY public.routers.id_router;
+
+
+--
+-- TOC entry 282 (class 1259 OID 16639)
+-- Name: sims; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.sims (
+    id_sims bigint NOT NULL,
+    instancia text,
+    plan text,
+    region_id integer,
+    activo boolean DEFAULT true NOT NULL,
+    proveedor_id bigint,
+    id_moch bigint,
+    id_cel bigint,
+    id_cam bigint,
+    id_roumod bigint,
+    sim_codigo bigint
+);
+
+
+ALTER TABLE public.sims OWNER TO postgres;
+
+--
+-- TOC entry 283 (class 1259 OID 16645)
+-- Name: sims_id_sims_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+CREATE SEQUENCE public.sims_id_sims_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE public.sims_id_sims_seq OWNER TO postgres;
+
+--
+-- TOC entry 5145 (class 0 OID 0)
+-- Dependencies: 283
+-- Name: sims_id_sims_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: postgres
+--
+
+ALTER SEQUENCE public.sims_id_sims_seq OWNED BY public.sims.id_sims;
+
+
+--
+-- TOC entry 284 (class 1259 OID 16646)
+-- Name: switches; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.switches (
+    id_switch bigint NOT NULL,
+    marca text,
+    modelo text,
+    serie text,
+    puertos integer,
+    estado text,
+    disponibilidad boolean DEFAULT true,
+    descripcion text,
+    comprado_en date,
+    foto bytea,
+    codigo_qr text,
+    region_id integer,
+    responsable_id integer,
+    area_id integer,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    is_deleted boolean DEFAULT false NOT NULL
+);
+
+
+ALTER TABLE public.switches OWNER TO postgres;
+
+--
+-- TOC entry 285 (class 1259 OID 16655)
+-- Name: switches_id_switch_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+CREATE SEQUENCE public.switches_id_switch_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE public.switches_id_switch_seq OWNER TO postgres;
+
+--
+-- TOC entry 5146 (class 0 OID 0)
+-- Dependencies: 285
+-- Name: switches_id_switch_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: postgres
+--
+
+ALTER SEQUENCE public.switches_id_switch_seq OWNED BY public.switches.id_switch;
+
+
+--
+-- TOC entry 286 (class 1259 OID 16656)
+-- Name: tablets; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.tablets (
+    id_tablet bigint NOT NULL,
+    nombre text,
+    marca text,
+    modelo text,
+    serie text,
+    capacidad text,
+    ram text,
+    descripcion text,
+    region_id integer,
+    responsable_id integer,
+    area_id integer,
+    estado text,
+    comprado_en date,
+    disponibilidad boolean DEFAULT true,
+    foto bytea,
+    codigo_qr text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    is_deleted boolean DEFAULT false NOT NULL
+);
+
+
+ALTER TABLE public.tablets OWNER TO postgres;
+
+--
+-- TOC entry 287 (class 1259 OID 16665)
+-- Name: tablets_id_tablet_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+CREATE SEQUENCE public.tablets_id_tablet_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE public.tablets_id_tablet_seq OWNER TO postgres;
+
+--
+-- TOC entry 5147 (class 0 OID 0)
+-- Dependencies: 287
+-- Name: tablets_id_tablet_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: postgres
+--
+
+ALTER SEQUENCE public.tablets_id_tablet_seq OWNED BY public.tablets.id_tablet;
+
+
+--
+-- TOC entry 4821 (class 2604 OID 16681)
+-- Name: proveedores proveedor_id; Type: DEFAULT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.proveedores ALTER COLUMN proveedor_id SET DEFAULT nextval('public.proveedores_proveedor_id_seq'::regclass);
+
+
+--
+-- TOC entry 4824 (class 2604 OID 16682)
+-- Name: regiones region_id; Type: DEFAULT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.regiones ALTER COLUMN region_id SET DEFAULT nextval('public.regiones_region_id_seq'::regclass);
+
+
+--
+-- TOC entry 4826 (class 2604 OID 16683)
+-- Name: responsables id_responsable; Type: DEFAULT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.responsables ALTER COLUMN id_responsable SET DEFAULT nextval('public.responsables_id_responsable_seq'::regclass);
+
+
+--
+-- TOC entry 4827 (class 2604 OID 16684)
+-- Name: retornos_r id_disp; Type: DEFAULT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.retornos_r ALTER COLUMN id_disp SET DEFAULT nextval('public.dispositivos_tecnica_id_disp_seq'::regclass);
+
+
+--
+-- TOC entry 4828 (class 2604 OID 16685)
+-- Name: routers id_router; Type: DEFAULT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.routers ALTER COLUMN id_router SET DEFAULT nextval('public.routers_id_router_seq'::regclass);
+
+
+--
+-- TOC entry 4833 (class 2604 OID 16686)
+-- Name: sims id_sims; Type: DEFAULT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.sims ALTER COLUMN id_sims SET DEFAULT nextval('public.sims_id_sims_seq'::regclass);
+
+
+--
+-- TOC entry 4835 (class 2604 OID 16687)
+-- Name: switches id_switch; Type: DEFAULT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.switches ALTER COLUMN id_switch SET DEFAULT nextval('public.switches_id_switch_seq'::regclass);
+
+
+--
+-- TOC entry 4840 (class 2604 OID 16688)
+-- Name: tablets id_tablet; Type: DEFAULT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.tablets ALTER COLUMN id_tablet SET DEFAULT nextval('public.tablets_id_tablet_seq'::regclass);
+
+
+--
+-- TOC entry 4803 (class 2604 OID 16689)
+-- Name: tarjetas_videos id_tvideo; Type: DEFAULT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.tarjetas_videos ALTER COLUMN id_tvideo SET DEFAULT nextval('public.gpu_id_gpu_seq'::regclass);
+
+
+--
+-- TOC entry 5117 (class 0 OID 16596)
+-- Dependencies: 270
+-- Data for Name: proveedores; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public.proveedores (proveedor_id, nombre, activo, created_at) FROM stdin;
+1	TIGO	t	2025-09-04 14:41:46.986446
+2	ENTEL	t	2025-09-04 14:41:46.986446
+\.
+
+
+--
+-- TOC entry 5120 (class 0 OID 16605)
+-- Dependencies: 273
+-- Data for Name: regiones; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public.regiones (region_id, nombre, codigo, activo) FROM stdin;
+2	SANTA CRUZ	SCZ	t
+1	LA PAZ	LPZ	t
+6	COCHABAMBA	CBB	t
+\.
+
+
+--
+-- TOC entry 5122 (class 0 OID 16612)
+-- Dependencies: 275
+-- Data for Name: responsables; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public.responsables (id_responsable, nombre, apellido, region_id) FROM stdin;
+1	Sandro Fausto	Miranda Mendoza	1
+2	Marco Antonio	Ochoa Caceres	1
+3	Rolando	Coriza	1
+4	Edwin	Vera	1
+5	Ximena	Rodriguez	1
+6	America	Tababary Aguilar	1
+7	Crispin	Trujillo	1
+8	Maria Luisa	Chura Ramos	1
+9	Omar	Calla	1
+10	Paulo	Aduana	1
+11	Tommy	Bautista Huanca	1
+12	Claudia	Fernandez	1
+13	Juan Pablo	Mamani	1
+14	Yery	Guiteras Subirana	1
+15	Wilmer Iván	Nuñez Gonzales	1
+16	Miguel	Centellas	1
+17	Tatiana	Plata	1
+18	Juan Fernando	Telleria	1
+19	Iris Geraldine	Tristan Sanchez	1
+20	Marco	Vaca	1
+21	Victor	Laura	1
+22	Jamil	Saravia Zambrana	1
+23	Samuel	Hernandez	1
+24	Jesus Alejandro	Pinto Choque	1
+25	Raul	Miranda	1
+27	Janeth	Ajnota Mamani	1
+28	Juan Guillermo	Puña	1
+29	Mauricio	Gutierrez	1
+30	Amparo	Lobaton	1
+31	Pamela	Garcia	1
+32	Raquel	Orozco	1
+33	Nery	Prado	1
+34	Lucia	Quispe	1
+35	Miguel	Soliz	1
+36	Redaccion y Descargas 3		1
+37	Redaccion y descargas 1		1
+38	Redaccion 4		1
+39	Redaccion y descargas 2		1
+40	Redaccion 5		1
+42	Jenny	Quispe	1
+43	Jessica	Vaca	1
+44	Waldo		1
+45	Jose Luis	Palenque	1
+46	Richard	Pereira	1
+47	Ives	Aviles	1
+49	Ingesta 02-Sqd		1
+50	Ingesta 03-Sqd		1
+48	Ingesta 01-Sqd		1
+51	Oscar	Uria Salas	1
+52	Ingestas Promocion		1
+53	Fernando	Mollo	1
+54	Marco	Flores	1
+55	Diego	Calani	1
+56	Ivan	Huarachi	1
+57	Evelin	Chuquimia	1
+58	Patricia	Lira	1
+59	Julieta	Apaza	1
+60	Conny	Calderon	1
+61	Aracely	Rodriguez	1
+62	Kevin	Cruz	1
+63	Willy	Chambilla	1
+64	Juan Carlos	Barrero	1
+66	Jorge	Revollo	1
+67	Jimy	Bohorquez	1
+68	Sonia	Mamani	1
+69	Tecnicos		1
+70	Adriana	Lopez	1
+72	Maria Rene	Castro	1
+73	Fernando Reto del Sabor		1
+101	Lucy	Chipana	1
+102	Diana	Cachaca Torrez	1
+103	Ariana	Mendoza	1
+104	Lucero	Parra	1
+105	Lorena	Morales	1
+106	Aurelia	Choque	1
+107	Wiñay	Sanchez Calcina	1
+108	Enrique	Paucara	1
+109	Noelia	Flores	1
+110	Adrian	Fernandez	1
+111	Nelson	Parada	1
+112	Bryan	Torrez	1
+113	Vladimir	Balboa	1
+114	Daniela	Cardenas	1
+71	Gueri	Ramos	1
+26	Imanol	Soraide	1
+\.
+
+
+--
+-- TOC entry 5124 (class 0 OID 16618)
+-- Dependencies: 277
+-- Data for Name: retornos_r; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public.retornos_r (id_disp, nombre, codigo_barra, estado, activo, created_at, region_id, color, marca, dispositivotecnica_ptr_id) FROM stdin;
+\.
+
+
+--
+-- TOC entry 5126 (class 0 OID 16624)
+-- Dependencies: 279
+-- Data for Name: roumod; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public.roumod (dispositivotecnica_ptr_id, nro_serie, marca) FROM stdin;
+23	123132168798	ZTE
+24	98788789798	LIVE U
+25	65498321	AVIWEST
+26	9687654	DRON
+27	1231245125	NETGEAR
+28	321654987	NETGEAR
+34	321654987	NO DEFINIDA
+\.
+
+
+--
+-- TOC entry 5127 (class 0 OID 16629)
+-- Dependencies: 280
+-- Data for Name: routers; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public.routers (id_router, marca, modelo, serie, puertos_ether, puertos_wan, antenas, estado, disponibilidad, descripcion, comprado_en, foto, codigo_qr, area_id, region_id, responsable_id, created_at, updated_at, is_deleted) FROM stdin;
+\.
+
+
+--
+-- TOC entry 5129 (class 0 OID 16639)
+-- Dependencies: 282
+-- Data for Name: sims; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public.sims (id_sims, instancia, plan, region_id, activo, proveedor_id, id_moch, id_cel, id_cam, id_roumod, sim_codigo) FROM stdin;
+33	75549388	BOLSA SIMPLE LTE FF250	2	t	1	29	\N	\N	\N	\N
+34	67896632	GIGAPLAN	2	t	2	29	\N	\N	\N	\N
+21	68878710	4G LTE-240	1	t	2	\N	\N	17	\N	8959102061400335855
+22	68878729	4G LTE-240	1	t	2	\N	\N	19	\N	8959102061400335871
+3	74161337	BOLSA SIMPLE LTE FF100	1	t	1	14	\N	\N	\N	\N
+23	69017288	BOLSA SIMPLE LTE FF100	1	t	1	\N	\N	\N	23	8959103000424702186
+24	72064727	GIGAPLAN 180	1	t	2	\N	\N	\N	24	8959102122499391421
+25	74161336	BOLSA SIMPLE LTE FF100	1	t	1	\N	\N	\N	24	8959103000424702327
+26	72064806	GIGAPLAN 180	1	t	2	\N	\N	\N	25	8959102122499391421
+28	62239485	BOLSA SIMPLE LTE FF250	1	t	1	\N	\N	\N	27	8959103000800612579
+29	72048926	GIGAPLAN	1	t	2	\N	\N	\N	28	8959102052349675600
+31	68878824	4G LTE-240	2	t	2	29	\N	\N	\N	8959102061400334940
+32	69001418	BOLSA SIMPLE LTE FF250	2	t	1	29	\N	\N	\N	8959103000289955069
+35	68878835	4G LTE-240	2	t	2	30	\N	\N	\N	8959102061400334924
+36	77608257	BOLSA SIMPLE LTE FF250	2	t	1	30	\N	\N	\N	8959103000633544478
+37	69001796	BOLSA SIMPLE LTE FF250	2	t	1	30	\N	\N	\N	8959103000610867207
+38	68878730	4G LTE 240	2	t	2	30	\N	\N	\N	8959102031200014802
+39	68879877	4G LTE 240	2	t	2	\N	\N	31	\N	8959102031200014950
+27	62187737	BOLSA SIMPLE LTE FF75	1	t	1	\N	\N	\N	26	\N
+30	62191054	EMPRESA PLUS 150	1	t	1	\N	21	\N	\N	\N
+40	75548100		2	t	1	\N	32	\N	\N	\N
+1	72037532	GIGAPLAN	1	t	2	14	\N	\N	\N	8959102052349675568
+2	74161335	BOLSA SIMPLE LTE FF100	1	t	1	14	\N	\N	\N	8959103000424702319
+4	62239517	BOLSA SIMPLE LTE FF250	1	t	1	14	\N	\N	\N	8959103000800612868
+5	62239431	BOLSA SIMPLE LTE FF250	1	t	1	14	\N	\N	\N	8959103000800612587
+10	72047705	GIGAPLAN	1	t	2	15	\N	\N	\N	8959102052349675618
+11	72024945	GIGAPLAN	1	t	2	15	\N	\N	\N	8959102052349675626
+12	72031458	GIGAPLAN	1	t	2	15	\N	\N	\N	8959102052349675634
+13	69001795	BOLSA SIMPLE LTE FF200	1	t	1	15	\N	\N	\N	8959103000633544668
+14	69001788	BOLSA SIMPLE LTE FF200	1	t	1	15	\N	\N	\N	8959103000633544635
+15	78515873	BOLSA SIMPLE LTE FF200	1	t	1	15	\N	\N	\N	8959103000633544650
+16	78515874	BOLSA SIMPLE LTE FF200	1	t	1	15	\N	\N	\N	8959103000633544643
+17	74161334	BOLSA SIMPLE LTE FF400	1	t	1	16	\N	\N	\N	895910300063354
+41	69001806	EMPRESA PLUS 100	2	t	1	\N	33	\N	\N	8959103000610867215
+42	68878764	4G LTE-350	2	t	2	\N	\N	\N	34	8959102061400335863
+18	71223216	GIGAPLAN 180	1	t	2	16	\N	\N	\N	8959102122499391405
+19	71629193	GIGAPLAN	1	t	2	16	\N	\N	\N	8959102052341739537
+20	71225719	GIGAPLAN 180	1	t	2	16	\N	\N	\N	8959102061400177612
+6	72047628	GIGAPLAN	1	t	2	14	\N	\N	\N	8959102052349675576
+7	72049301	GIGAPLAN	1	t	2	14	\N	\N	\N	8959102052349675584
+8	72053417	GIGAPLAN	1	t	2	14	\N	\N	\N	8959102052349675592
+9	71630548	GIGAPLAN	1	t	2	15	\N	\N	\N	8959102052341739529
+\.
+
+
+--
+-- TOC entry 5131 (class 0 OID 16646)
+-- Dependencies: 284
+-- Data for Name: switches; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public.switches (id_switch, marca, modelo, serie, puertos, estado, disponibilidad, descripcion, comprado_en, foto, codigo_qr, region_id, responsable_id, area_id, created_at, updated_at, is_deleted) FROM stdin;
+\.
+
+
+--
+-- TOC entry 5133 (class 0 OID 16656)
+-- Dependencies: 286
+-- Data for Name: tablets; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public.tablets (id_tablet, nombre, marca, modelo, serie, capacidad, ram, descripcion, region_id, responsable_id, area_id, estado, comprado_en, disponibilidad, foto, codigo_qr, created_at, updated_at, is_deleted) FROM stdin;
+\.
+
+
+--
+-- TOC entry 5111 (class 0 OID 16527)
+-- Dependencies: 254
+-- Data for Name: tarjetas_videos; Type: TABLE DATA; Schema: public; Owner: postgres
+--
+
+COPY public.tarjetas_videos (id_tvideo, marca, modelo, vram, serie, estado, comprado_en, region_id, responsable_id, area_id) FROM stdin;
+5	NVIDIA	RTX3080	8		BUENO	2025-10-06	1	\N	\N
+\.
+
+
+--
+-- TOC entry 5148 (class 0 OID 0)
+-- Dependencies: 216
+-- Name: accesorio_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
+--
+
+SELECT pg_catalog.setval('public.accesorio_id_seq', 1, true);
+
+
+--
+-- TOC entry 5149 (class 0 OID 0)
+-- Dependencies: 218
+-- Name: area_id_area_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
+--
+
+SELECT pg_catalog.setval('public.area_id_area_seq', 74, true);
+
+
+--
+-- TOC entry 5150 (class 0 OID 0)
+-- Dependencies: 236
+-- Name: celulares_camco_id_celcom_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
+--
+
+SELECT pg_catalog.setval('public.celulares_camco_id_celcom_seq', 8, true);
+
+
+--
+-- TOC entry 5151 (class 0 OID 0)
+-- Dependencies: 240
+-- Name: consumos_consumo_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
+--
+
+SELECT pg_catalog.setval('public.consumos_consumo_id_seq', 5799, true);
+
+
+--
+-- TOC entry 5152 (class 0 OID 0)
+-- Dependencies: 242
+-- Name: cuentas_cuenta_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
+--
+
+SELECT pg_catalog.setval('public.cuentas_cuenta_id_seq', 4, true);
+
+
+--
+-- TOC entry 5153 (class 0 OID 0)
+-- Dependencies: 244
+-- Name: dispositivos_tecnica_id_disp_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
+--
+
+SELECT pg_catalog.setval('public.dispositivos_tecnica_id_disp_seq', 34, true);
+
+
+--
+-- TOC entry 5154 (class 0 OID 0)
+-- Dependencies: 253
+-- Name: en_de_coder_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
+--
+
+SELECT pg_catalog.setval('public.en_de_coder_id_seq', 1, true);
+
+
+--
+-- TOC entry 5155 (class 0 OID 0)
+-- Dependencies: 255
+-- Name: gpu_id_gpu_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
+--
+
+SELECT pg_catalog.setval('public.gpu_id_gpu_seq', 5, true);
+
+
+--
+-- TOC entry 5156 (class 0 OID 0)
+-- Dependencies: 257
+-- Name: impresoras_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
+--
+
+SELECT pg_catalog.setval('public.impresoras_id_seq', 1, true);
+
+
+--
+-- TOC entry 5157 (class 0 OID 0)
+-- Dependencies: 259
+-- Name: lector_lto_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
+--
+
+SELECT pg_catalog.setval('public.lector_lto_id_seq', 1, true);
+
+
+--
+-- TOC entry 5158 (class 0 OID 0)
+-- Dependencies: 266
+-- Name: monitores_id_monitor_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
+--
+
+SELECT pg_catalog.setval('public.monitores_id_monitor_seq', 124, true);
+
+
+--
+-- TOC entry 5159 (class 0 OID 0)
+-- Dependencies: 269
+-- Name: pcs_id_pc_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
+--
+
+SELECT pg_catalog.setval('public.pcs_id_pc_seq', 1, true);
+
+
+--
+-- TOC entry 5160 (class 0 OID 0)
+-- Dependencies: 271
+-- Name: proveedores_proveedor_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
+--
+
+SELECT pg_catalog.setval('public.proveedores_proveedor_id_seq', 2, true);
+
+
+--
+-- TOC entry 5161 (class 0 OID 0)
+-- Dependencies: 272
+-- Name: ram_id_ram_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
+--
+
+SELECT pg_catalog.setval('public.ram_id_ram_seq', 1, false);
+
+
+--
+-- TOC entry 5162 (class 0 OID 0)
+-- Dependencies: 274
+-- Name: regiones_region_id_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
+--
+
+SELECT pg_catalog.setval('public.regiones_region_id_seq', 6, true);
+
+
+--
+-- TOC entry 5163 (class 0 OID 0)
+-- Dependencies: 276
+-- Name: responsables_id_responsable_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
+--
+
+SELECT pg_catalog.setval('public.responsables_id_responsable_seq', 114, true);
+
+
+--
+-- TOC entry 5164 (class 0 OID 0)
+-- Dependencies: 278
+-- Name: rom_id_rom_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
+--
+
+SELECT pg_catalog.setval('public.rom_id_rom_seq', 1, false);
+
+
+--
+-- TOC entry 5165 (class 0 OID 0)
+-- Dependencies: 281
+-- Name: routers_id_router_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
+--
+
+SELECT pg_catalog.setval('public.routers_id_router_seq', 1, false);
+
+
+--
+-- TOC entry 5166 (class 0 OID 0)
+-- Dependencies: 283
+-- Name: sims_id_sims_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
+--
+
+SELECT pg_catalog.setval('public.sims_id_sims_seq', 42, true);
+
+
+--
+-- TOC entry 5167 (class 0 OID 0)
+-- Dependencies: 285
+-- Name: switches_id_switch_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
+--
+
+SELECT pg_catalog.setval('public.switches_id_switch_seq', 1, false);
+
+
+--
+-- TOC entry 5168 (class 0 OID 0)
+-- Dependencies: 287
+-- Name: tablets_id_tablet_seq; Type: SEQUENCE SET; Schema: public; Owner: postgres
+--
+
+SELECT pg_catalog.setval('public.tablets_id_tablet_seq', 1, false);
+
+
+--
+-- TOC entry 4903 (class 2606 OID 16761)
+-- Name: proveedores proveedores_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.proveedores
+    ADD CONSTRAINT proveedores_pkey PRIMARY KEY (proveedor_id);
+
+
+--
+-- TOC entry 4906 (class 2606 OID 16763)
+-- Name: regiones regiones_codigo_key; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.regiones
+    ADD CONSTRAINT regiones_codigo_key UNIQUE (codigo);
+
+
+--
+-- TOC entry 4908 (class 2606 OID 16765)
+-- Name: regiones regiones_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.regiones
+    ADD CONSTRAINT regiones_pkey PRIMARY KEY (region_id);
+
+
+--
+-- TOC entry 4910 (class 2606 OID 16767)
+-- Name: responsables responsables_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.responsables
+    ADD CONSTRAINT responsables_pkey PRIMARY KEY (id_responsable);
+
+
+--
+-- TOC entry 4912 (class 2606 OID 16769)
+-- Name: roumod roumod_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.roumod
+    ADD CONSTRAINT roumod_pkey PRIMARY KEY (dispositivotecnica_ptr_id);
+
+
+--
+-- TOC entry 4916 (class 2606 OID 16771)
+-- Name: routers routers_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.routers
+    ADD CONSTRAINT routers_pkey PRIMARY KEY (id_router);
+
+
+--
+-- TOC entry 4922 (class 2606 OID 16775)
+-- Name: sims sims_instancia_key; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.sims
+    ADD CONSTRAINT sims_instancia_key UNIQUE (instancia);
+
+
+--
+-- TOC entry 4924 (class 2606 OID 16777)
+-- Name: sims sims_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.sims
+    ADD CONSTRAINT sims_pkey PRIMARY KEY (id_sims);
+
+
+--
+-- TOC entry 4927 (class 2606 OID 16779)
+-- Name: switches switches_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.switches
+    ADD CONSTRAINT switches_pkey PRIMARY KEY (id_switch);
+
+
+--
+-- TOC entry 4934 (class 2606 OID 16781)
+-- Name: tablets tablets_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.tablets
+    ADD CONSTRAINT tablets_pkey PRIMARY KEY (id_tablet);
+
+
+--
+-- TOC entry 4875 (class 2606 OID 16783)
+-- Name: tarjetas_videos tarjetas_videos_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.tarjetas_videos
+    ADD CONSTRAINT tarjetas_videos_pkey PRIMARY KEY (id_tvideo);
+
+
+--
+-- TOC entry 4919 (class 1259 OID 16810)
+-- Name: idx_sims_proveedor; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX idx_sims_proveedor ON public.sims USING btree (proveedor_id);
+
+
+--
+-- TOC entry 4920 (class 1259 OID 16811)
+-- Name: idx_sims_region; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX idx_sims_region ON public.sims USING btree (region_id);
+
+
+--
+-- TOC entry 4913 (class 1259 OID 16828)
+-- Name: routers_area_id_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX routers_area_id_idx ON public.routers USING btree (area_id);
+
+
+--
+-- TOC entry 4914 (class 1259 OID 16829)
+-- Name: routers_codigo_qr_unq; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE UNIQUE INDEX routers_codigo_qr_unq ON public.routers USING btree (codigo_qr) WHERE (is_deleted = false);
+
+
+--
+-- TOC entry 4917 (class 1259 OID 16830)
+-- Name: routers_region_id_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX routers_region_id_idx ON public.routers USING btree (region_id);
+
+
+--
+-- TOC entry 4918 (class 1259 OID 16831)
+-- Name: routers_responsable_id_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX routers_responsable_id_idx ON public.routers USING btree (responsable_id);
+
+
+--
+-- TOC entry 4928 (class 1259 OID 16832)
+-- Name: switches_area_id_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX switches_area_id_idx ON public.tablets USING btree (area_id);
+
+
+--
+-- TOC entry 4925 (class 1259 OID 16833)
+-- Name: switches_codigo_qr_unq; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE UNIQUE INDEX switches_codigo_qr_unq ON public.switches USING btree (codigo_qr) WHERE (is_deleted = false);
+
+
+--
+-- TOC entry 4929 (class 1259 OID 16834)
+-- Name: switches_region_id_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX switches_region_id_idx ON public.tablets USING btree (region_id);
+
+
+--
+-- TOC entry 4930 (class 1259 OID 16835)
+-- Name: switches_responsable_id_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX switches_responsable_id_idx ON public.tablets USING btree (responsable_id);
+
+
+--
+-- TOC entry 4931 (class 1259 OID 16836)
+-- Name: tablets_area_id_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX tablets_area_id_idx ON public.tablets USING btree (area_id);
+
+
+--
+-- TOC entry 4932 (class 1259 OID 16837)
+-- Name: tablets_codigo_qr_unq; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE UNIQUE INDEX tablets_codigo_qr_unq ON public.tablets USING btree (codigo_qr) WHERE (is_deleted = false);
+
+
+--
+-- TOC entry 4935 (class 1259 OID 16838)
+-- Name: tablets_region_id_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX tablets_region_id_idx ON public.tablets USING btree (region_id);
+
+
+--
+-- TOC entry 4936 (class 1259 OID 16839)
+-- Name: tablets_responsable_id_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX tablets_responsable_id_idx ON public.tablets USING btree (responsable_id);
+
+
+--
+-- TOC entry 4904 (class 1259 OID 16842)
+-- Name: uq_proveedores_nombre_lower; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE UNIQUE INDEX uq_proveedores_nombre_lower ON public.proveedores USING btree (lower(nombre));
+
+
+--
+-- TOC entry 4958 (class 2620 OID 16848)
+-- Name: routers tg_set_updated_at_routers; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER tg_set_updated_at_routers BEFORE UPDATE ON public.routers FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+
+--
+-- TOC entry 4959 (class 2620 OID 16849)
+-- Name: switches tg_set_updated_at_switches; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER tg_set_updated_at_switches BEFORE UPDATE ON public.switches FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+
+--
+-- TOC entry 4960 (class 2620 OID 16850)
+-- Name: tablets tg_set_updated_at_tablets; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER tg_set_updated_at_tablets BEFORE UPDATE ON public.tablets FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+
+--
+-- TOC entry 4937 (class 2606 OID 16851)
+-- Name: tarjetas_videos FK_gpu_region; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.tarjetas_videos
+    ADD CONSTRAINT "FK_gpu_region" FOREIGN KEY (region_id) REFERENCES public.regiones(region_id) NOT VALID;
+
+
+--
+-- TOC entry 4941 (class 2606 OID 16961)
+-- Name: retornos_r fk_camaras_tecnica; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.retornos_r
+    ADD CONSTRAINT fk_camaras_tecnica FOREIGN KEY (dispositivotecnica_ptr_id) REFERENCES public.dispositivos_tecnica(id_disp);
+
+
+--
+-- TOC entry 4938 (class 2606 OID 16981)
+-- Name: tarjetas_videos fk_gpu_area; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.tarjetas_videos
+    ADD CONSTRAINT fk_gpu_area FOREIGN KEY (area_id) REFERENCES public.area(id_area) NOT VALID;
+
+
+--
+-- TOC entry 4939 (class 2606 OID 16986)
+-- Name: tarjetas_videos fk_gpu_responsable; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.tarjetas_videos
+    ADD CONSTRAINT fk_gpu_responsable FOREIGN KEY (responsable_id) REFERENCES public.responsables(id_responsable) NOT VALID;
+
+
+--
+-- TOC entry 4940 (class 2606 OID 17021)
+-- Name: responsables fk_region_responsable; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.responsables
+    ADD CONSTRAINT fk_region_responsable FOREIGN KEY (region_id) REFERENCES public.regiones(region_id) NOT VALID;
+
+
+--
+-- TOC entry 4946 (class 2606 OID 17031)
+-- Name: sims fk_sims_camaras; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.sims
+    ADD CONSTRAINT fk_sims_camaras FOREIGN KEY (id_cam) REFERENCES public.camaras(dispositivotecnica_ptr_id) ON DELETE SET NULL;
+
+
+--
+-- TOC entry 4947 (class 2606 OID 17036)
+-- Name: sims fk_sims_celulares; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.sims
+    ADD CONSTRAINT fk_sims_celulares FOREIGN KEY (id_cel) REFERENCES public.celulares_r(dispositivotecnica_ptr_id) ON DELETE SET NULL;
+
+
+--
+-- TOC entry 4948 (class 2606 OID 17041)
+-- Name: sims fk_sims_mochilas; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.sims
+    ADD CONSTRAINT fk_sims_mochilas FOREIGN KEY (id_moch) REFERENCES public.mochilas_um(dispositivotecnica_ptr_id) ON DELETE SET NULL;
+
+
+--
+-- TOC entry 4949 (class 2606 OID 17046)
+-- Name: sims fk_sims_proveedor; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.sims
+    ADD CONSTRAINT fk_sims_proveedor FOREIGN KEY (proveedor_id) REFERENCES public.proveedores(proveedor_id) ON UPDATE CASCADE;
+
+
+--
+-- TOC entry 4950 (class 2606 OID 17051)
+-- Name: sims fk_sims_roumod; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.sims
+    ADD CONSTRAINT fk_sims_roumod FOREIGN KEY (id_roumod) REFERENCES public.roumod(dispositivotecnica_ptr_id) ON DELETE SET NULL;
+
+
+--
+-- TOC entry 4942 (class 2606 OID 17106)
+-- Name: roumod roumod_dispositivotecnica_ptr_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.roumod
+    ADD CONSTRAINT roumod_dispositivotecnica_ptr_id_fkey FOREIGN KEY (dispositivotecnica_ptr_id) REFERENCES public.dispositivos_tecnica(id_disp) ON DELETE CASCADE;
+
+
+--
+-- TOC entry 4943 (class 2606 OID 17111)
+-- Name: routers routers_area_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.routers
+    ADD CONSTRAINT routers_area_id_fkey FOREIGN KEY (area_id) REFERENCES public.area(id_area) ON UPDATE CASCADE ON DELETE SET NULL;
+
+
+--
+-- TOC entry 4944 (class 2606 OID 17116)
+-- Name: routers routers_region_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.routers
+    ADD CONSTRAINT routers_region_id_fkey FOREIGN KEY (region_id) REFERENCES public.regiones(region_id) ON UPDATE CASCADE ON DELETE SET NULL;
+
+
+--
+-- TOC entry 4945 (class 2606 OID 17121)
+-- Name: routers routers_responsable_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.routers
+    ADD CONSTRAINT routers_responsable_id_fkey FOREIGN KEY (responsable_id) REFERENCES public.responsables(id_responsable) ON UPDATE CASCADE ON DELETE SET NULL;
+
+
+--
+-- TOC entry 4951 (class 2606 OID 17126)
+-- Name: sims sims_region_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.sims
+    ADD CONSTRAINT sims_region_id_fkey FOREIGN KEY (region_id) REFERENCES public.regiones(region_id) ON UPDATE CASCADE;
+
+
+--
+-- TOC entry 4952 (class 2606 OID 17131)
+-- Name: switches switches_area_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.switches
+    ADD CONSTRAINT switches_area_id_fkey FOREIGN KEY (area_id) REFERENCES public.area(id_area) ON UPDATE CASCADE ON DELETE SET NULL;
+
+
+--
+-- TOC entry 4953 (class 2606 OID 17136)
+-- Name: switches switches_region_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.switches
+    ADD CONSTRAINT switches_region_id_fkey FOREIGN KEY (region_id) REFERENCES public.regiones(region_id) ON UPDATE CASCADE ON DELETE SET NULL;
+
+
+--
+-- TOC entry 4954 (class 2606 OID 17141)
+-- Name: switches switches_responsable_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.switches
+    ADD CONSTRAINT switches_responsable_id_fkey FOREIGN KEY (responsable_id) REFERENCES public.responsables(id_responsable) ON UPDATE CASCADE ON DELETE SET NULL;
+
+
+--
+-- TOC entry 4955 (class 2606 OID 17146)
+-- Name: tablets tablets_area_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.tablets
+    ADD CONSTRAINT tablets_area_id_fkey FOREIGN KEY (area_id) REFERENCES public.area(id_area) ON UPDATE CASCADE ON DELETE SET NULL;
+
+
+--
+-- TOC entry 4956 (class 2606 OID 17151)
+-- Name: tablets tablets_region_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.tablets
+    ADD CONSTRAINT tablets_region_id_fkey FOREIGN KEY (region_id) REFERENCES public.regiones(region_id) ON UPDATE CASCADE ON DELETE SET NULL;
+
+
+--
+-- TOC entry 4957 (class 2606 OID 17156)
+-- Name: tablets tablets_responsable_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.tablets
+    ADD CONSTRAINT tablets_responsable_id_fkey FOREIGN KEY (responsable_id) REFERENCES public.responsables(id_responsable) ON UPDATE CASCADE ON DELETE SET NULL;
+
+
+-- Completed on 2025-11-13 06:57:07
+
+--
+-- PostgreSQL database dump complete
+--
+
+\unrestrict 3K37G5Ju8UruvcRshH7jMysJdlf3QbmM2avX7znPOZGcx9emNxYuYUi5H3LhhD2
+

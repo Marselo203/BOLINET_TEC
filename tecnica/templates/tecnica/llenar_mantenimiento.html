@@ -1,0 +1,240 @@
+{% extends 'tecnica/base_tecnica.html' %}
+{% load static %}
+{% block title %}Llenar Reporte - SIMS Técnica{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width: 1000px; margin: 0 auto;">
+    <div class="card-header">
+        <h2 class="card-title">MANTENIMIENTO {{ mantenimiento.tipo_mantenimiento|upper }} #{{ mantenimiento.id }}</h2>
+    </div>
+
+    <form method="post">
+        {% csrf_token %}
+
+        <!-- Tabla de información superior -->
+        <div style="border: 1px solid #cbd5e1; border-radius: 0.5rem; overflow: hidden; margin-bottom: 1.5rem;">
+            <table style="width: 100%; border-collapse: collapse;">
+                <tr>
+                    <!-- Primera tabla -->
+                    <td style="vertical-align: top; width: 50%; padding: 0;">
+                        <table style="width: 100%; border-collapse: collapse;">
+                            <tr>
+                                <td style="padding: 10px; border-bottom: 1px solid #e2e8f0; width: 40%;">
+                                    <strong>EQUIPO:</strong>
+                                </td>
+                                <td style="padding: 10px; border-bottom: 1px solid #e2e8f0;">
+                                    {{ mantenimiento.equipo.nombre }}
+                                </td>
+                            </tr>
+                            <tr>
+                                <td style="padding: 10px; border-bottom: 1px solid #e2e8f0;">
+                                    <strong>PROPIETARIO:</strong>
+                                </td>
+                                <td style="padding: 10px; border-bottom: 1px solid #e2e8f0;">
+                                    {{ mantenimiento.equipo.propietario|default:"-" }}
+                                </td>
+                            </tr>
+                            <tr>
+                                <td style="padding: 10px; border-bottom: 1px solid #e2e8f0;">
+                                    <strong>UBICACIÓN:</strong>
+                                </td>
+                                <td style="padding: 10px; border-bottom: 1px solid #e2e8f0;">
+                                    {{ mantenimiento.equipo.ubicacion.nombre }}
+                                </td>
+                            </tr>
+                            <tr>
+                                <td style="padding: 10px;">
+                                    <strong>EMITIDO POR:</strong>
+                                </td>
+                                <td style="padding: 10px;">
+                                    {{ mantenimiento.usuario_jefe.first_name }}
+                                    {{ mantenimiento.usuario_jefe.last_name }} </td>
+                            </tr>
+                        </table>
+                    </td>
+
+                    <!-- Segunda tabla -->
+                    <td style="vertical-align: top; width: 50%; padding: 0;">
+                        <table style="width: 100%; border-collapse: collapse;">
+                            <tr>
+                                <td style="padding: 10px; border-bottom: 1px solid #e2e8f0; width: 40%;">
+                                    <strong>MARCA:</strong>
+                                </td>
+                                <td style="padding: 10px; border-bottom: 1px solid #e2e8f0;">
+                                    {{ mantenimiento.equipo.marca|default:"-" }}
+                                </td>
+                            </tr>
+                            <tr>
+                                <td style="padding: 10px; border-bottom: 1px solid #e2e8f0;">
+                                    <strong>MODELO:</strong>
+                                </td>
+                                <td style="padding: 10px; border-bottom: 1px solid #e2e8f0;">
+                                    {{ mantenimiento.equipo.modelo|default:"-" }}
+                                </td>
+                            </tr>
+                            <tr>
+                                <td style="padding: 10px; border-bottom: 1px solid #e2e8f0;">
+                                    <strong>SERIE:</strong>
+                                </td>
+                                <td style="padding: 10px; border-bottom: 1px solid #e2e8f0;">
+                                    {{ mantenimiento.equipo.serie|default:"-" }}
+                                </td>
+                            </tr>
+                            <tr>
+                                <td style="padding: 10px;">
+                                    <strong>CODIGO:</strong>
+                                </td>
+                                <td style="padding: 10px;">
+                                    {{ mantenimiento.equipo.codigo|default:"-" }}
+                                </td>
+                            </tr>
+                        </table>
+                    </td>
+                </tr>
+            </table>
+        </div>
+
+        <!-- Descripción de funcionamiento -->
+        <div style="margin-bottom: 1.5rem;">
+            <h3 style="margin-bottom: 0.5rem; font-size: 1rem; font-weight: bold;">
+                DESCRIPCION DE FUNCIONAMIENTO
+            </h3>
+            <div style="margin-bottom: 1rem;">
+                <span style="font-weight: bold; display: block; margin-bottom: 0.5rem;">ESTADO:</span>
+                <div style="display: flex; gap: 1.5rem; flex-wrap: wrap;">
+                    {% for checkbox in form.estado_recepcion %}
+                    <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                        {{ checkbox.tag }}
+                        <span>{{ checkbox.choice_label }}</span>
+                    </label>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="{{ form.descripcion_funcionamiento.id_for_label }}">Detalle:</label>
+                {{ form.descripcion_funcionamiento }}
+                {{ form.descripcion_funcionamiento.errors }}
+            </div>
+        </div>
+
+        <!-- Informe de mantenimiento -->
+        <div style="margin-bottom: 1.5rem;">
+            <h3
+                style="margin-bottom: 0.5rem; font-size: 1rem; font-weight: bold; border-bottom: 1px solid #cbd5e1; padding-bottom: 0.25rem;">
+                INFORME DE MANTENIMIENTO
+            </h3>
+
+            <div class="form-group" style="margin-bottom: 1rem;">
+                <label>Rango de Horas:</label>
+                <div style="display: flex; gap: 1rem;">
+                    <div style="flex: 1;">
+                        <label for="{{ form.hora_inicio.id_for_label }}"
+                            style="font-size: 0.9em; color: var(--text-light);">Hora Inicio</label>
+                        {{ form.hora_inicio }}
+                        {{ form.hora_inicio.errors }}
+                    </div>
+                    <div style="flex: 1;">
+                        <label for="{{ form.hora_fin.id_for_label }}"
+                            style="font-size: 0.9em; color: var(--text-light);">Hora Fin</label>
+                        {{ form.hora_fin }}
+                        {{ form.hora_fin.errors }}
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="{{ form.procedimientos_realizados.id_for_label }}">Procedimientos Realizados:</label>
+                {{ form.procedimientos_realizados }}
+                {{ form.procedimientos_realizados.errors }}
+            </div>
+
+            <div class="form-group" style="margin-top: 1rem;">
+                <label for="{{ form.equipo_material_insumos.id_for_label }}">EQUIPOS, MATERIAL, INSUMOS
+                    UTILIZADOS:</label>
+                {{ form.equipo_material_insumos }}
+                {{ form.equipo_material_insumos.errors }}
+            </div>
+        </div>
+
+        <!-- Descripción de mantenimiento -->
+        <div style="margin-bottom: 1.5rem;">
+            <h3
+                style="margin-bottom: 0.5rem; font-size: 1rem; font-weight: bold; border-bottom: 1px solid #cbd5e1; padding-bottom: 0.25rem;">
+                DESCRIPCION DE MANTENIMIENTO:
+            </h3>
+            <div class="form-group">
+                {{ form.descripcion_mantenimiento }}
+                {{ form.descripcion_mantenimiento.errors }}
+            </div>
+        </div>
+
+        <!-- Resultados / Situación Final -->
+        <div style="margin-bottom: 1.5rem;">
+            <h3
+                style="margin-bottom: 0.5rem; font-size: 1rem; font-weight: bold; border-bottom: 1px solid #cbd5e1; padding-bottom: 0.25rem;">
+                RESULTADOS:
+            </h3>
+            <div style="display: flex; gap: 1rem; align-items: center; margin-bottom: 1rem; flex-wrap: wrap;">
+                <div style="display: flex; gap: 1.5rem;">
+                    {% for radio in form.estado_entrega %}
+                    <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                        {{ radio.tag }}
+                        <span style="font-weight: bold;">{{ radio.choice_label }}</span>
+                    </label>
+                    {% endfor %}
+                </div>
+
+                <div style="display: flex; align-items: center; gap: 0.5rem; margin-left: auto;">
+                    <label for="{{ form.contador_horas.id_for_label }}" style="margin: 0; font-weight: bold;">CONTADOR
+                        DE H/E:</label>
+                    {{ form.contador_horas }}
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="{{ form.observaciones.id_for_label }}">Observaciones:</label>
+                {{ form.observaciones }}
+                {{ form.observaciones.errors }}
+            </div>
+        </div>
+
+        <!-- Conclusión -->
+        <div style="margin-bottom: 1.5rem;">
+            <h3
+                style="margin-bottom: 0.5rem; font-size: 1rem; font-weight: bold; border-bottom: 1px solid #cbd5e1; padding-bottom: 0.25rem;">
+                CONCLUSIÓN:
+            </h3>
+            <div class="form-group">
+                {{ form.conclusion }}
+                {{ form.conclusion.errors }}
+            </div>
+        </div>
+
+        <!-- Botones de acción -->
+        <div
+            style="margin-top: 2rem; display: flex; justify-content: space-between; align-items: center; padding-top: 1rem; border-top: 1px solid #e2e8f0;">
+            <a href="{% url 'tecnica:tecnico_dashboard' %}" class="btn btn-secondary">Cancelar</a>
+
+            <div style="display: flex; gap: 1rem;">
+                <button type="submit" name="guardar" class="btn btn-secondary" style="background-color: #64748b;">
+                    Guardar Progreso
+                </button>
+                <button type="submit" name="completar" class="btn btn-success"
+                    onclick="return confirm('¿Estás seguro de completar el mantenimiento? Esto cerrará el reporte y programará el próximo mantenimiento.');">
+                    Completar Mantenimiento
+                </button>
+            </div>
+        </div>
+    </form>
+</div>
+
+<script>
+    // Add form-control class to all inputs for styling
+    document.querySelectorAll('input[type="text"], input[type="number"], input[type="time"], select, textarea').forEach(el => {
+        if (!el.classList.contains('form-control')) {
+            el.classList.add('form-control');
+        }
+    });
+</script>
+{% endblock %}

@@ -1,0 +1,83 @@
+{% extends 'tecnica/base_tecnica.html' %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card">
+                <div class="card-header">
+                    <h3 class="card-title">{{ titulo }}</h3>
+                </div>
+                <div class="card-body">
+                    <form method="post">
+                        {% csrf_token %}
+
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="{{ form.nombre.id_for_label }}" class="form-label">Nombre</label>
+                                {{ form.nombre }}
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label for="{{ form.codigo.id_for_label }}" class="form-label">Código</label>
+                                {{ form.codigo }}
+                            </div>
+                        </div>
+
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="{{ form.marca.id_for_label }}" class="form-label">Marca</label>
+                                {{ form.marca }}
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label for="{{ form.modelo.id_for_label }}" class="form-label">Modelo</label>
+                                {{ form.modelo }}
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="{{ form.serie.id_for_label }}" class="form-label">Serie</label>
+                            {{ form.serie }}
+                        </div>
+
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="{{ form.categoria.id_for_label }}" class="form-label">Categoría</label>
+                                {{ form.categoria }}
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label for="{{ form.sub_categoria.id_for_label }}" class="form-label">Sub
+                                    Categoría</label>
+                                {{ form.sub_categoria }}
+                            </div>
+                        </div>
+
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="{{ form.ubicacion.id_for_label }}" class="form-label">Ubicación
+                                    Técnica</label>
+                                {{ form.ubicacion }}
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label for="{{ form.area.id_for_label }}" class="form-label">Área</label>
+                                {{ form.area }}
+                            </div>
+                        </div>
+
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="{{ form.region.id_for_label }}" class="form-label">Ciudad (Región)</label>
+                                {{ form.region }}
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label for="{{ form.responsable.id_for_label }}" class="form-label">Responsable</label>
+                                {{ form.responsable }}
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="{{ form.estado_equipo.id_for_label }}" class="form-label">Estado del
+                                Equipo</label>
+                            {{ form.estado_equipo }}
+                        </div>
+                </div>
+                {% endblock %}

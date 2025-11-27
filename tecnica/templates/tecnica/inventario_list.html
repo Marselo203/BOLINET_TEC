@@ -1,0 +1,80 @@
+{% extends 'tecnica/base_tecnica.html' %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>Inventario de Equipos</h2>
+        <div>
+            {% if is_tecnico %}
+            <a href="{% url 'tecnica:tecnico_crear_equipo' %}" class="btn btn-primary">
+                <i class="fas fa-plus"></i> Nuevo Equipo
+            </a>
+            <a href="{% url 'tecnica:tecnico_dashboard' %}" class="btn btn-secondary ms-2">Volver al Dashboard</a>
+            {% else %}
+            <a href="{% url 'tecnica:crear_equipo' %}" class="btn btn-primary">
+                <i class="fas fa-plus"></i> Nuevo Equipo
+            </a>
+            <a href="{% url 'tecnica:jefe_dashboard' %}" class="btn btn-secondary ms-2">Volver al Dashboard</a>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>Nombre</th>
+                            <th>Marca/Modelo</th>
+                            <th>Serie</th>
+                            <th>Categoría</th>
+                            <th>Ubicación</th>
+                            <th>Responsable</th>
+                            <th>Estado</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for equipo in equipos %}
+                        <tr>
+                            <td>{{ equipo.nombre }}</td>
+                            <td>{{ equipo.marca }} {{ equipo.modelo }}</td>
+                            <td>{{ equipo.serie }}</td>
+                            <td>{{ equipo.categoria }}</td>
+                            <td>{{ equipo.ubicacion }}</td>
+                            <td>{{ equipo.responsable }}</td>
+                            <td>{{ equipo.estado_equipo }}</td>
+                            <td>
+                                {% if is_tecnico %}
+                                <a href="{% url 'tecnica:tecnico_editar_equipo' pk=equipo.pk %}"
+                                    class="btn btn-sm btn-warning">
+                                    Editar
+                                </a>
+                                <a href="{% url 'tecnica:tecnico_eliminar_equipo' pk=equipo.pk %}"
+                                    class="btn btn-sm btn-danger">
+                                    Eliminar
+                                </a>
+                                {% else %}
+                                <a href="{% url 'tecnica:editar_equipo' pk=equipo.pk %}" class="btn btn-sm btn-warning">
+                                    Editar
+                                </a>
+                                <a href="{% url 'tecnica:eliminar_equipo' pk=equipo.pk %}"
+                                    class="btn btn-sm btn-danger">
+                                    Eliminar
+                                </a>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="8" class="text-center">No hay equipos registrados.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

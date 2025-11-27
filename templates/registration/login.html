@@ -1,0 +1,118 @@
+<!-- templates/registration/login.html -->
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Iniciar sesión</title>
+  <style>
+    /* static/css/auth.css */
+:root {
+  --card-max: 420px;
+  --radius: 14px;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body.auth-body {
+  margin: 0;
+  font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial;
+  color: #111;                /* ✅ letras negras */
+  background: #f5f6f8;
+}
+.auth-wrapper {
+  min-height: 100%;
+  display: flex;
+  align-items: center;        /* ✅ centrado vertical */
+  justify-content: center;    /* ✅ centrado horizontal */
+  padding: 24px;
+}
+.auth-card {
+  width: 100%;
+  max-width: var(--card-max);
+  background: #fff;
+  border-radius: var(--radius);
+  box-shadow: 0 10px 25px rgba(0,0,0,.08);
+  padding: 28px;
+}
+.auth-title {
+  margin: 0 0 18px;
+  font-size: 24px;
+  font-weight: 700;
+  color: #111;                /* ✅ título negro */
+  text-align: center;
+}
+.auth-alert {
+  background: #fff2f2;
+  color: #b00020;
+  border: 1px solid #ffd9d9;
+  padding: 10px 12px;
+  border-radius: 10px;
+  margin-bottom: 12px;
+}
+.auth-field { margin-bottom: 14px; }
+.auth-field label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 600;
+  color: #111;               /* ✅ etiqueta negra */
+}
+.auth-field input {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #d7dbe0;
+  outline: none;
+  color: #111;               /* ✅ texto de input negro */
+  background: #fff;
+}
+.auth-field input:focus {
+  border-color: #6b7280;
+  box-shadow: 0 0 0 3px rgba(59,130,246,.15);
+}
+.auth-error { color: #b00020; }
+.auth-btn {
+  width: 100%;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: #111;          /* ✅ botón negro */
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+.auth-btn:hover { opacity: .92; }
+
+  </style>
+</head>
+<body class="auth-body">
+  <main class="auth-wrapper">
+    <section class="auth-card">
+      <h1 class="auth-title">Iniciar sesión</h1>
+
+      {% if form.non_field_errors %}
+        <div class="auth-alert">
+          {{ form.non_field_errors }}
+        </div>
+      {% endif %}
+
+      <form method="post" novalidate>
+        {% csrf_token %}
+        <div class="auth-field">
+          <label for="{{ form.username.id_for_label }}">Usuario</label>
+          {{ form.username }}
+          {% if form.username.errors %}<small class="auth-error">{{ form.username.errors|striptags }}</small>{% endif %}
+        </div>
+
+        <div class="auth-field">
+          <label for="{{ form.password.id_for_label }}">Contraseña</label>
+          {{ form.password }}
+          {% if form.password.errors %}<small class="auth-error">{{ form.password.errors|striptags }}</small>{% endif %}
+        </div>
+
+        <button type="submit" class="auth-btn">Entrar</button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

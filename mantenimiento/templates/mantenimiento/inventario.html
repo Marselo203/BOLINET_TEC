@@ -1,0 +1,207 @@
+{% extends "mantenimiento/base_mant.html" %}
+{% block title %}Inventario{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-7xl px-4 py-6">
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+    <!-- TABLA -->
+    <div class="lg:col-span-8">
+      <div class="bg-white border rounded-xl shadow-sm overflow-hidden">
+        <div class="px-4 py-3 border-b flex items-center justify-between">
+          <h2 class="font-semibold">Inventario</h2>
+          <button
+            class="js-open-modal inline-flex items-center gap-2 px-3 py-1.5 text-sm rounded-lg border hover:bg-gray-50"
+            data-title="Nuevo Item" data-action="crear">
+            + Nuevo
+          </button>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="min-w-full text-sm">
+            <thead class="bg-gray-50 text-gray-600">
+  <tr>
+    <th class="px-3 py-2 text-left">Nº</th>
+    <th class="px-3 py-2 text-left">Ciudad</th>
+    <th class="px-3 py-2 text-left">Area</th>
+    <th class="px-3 py-2 text-left">Responsable</th>
+    <th class="px-3 py-2 text-left">Nombre del Equipo</th>
+    <th class="px-3 py-2 text-left">Descripcion</th>
+    <th class="px-3 py-2 text-left">Red</th>
+    <th class="px-3 py-2 text-left">Marca</th>
+    <th class="px-3 py-2 text-left">Modelo</th>
+    <th class="px-3 py-2 text-left">Serie</th>
+    <th class="px-3 py-2 text-left">Procesador</th>
+    <th class="px-3 py-2 text-left">Memoria Ram</th>
+    <th class="px-3 py-2 text-left">Capacidad de Disco</th>
+    <th class="px-3 py-2 text-left">Monitores</th>
+    <th class="px-3 py-2 text-left">Teclados</th>
+    <th class="px-3 py-2 text-left">Impresoras</th>
+    <th class="px-3 py-2 text-left">Mouses</th>
+    <th class="px-3 py-2 text-left">Tarjetas</th>
+    <th class="px-3 py-2 text-left">Accesorio 1</th>
+    <th class="px-3 py-2 text-left">Accesorio 2</th>
+    <th class="px-3 py-2 text-left">Accesorio 3</th>
+    <th class="px-3 py-2 text-left">Estado</th>
+    <th class="px-3 py-2 text-left">Categoria</th>
+    <th class="px-3 py-2 text-left">Sistema operativo</th>
+    <th class="px-3 py-2 text-left">Office</th>
+    <th class="px-3 py-2 text-left">Precio</th>
+    <th class="px-3 py-2 text-left">Fecha de Compra</th>
+    <th class="px-3 py-2 text-left">Antivirus</th>
+    <th class="px-3 py-2 text-left">DISPONIBLE</th>
+    <th class="px-3 py-2 text-left">RENOVACIÓN</th>
+    <th class="px-3 py-2 text-left">OBSERVACIONES (HISTORIAL)</th>
+    <th class="px-3 py-2 text-left">CODIGO QR</th>
+  </tr>
+</thead>
+<tbody class="divide-y">
+  {% if items %}
+    {% for it in items %}
+    <tr class="hover:bg-gray-50">
+      <td class="px-3 py-2">{{ it.num }}</td>
+      <td class="px-3 py-2">{{ it.ciudad }}</td>
+      <td class="px-3 py-2">{{ it.area }}</td>
+      <td class="px-3 py-2">{{ it.responsable }}</td>
+      <td class="px-3 py-2">{{ it.nombre_equipo }}</td>
+      <td class="px-3 py-2">{{ it.descripcion }}</td>
+      <td class="px-3 py-2">{{ it.red }}</td>
+      <td class="px-3 py-2">{{ it.marca }}</td>
+      <td class="px-3 py-2">{{ it.modelo }}</td>
+      <td class="px-3 py-2">{{ it.serie }}</td>
+      <td class="px-3 py-2">{{ it.procesador }}</td>
+      <td class="px-3 py-2">{{ it.memoria_ram }}</td>
+      <td class="px-3 py-2">{{ it.capacidad_disco }}</td>
+      <td class="px-3 py-2">{{ it.monitores }}</td>
+      <td class="px-3 py-2">{{ it.teclados }}</td>
+      <td class="px-3 py-2">{{ it.impresoras }}</td>
+      <td class="px-3 py-2">{{ it.mouses }}</td>
+      <td class="px-3 py-2">{{ it.tarjetas }}</td>
+      <td class="px-3 py-2">{{ it.accesorio1 }}</td>
+      <td class="px-3 py-2">{{ it.accesorio2 }}</td>
+      <td class="px-3 py-2">{{ it.accesorio3 }}</td>
+      <td class="px-3 py-2">{{ it.estado }}</td>
+      <td class="px-3 py-2">{{ it.categoria }}</td>
+      <td class="px-3 py-2">{{ it.so }}</td>
+      <td class="px-3 py-2">{{ it.office }}</td>
+      <td class="px-3 py-2">{{ it.precio }}</td>
+      <td class="px-3 py-2">{{ it.fecha_compra }}</td>
+      <td class="px-3 py-2">{{ it.antivirus }}</td>
+      <td class="px-3 py-2">{{ it.disponible }}</td>
+      <td class="px-3 py-2">{{ it.renovacion }}</td>
+      <td class="px-3 py-2">{{ it.observaciones }}</td>
+      <td class="px-3 py-2">{{ it.codigo_qr }}</td>
+    </tr>
+    {% endfor %}
+  {% else %}
+    <tr>
+      <td colspan="32" class="px-3 py-8 text-center text-gray-500">
+        No hay registros aún.
+      </td>
+    </tr>
+  {% endif %}
+</tbody>
+
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- MENÚ DESPLEGABLE + ACCIONES (DERECHA) -->
+    <aside class="lg:col-span-4">
+      <div class="bg-white border rounded-xl shadow-sm">
+        <div class="px-4 py-3 border-b">
+          <h3 class="font-semibold">Módulos / CRUD</h3>
+        </div>
+
+        <div class="p-2">
+          <details class="group">
+            <summary class="list-none">
+              <button class="w-full flex items-center justify-between px-3 py-2 rounded-lg hover:bg-gray-50 border">
+                <span>Ver categorías</span>
+                <svg class="h-5 w-5 transition-transform group-open:rotate-180" viewBox="0 0 20 20" fill="currentColor">
+                  <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 10.94l3.71-3.71a.75.75 0 111.06 1.06l-4.24 4.25a.75.75 0 01-1.06 0L5.21 8.29a.75.75 0 01.02-1.08z" clip-rule="evenodd"/>
+                </svg>
+              </button>
+            </summary>
+
+            <div class="mt-3 space-y-3">
+              {% for c in categorias %}
+              <div class="border rounded-lg p-3">
+                <div class="flex items-center justify-between">
+                  <div class="font-medium">{{ c.titulo }}</div>
+                  <div class="flex items-center gap-2">
+                    <!-- Redirige (ajusta href a tus rutas reales) -->
+                    <a href="{% url 'mantenimiento:inventario' %}?go={{ c.slug }}"
+                       class="text-sm px-2 py-1 rounded border hover:bg-gray-50">Abrir</a>
+                    <!-- Modal rápido (crear) -->
+                    <button class="js-open-modal text-sm px-2 py-1 rounded border hover:bg-gray-50"
+                            data-title="Nuevo en {{ c.titulo }}" data-action="{{ c.slug }}">Nuevo</button>
+                  </div>
+                </div>
+                <p class="text-xs text-gray-500 mt-1">{{ c.desc }}</p>
+              </div>
+              {% endfor %}
+            </div>
+          </details>
+        </div>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- MODAL GENÉRICO -->
+<div id="crudModal" class="fixed inset-0 bg-black/40 hidden items-center justify-center z-50">
+  <div class="bg-white rounded-2xl shadow-xl w-full max-w-lg">
+      <div class="px-5 py-3 border-b flex items-center justify-between">
+        <h4 id="crudTitle" class="font-semibold">Crear</h4>
+        <button class="js-close-modal p-2 hover:bg-gray-100 rounded-lg" aria-label="Cerrar">✕</button>
+      </div>
+      <form method="post" class="p-5 space-y-3">
+        {% csrf_token %}
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div>
+            <label class="text-sm">Nombre</label>
+            <input type="text" name="nombre" class="mt-1 w-full border rounded-lg px-3 py-2" />
+          </div>
+          <div>
+            <label class="text-sm">Descripción</label>
+            <input type="text" name="descripcion" class="mt-1 w-full border rounded-lg px-3 py-2" />
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" class="js-close-modal px-4 py-2 rounded-lg border">Cancelar</button>
+          <button class="px-4 py-2 rounded-lg bg-gray-900 text-white">Guardar</button>
+        </div>
+      </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  // Modal básico sin dependencias
+  const modal = document.getElementById('crudModal');
+  const title = document.getElementById('crudTitle');
+
+  document.querySelectorAll('.js-open-modal').forEach(btn => {
+    btn.addEventListener('click', () => {
+      title.textContent = btn.dataset.title || 'Crear';
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    });
+  });
+  document.querySelectorAll('.js-close-modal').forEach(btn => {
+    btn.addEventListener('click', () => {
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    });
+  });
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) {
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+  });
+</script>
+{% endblock %}

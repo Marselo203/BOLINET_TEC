@@ -1,0 +1,51 @@
+{% extends 'tecnica/base_tecnica.html' %}
+
+{% block title %}Mis Mantenimientos - SIMS Técnica{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">Mis Asignaciones</h2>
+    </div>
+
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Equipo</th>
+                    <th>Tipo</th>
+                    <th>Fecha Asignada</th>
+                    <th>Estado</th>
+                    <th>Acción</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for mant in mantenimientos %}
+                <tr>
+                    <td>#{{ mant.id }}</td>
+                    <td>{{ mant.equipo }}</td>
+                    <td>{{ mant.tipo_mantenimiento }}</td>
+                    <td>{{ mant.fecha_asignada|date:"d M Y" }}</td>
+                    <td>
+                        <span class="badge badge-{{ mant.estado|slugify }}">{{ mant.get_estado_display }}</span>
+                    </td>
+                    <td>
+                        {% if mant.estado != 'COMPLETADO' %}
+                        <a href="{% url 'tecnica:llenar_mantenimiento' mant.pk %}" class="btn btn-primary">Llenar
+                            Reporte</a>
+                        {% else %}
+                        <span style="color: var(--success); font-weight: 500;">Completado</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6" style="text-align: center; padding: 2rem;">No tienes mantenimientos asignados.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,45 @@
+{% extends 'tecnica/base_tecnica.html' %}
+
+{% block title %}Editar Mantenimiento - SIMS Técnica{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width: 800px; margin: 0 auto;">
+    <div class="card-header">
+        <h2 class="card-title">Editar Mantenimiento #{{ mantenimiento.id }}</h2>
+    </div>
+
+    <form method="post">
+        {% csrf_token %}
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+            {% for field in form %}
+            <div class="form-group"
+                style="{% if field.name == 'descripcion_funcionamiento' or field.name == 'observaciones' or field.name == 'conclusion' or field.name == 'resultados' or field.name == 'descripcion_mantenimiento' or field.name == 'equipo_material_insumos' %}grid-column: span 2;{% endif %}">
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {% if field.help_text %}
+                <div class="helptext">{{ field.help_text }}</div>
+                {% endif %}
+                {% for error in field.errors %}
+                <div style="color: var(--danger); font-size: 0.875rem; margin-top: 0.25rem;">{{ error }}</div>
+                {% endfor %}
+            </div>
+            {% endfor %}
+        </div>
+
+        <div style="margin-top: 1.5rem; display: flex; justify-content: flex-end; gap: 1rem;">
+            <a href="{% url 'tecnica:jefe_dashboard' %}" class="btn btn-secondary">Cancelar</a>
+            <button type="submit" class="btn btn-primary">Guardar Cambios</button>
+        </div>
+    </form>
+</div>
+
+<script>
+    // Add form-control class to all inputs for styling
+    document.querySelectorAll('input, select, textarea').forEach(el => {
+        if (!el.classList.contains('form-control')) {
+            el.classList.add('form-control');
+        }
+    });
+</script>
+{% endblock %}
