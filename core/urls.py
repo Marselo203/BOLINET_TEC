@@ -32,5 +32,6 @@ urlpatterns = [
 
     #path("mantenimientos/",include("manteniemiento.urls")),
     path("tecnica/", include("tecnica.urls")),
+    path("monitor/", include("Monitores.urls")),
 ]
 

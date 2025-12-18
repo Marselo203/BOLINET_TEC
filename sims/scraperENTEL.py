@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 import os
 from selenium.webdriver.chrome.options import Options
+from selenium.webdriver.chrome.service import Service
 
 from typing import Optional, Tuple, List
 from selenium.common.exceptions import (
@@ -18,11 +19,14 @@ import logging
 
 from selenium.webdriver.common.keys import Keys
 from sims import progress
+from sims.scraper_logger import ScraperLogger, capture_screenshot, capture_page_source
 import traceback
 import json
 import copy
 from dateutil import parser as dtparser
-
+from selenium.webdriver.chrome.service import Service
+from selenium.webdriver.chrome.options import Options
+from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.remote.webdriver import WebDriver
 from selenium.webdriver.support.ui import WebDriverWait
@@ -49,8 +53,7 @@ from datetime import datetime, timedelta
 from urllib.parse import urlparse  # <= nuevo
 from django.conf import settings
 
-pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
-
+pytesseract.pytesseract.tesseract_cmd = "/usr/bin/tesseract"
 DEFAULT_ENTEL_URL = "https://micuenta.entel.bo/"
 ENTEL_ALLOWED_HOSTS = {"micuenta.entel.bo", "www.micuenta.entel.bo"}
 # sims/scraper.py (añade cerca del top)
@@ -430,30 +433,47 @@ def _row_dict(**kwargs):
         d["expired"] = True
     return d
 # ---------------- Selenium REMOTO ----------------
-# ---------------- Selenium REMOTO ----------------
 def _setup_driver(headless: bool = True):
     opts = Options()
+
+    # Use Google Chrome installed by .deb
+    opts.binary_location = "/usr/bin/google-chrome"
+
     if headless:
         opts.add_argument("--headless=new")
-        # en headless define tamaño fijo
-        opts.add_argument("--window-size=1440,960")
+        opts.add_argument("--window-size=1920,1080")
     else:
-        # en modo con UI, mejor maximizar
         opts.add_argument("--start-maximized")
 
     opts.add_argument("--lang=es-419")
-    # Estos flags eran para Linux/containers; en Windows no son necesarios:
-    # opts.add_argument("--no-sandbox")
-    # opts.add_argument("--disable-dev-shm-usage")
+    opts.add_argument("--no-sandbox")
+    opts.add_argument("--disable-dev-shm-usage")
+    opts.add_argument("--disable-gpu")
+    opts.add_argument("--disable-extensions")
+    # Remove conflicting flags
+    # opts.add_argument("--remote-debugging-port=9222")
+    # opts.add_argument("--disable-features=VizDisplayCompositor")
 
-    # 👇 Local, sin Grid
-    driver = webdriver.Chrome(options=opts)
+    # ChromeDriver path
+    service = Service("/usr/bin/chromedriver")
 
-    driver.set_page_load_timeout(45)
-    # OJO: aplica el zoom después de cargar una página, no al crear el driver.
-    # driver.get("https://tu-url")
-    # driver.execute_script("document.body.style.zoom='67%'")
-    return driver
+    try:
+        driver = webdriver.Chrome(service=service, options=opts)
+        driver.set_page_load_timeout(45)
+        return driver
+    except Exception as e:
+        logger.error(f"Failed to create Chrome driver: {e}")
+        logger.error("Trying with minimal options...")
+        # Fallback with minimal options
+        opts_minimal = Options()
+        opts_minimal.binary_location = "/usr/bin/google-chrome"
+        opts_minimal.add_argument("--no-sandbox")
+        opts_minimal.add_argument("--disable-dev-shm-usage")
+        if headless:
+            opts_minimal.add_argument("--headless=new")
+        driver = webdriver.Chrome(service=service, options=opts_minimal)
+        driver.set_page_load_timeout(45)
+        return driver
 
 
 def parse_date_any(s: str) -> Optional[datetime]:
@@ -680,6 +700,8 @@ def run_scraper(url: Optional[str] = None,   # <= ahora opcional
        - Si aparece startBTN (post-login) ⇒ ÉXITO (NO se clickea, solo se detecta).
        - Si no aparece nada en el timeout ⇒ refresh periódico y reintento.
     """
+    logger.info("Starting ENTEL Scraper with URL=%s", url)
+
     # XPaths
     X_LOGIN_TYPE = '//*[@id="loginType"]'
     X_CUST_CODE  = '//*[@id="custCode"]'
@@ -695,8 +717,14 @@ def run_scraper(url: Optional[str] = None,   # <= ahora opcional
       # error de captcha
 
     driver = _setup_driver(headless=headless)
+    
+    # Initialize logger for login process
+    login_log = ScraperLogger(job_id or "unknown", "ENTEL-LOGIN", total_items=max_attempts)
+    login_log.log_step("Starting login", f"URL: {url or 'default'}")
+    
     try:
         url = _resolve_entel_url(url)  # <= nuevo
+        login_log.log_step("Opening ENTEL portal", url)
         _report(job_id, step="Cargando login…", progress=2)
 
         driver.get(url)
@@ -708,6 +736,7 @@ def run_scraper(url: Optional[str] = None,   # <= ahora opcional
         Select(sel_el).select_by_index(0)
 
         # 2) Credenciales
+        login_log.log_step("Entering credentials", "Customer code: 40911979")
         _report(job_id, step="Ingresando credenciales…", progress=4)
         _wait_visible(driver, X_CUST_CODE, timeout=10).clear()
         _wait_visible(driver, X_CUST_CODE, timeout=10).send_keys("40911979")
@@ -716,8 +745,10 @@ def run_scraper(url: Optional[str] = None,   # <= ahora opcional
 
         # 3) Intentos de captcha
         attempts = 0
+        login_log.log_step("Starting CAPTCHA resolution", f"Max attempts: {max_attempts}")
         while attempts < max_attempts:
             attempts += 1
+            login_log.log_step(f"CAPTCHA attempt {attempts}/{max_attempts}", "Capturing and processing image")
             _report(job_id, step=f"Resolviendo captcha (intento {attempts}/{max_attempts})")
         
             # Captura del captcha
@@ -737,6 +768,7 @@ def run_scraper(url: Optional[str] = None,   # <= ahora opcional
 
             # Si seguimos sin texto, refrescamos periódicamente y reintentamos
             if not ocr_txt:
+                login_log.log_warning(f"CAPTCHA OCR failed (attempt {attempts})", "Refreshing and retrying")
                 if attempts % refresh_after == 0:
                     try:
                         _wait_clickable(driver, X_REFRESH, timeout=5).click()
@@ -746,6 +778,7 @@ def run_scraper(url: Optional[str] = None,   # <= ahora opcional
                 continue
 
             # Llenar captcha y click
+            login_log.log_step(f"Submitting CAPTCHA", f"Code: {ocr_txt}")
             inp = _wait_visible(driver, X_CAPTCHA_IN, timeout=10)
             inp.clear()
             inp.send_keys(ocr_txt)
@@ -775,14 +808,17 @@ def run_scraper(url: Optional[str] = None,   # <= ahora opcional
                     _wait_visible(driver, X_CAPTCHA_IN, timeout=5).clear()
                 except Exception:
                     pass
+                login_log.log_warning(f"CAPTCHA incorrect (attempt {attempts})", "Retrying with new CAPTCHA")
                 continue  # siguiente intento
 
             if appeared == X_POST_LOGIN:
+                login_log.log_step("Login successful", "CAPTCHA accepted, starting data extraction")
                 _report(job_id, step="Logueo completo. Iniciando scraping…", progress=6)                # ¡ÉXITO! Se detectó el botón que aparece solo tras login.
                 _wait_clickable(driver, X_POST_LOGIN, timeout=10).click()
 
                 # >>> Ejecuta el flujo principal para TODAS las instancias ENTEL
                 resultados = Obtain_Data(driver, job_id=job_id)
+                login_log.finalize(success=True, message=f"Completed scraping {len(resultados)} SIMs")
                 _report(job_id, step="Scraping finalizado", progress=100)
                 progress.set_done(job_id, title="Reporte SIMs")
                 # Puedes hacer algo con 'resultados' (guardar en BD, exportar, etc.)
@@ -841,6 +877,10 @@ def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None) -> list:
     resultados = []
     qs = Sims.objects.filter(proveedor=2).order_by('id_sims')
     total = qs.count() or 1
+    
+    # Initialize enhanced logger
+    scraper_log = ScraperLogger(job_id or "unknown", "ENTEL", total_items=total)
+    scraper_log.log_step("Initialization", f"Found {total} ENTEL SIMs to process")
 
     if job_id:
         progress.update(job_id, {"step": f"Encontradas {total} instancias ENTEL", "progress": 6})
@@ -848,10 +888,12 @@ def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None) -> list:
     for idx, sim in enumerate(qs, start=1):
         instancia = (sim.instancia or "").strip()
         step_msg = f"Procesando {instancia or '(vacía)'} ({idx}/{total})"
+        scraper_log.log_item_start(f"SIM {instancia}", idx)
         if job_id:
             progress.update(job_id, {"step": step_msg})
 
         if not instancia:
+            scraper_log.log_warning(f"Empty instance at index {idx}", "Skipping")
             row = {"instancia": None, "plan": None, "fecha_exp": None, "days_left": None, "ok": None, "soon": None, "error": "instancia vacía"}
             resultados.append(row)
             if job_id:
@@ -864,10 +906,12 @@ def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None) -> list:
 
         try:
             # 1) Menú -> 2) Búsqueda
+            scraper_log.log_step(f"Opening menu for {instancia}", "Navigating to search")
             click_xpath(driver, X_MENU, pause_after=0.05)
             click_xpath(driver, X_MENU_SEARCH, pause_after=0.05)
 
             # 3) Buscar
+            scraper_log.log_step(f"Searching for {instancia}", "Entering instance number")
             type_xpath(driver, X_INPUT_BUSQUEDA, instancia, pause_after=0.05)
             safe_click_xpath(driver, X_BTN_BUSCAR, pause_after=0.05)
             wait_loader_gone(driver)
@@ -877,10 +921,12 @@ def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None) -> list:
                 WebDriverWait(driver, 6).until(EC.presence_of_element_located((By.XPATH, '//*[@id="subTable"]/tr')))
 
             # 4) Plan
+            scraper_log.log_step(f"Reading plan for {instancia}", "Extracting plan information")
             plan_text = read_plan_text_hybrid(driver, instancia, timeout=8)
             plan_upper = plan_text.upper() if plan_text else ""
 
             # 5) Abrir panel + tabla
+            scraper_log.log_step(f"Opening balance table for {instancia}", f"Plan: {plan_text}")
             open_instance_balance_table(driver, instancia)
             wait_balance_table_ready(driver,
                                      table_xpath='//*[@id="ntl-section-wrapper"]/table',
@@ -917,7 +963,9 @@ def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None) -> list:
                     consumo='ILIMITADO',
                     fecha_exp=result.get("fecha_exp_dt") or result.get("fecha_exp")
                     )
+                    scraper_log.log_item_success(f"SIM {instancia}", f"GIGAPLAN - Expires: {fecha_exp_str}")
                 except Exception as _e:
+                    scraper_log.log_item_error(f"SIM {instancia} (DB insert)", _e, None)
                     logger.exception("Error insertando consumo GIGAPLAN (id_sims=%s, instancia=%s): %s",
                         sim.id_sims, instancia, _e)
             else:

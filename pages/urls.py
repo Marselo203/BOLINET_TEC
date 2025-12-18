@@ -9,6 +9,8 @@ urlpatterns = [
     path("sims/", views.reportes_sims, name="reportes_sims"),
     path("reportes/extra/", views.reportes_extra, name="reportes_extra"),  # renómbralo luego
     path("inventario/", views.inventario, name="inventario"),  # ✅ nueva ruta
+    path("telegram/", views.recipients_list, name="recipients_list"),
+    path("telegram/delete/<int:pk>/", views.recipient_delete, name="recipient_delete"),
 
 ]
 

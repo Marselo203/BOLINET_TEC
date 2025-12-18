@@ -69,11 +69,14 @@ def send_telegram_message(message):
         logging.error(f"❌ Excepción enviando Telegram: {str(e)}")
         return False
 
+# Configuración global
+FFMPEG_PATH = "ffmpeg"  # Default fallback
+
 def check_rtmp_stream(rtmp_url):
     """Verifica usando FFmpeg"""
     try:
         cmd = [
-            'ffmpeg',
+            FFMPEG_PATH,
             '-i', rtmp_url,
             '-t', '0.5',
             '-f', 'null',
@@ -81,13 +84,15 @@ def check_rtmp_stream(rtmp_url):
         ]
         
         result = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            timeout=8
-        )
-        
-        stderr = result.stderr.lower()
+    cmd,
+    capture_output=True,
+    text=True,
+    encoding="utf-8",
+    errors="replace",   # <-- CLAVE: evita el UnicodeDecodeError
+    timeout=8
+)
+        stderr = (result.stderr or "").lower()
+
         
         # Indicadores de éxito
         success_indicators = [
@@ -116,6 +121,8 @@ def check_rtmp_stream(rtmp_url):
         else:
             return False, f"Stream inactivo - Salida FFmpeg: {stderr[:200]}"
             
+    except FileNotFoundError:
+        return False, f"Error: No se encontró el ejecutable FFmpeg en: {FFMPEG_PATH}"
     except subprocess.TimeoutExpired:
         return False, "Timeout en verificación RTMP"
     except Exception as e:
@@ -188,11 +195,23 @@ def monitor_stream():
         time.sleep(5)
 
 def verify_ffmpeg():
-    """Verifica que FFmpeg esté disponible"""
+    """Verifica que FFmpeg esté disponible y actualiza la ruta global"""
+    global FFMPEG_PATH
     ffmpeg_path = shutil.which("ffmpeg")
+    
     if not ffmpeg_path:
-        logging.error("❌ FFmpeg no encontrado en el sistema")
+        # Intentar rutas comunes si shutil.which falla
+        common_paths = ['/usr/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/bin/ffmpeg']
+        for path in common_paths:
+            if shutil.which(path):  # Verifica si el archivo existe y es ejecutable
+                ffmpeg_path = path
+                break
+    
+    if not ffmpeg_path:
+        logging.error("❌ FFmpeg no encontrado en el sistema ENV")
         return False
+        
+    FFMPEG_PATH = ffmpeg_path
     logging.info(f"✅ FFmpeg encontrado en: {ffmpeg_path}")
     return True
 

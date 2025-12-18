@@ -1,0 +1,136 @@
+{% extends 'tecnica/base_tecnica.html' %}
+
+{% block title %}Eliminar Ubicación - BOLINET{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">Eliminar Ubicación</h2>
+        <a href="{% url 'tecnica:ubicacion_list' %}" class="btn btn-secondary">
+            ← Volver a la lista
+        </a>
+    </div>
+
+    <div style="padding: 2rem; max-width: 600px;">
+        {% if equipos_count > 0 %}
+        <!-- Cannot delete - has related equipos -->
+        <div class="alert alert-warning">
+            <h3 style="margin: 0 0 0.5rem 0; font-size: 1.125rem;">⚠️ No se puede eliminar</h3>
+            <p style="margin: 0;">
+                La ubicación <strong>"{{ ubicacion.nombre }}"</strong> tiene
+                <strong>{{ equipos_count }} equipo(s)</strong> asociado(s).
+            </p>
+            <p style="margin: 0.5rem 0 0 0; font-size: 0.875rem;">
+                Para eliminar esta ubicación, primero debe reasignar o eliminar los equipos asociados.
+            </p>
+        </div>
+
+        <div style="margin-top: 1.5rem;">
+            <a href="{% url 'tecnica:ubicacion_list' %}" class="btn btn-primary">
+                Volver a la lista
+            </a>
+            <a href="{% url 'tecnica:ubicacion_update' ubicacion.pk %}" class="btn btn-secondary">
+                Editar ubicación
+            </a>
+        </div>
+
+        {% else %}
+        <!-- Can delete - no related equipos -->
+        <div class="alert alert-danger">
+            <h3 style="margin: 0 0 0.5rem 0; font-size: 1.125rem;">⚠️ Confirmar Eliminación</h3>
+            <p style="margin: 0;">
+                ¿Está seguro que desea eliminar la ubicación <strong>"{{ ubicacion.nombre }}"</strong>?
+            </p>
+            <p style="margin: 0.5rem 0 0 0; font-size: 0.875rem;">
+                Esta acción no se puede deshacer.
+            </p>
+        </div>
+
+        <div class="info-box">
+            <h4 style="margin: 0 0 0.75rem 0; font-size: 1rem; color: #334155;">Detalles de la Ubicación</h4>
+            <div class="info-row">
+                <span class="info-label">Nombre:</span>
+                <span class="info-value">{{ ubicacion.nombre }}</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Locación:</span>
+                <span class="info-value">{{ ubicacion.locacion }}</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Equipos asociados:</span>
+                <span class="info-value">{{ equipos_count }}</span>
+            </div>
+        </div>
+
+        <form method="post" style="margin-top: 1.5rem;">
+            {% csrf_token %}
+            <div style="display: flex; gap: 1rem;">
+                <button type="submit" class="btn btn-danger">
+                    Sí, eliminar ubicación
+                </button>
+                <a href="{% url 'tecnica:ubicacion_list' %}" class="btn btn-secondary">
+                    No, cancelar
+                </a>
+            </div>
+        </form>
+        {% endif %}
+    </div>
+</div>
+
+<style>
+    .alert {
+        padding: 1rem;
+        border-radius: 0.5rem;
+        margin-bottom: 1.5rem;
+    }
+
+    .alert-warning {
+        background: #fef3c7;
+        color: #92400e;
+        border: 1px solid #fbbf24;
+    }
+
+    .alert-danger {
+        background: #fee2e2;
+        color: #991b1b;
+        border: 1px solid #fca5a5;
+    }
+
+    .info-box {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 0.5rem;
+        padding: 1rem;
+    }
+
+    .info-row {
+        display: flex;
+        padding: 0.5rem 0;
+        border-bottom: 1px solid #e2e8f0;
+    }
+
+    .info-row:last-child {
+        border-bottom: none;
+    }
+
+    .info-label {
+        font-weight: 500;
+        color: #64748b;
+        width: 150px;
+        flex-shrink: 0;
+    }
+
+    .info-value {
+        color: #1e293b;
+    }
+
+    .btn-danger {
+        background: #dc2626;
+        color: white;
+    }
+
+    .btn-danger:hover {
+        background: #b91c1c;
+    }
+</style>
+{% endblock %}

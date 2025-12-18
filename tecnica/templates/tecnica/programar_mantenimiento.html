@@ -1,45 +1,154 @@
 {% extends 'tecnica/base_tecnica.html' %}
+{% load static %}
 
 {% block title %}Programar Mantenimiento - SIMS Técnica{% endblock %}
 
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/advanced-select.css' %}">
+<link rel="stylesheet" href="{% static 'css/modal.css' %}">
+<style>
+    .advanced-select-wrapper {
+        display: flex;
+        gap: 8px;
+        align-items: start;
+    }
+
+    .advanced-select-wrapper select {
+        flex: 1;
+    }
+
+    .btn-create-modal {
+        white-space: nowrap;
+        margin-top: 0;
+    }
+</style>
+{% endblock %}
+
 {% block content %}
-<div class="card" style="max-width: 800px; margin: 0 auto;">
-    <div class="card-header">
-        <h2 class="card-title">Programar Nuevo Mantenimiento</h2>
-    </div>
+<div class="container mt-4">
+    <div class="row justify-content-center">
+        <div class="col-md-10">
+            <div class="card">
+                <div class="card-header">
+                    <h3 class="card-title mb-0">Programar Nuevo Mantenimiento</h3>
+                </div>
+                <div class="card-body">
+                    <form method="post">
+                        {% csrf_token %}
 
-    <form method="post">
-        {% csrf_token %}
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="{{ form.tipo_mantenimiento.id_for_label }}" class="form-label">Tipo de
+                                    Mantenimiento</label>
+                                {{ form.tipo_mantenimiento }}
+                                {% if form.tipo_mantenimiento.errors %}
+                                <div class="text-danger small">{{ form.tipo_mantenimiento.errors }}</div>
+                                {% endif %}
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label for="{{ form.fecha_asignada.id_for_label }}" class="form-label">Fecha
+                                    Programada</label>
+                                {{ form.fecha_asignada }}
+                                {% if form.fecha_asignada.errors %}
+                                <div class="text-danger small">{{ form.fecha_asignada.errors }}</div>
+                                {% endif %}
+                            </div>
+                        </div>
 
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
-            {% for field in form %}
-            <div class="form-group"
-                style="{% if field.name == 'descripcion_funcionamiento' or field.name == 'observaciones' or field.name == 'conclusion' or field.name == 'resultados' or field.name == 'descripcion_mantenimiento' or field.name == 'equipo_material_insumos' %}grid-column: span 2;{% endif %}">
-                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-                {{ field }}
-                {% if field.help_text %}
-                <div class="helptext">{{ field.help_text }}</div>
-                {% endif %}
-                {% for error in field.errors %}
-                <div style="color: var(--danger); font-size: 0.875rem; margin-top: 0.25rem;">{{ error }}</div>
-                {% endfor %}
+                        <div class="mb-3">
+                            <label for="{{ form.equipo.id_for_label }}" class="form-label">Equipo *</label>
+                            <div class="advanced-select-wrapper">
+                                {{ form.equipo }}
+                                <button type="button" class="btn btn-sm btn-success btn-create-modal"
+                                    data-modal-url="{% url 'tecnica:modal_equipo_form' %}"
+                                    data-target-select="id_equipo" data-modal-title="Nuevo Equipo"
+                                    title="Crear nuevo equipo">
+                                    <i class="fas fa-plus"></i> Nuevo
+                                </button>
+                            </div>
+                            {% if form.equipo.errors %}
+                            <div class="text-danger small">{{ form.equipo.errors }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="{{ form.tecnicos_asignados.id_for_label }}" class="form-label">Técnicos
+                                Asignados</label>
+                            {{ form.tecnicos_asignados }}
+                            <small class="text-muted">Mantenga presionado Ctrl (o Cmd) para seleccionar múltiples
+                                técnicos.</small>
+                            {% if form.tecnicos_asignados.errors %}
+                            <div class="text-danger small">{{ form.tecnicos_asignados.errors }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="{{ form.descripcion_funcionamiento.id_for_label }}"
+                                class="form-label">Descripción Inicial / Problema Reportado</label>
+                            {{ form.descripcion_funcionamiento }}
+                            {% if form.descripcion_funcionamiento.errors %}
+                            <div class="text-danger small">{{ form.descripcion_funcionamiento.errors }}</div>
+                            {% endif %}
+                        </div>
+
+                        <hr class="my-4">
+
+                        <div class="d-flex justify-content-end gap-2">
+                            <a href="{% url 'tecnica:jefe_dashboard' %}" class="btn btn-secondary">Cancelar</a>
+                            <button type="submit" class="btn btn-primary">
+                                <i class="fas fa-calendar-check"></i> Programar Mantenimiento
+                            </button>
+                        </div>
+                    </form>
+                </div>
             </div>
-            {% endfor %}
         </div>
-
-        <div style="margin-top: 1.5rem; display: flex; justify-content: flex-end; gap: 1rem;">
-            <a href="{% url 'tecnica:jefe_dashboard' %}" class="btn btn-secondary">Cancelar</a>
-            <button type="submit" class="btn btn-primary">Programar Mantenimiento</button>
-        </div>
-    </form>
+    </div>
 </div>
 
+<!-- Modal Container -->
+<div id="modal-container" class="modal" style="display: none;">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3 id="modal-title">Crear Registro</h3>
+            <button type="button" class="modal-close">&times;</button>
+        </div>
+        <div class="modal-body" id="modal-body">
+            <!-- Form will be loaded here via AJAX -->
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/advanced-select.js' %}"></script>
+<script src="{% static 'js/modal-crud.js' %}"></script>
 <script>
-    // Add form-control class to all inputs for styling
-    document.querySelectorAll('input, select, textarea').forEach(el => {
-        if (!el.classList.contains('form-control')) {
-            el.classList.add('form-control');
-        }
+    document.addEventListener('DOMContentLoaded', function () {
+        // Initialize advanced select for equipo
+        new AdvancedSelect('#id_equipo', {
+            searchUrl: "{% url 'tecnica:equipo_search_ajax' %}",
+            placeholder: "Buscar equipo por nombre, código o serie..."
+        });
+
+        // Handle modal creation buttons
+        document.querySelectorAll('.btn-create-modal').forEach(button => {
+            button.addEventListener('click', function (e) {
+                e.preventDefault();
+                const modalUrl = this.dataset.modalUrl;
+                const targetSelect = this.dataset.targetSelect;
+                const modalTitle = this.dataset.modalTitle;
+
+                ModalCRUD.open(modalUrl, modalTitle, function (data) {
+                    const selectElement = document.getElementById(targetSelect);
+                    if (selectElement && data.id) {
+                        const option = new Option(data.text, data.id, true, true);
+                        selectElement.add(option);
+                        selectElement.dispatchEvent(new Event('change'));
+                    }
+                });
+            });
+        });
     });
 </script>
 {% endblock %}

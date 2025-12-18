@@ -1,64 +1,253 @@
 {% extends 'tecnica/base_tecnica.html' %}
+{% load static %}
 
 {% block title %}Dashboard Jefe - SIMS Técnica{% endblock %}
 
+{% block extra_css %}
+<style>
+    .filter-card {
+        background-color: #f8f9fa;
+        border: 1px solid #dee2e6;
+    }
+
+    .badge-estado {
+        font-size: 0.85em;
+    }
+
+    .table-actions {
+        white-space: nowrap;
+    }
+</style>
+{% endblock %}
+
 {% block content %}
-<div class="card">
-    <div class="card-header">
-        <h2 class="card-title">Panel de Control - Jefe Técnico</h2>
-        <div style="display: flex; gap: 10px;">
-            <a href="{% url 'tecnica:programar_mantenimiento' %}" class="btn btn-primary">+ Programar Mantenimiento</a>
-            <a href="{% url 'tecnica:inventario_list' %}" class="btn btn-primary" style="background-color: #0ea5e9;">+
-                Inventario</a>
-            <a href="{% url 'tecnica:crear_usuario_tecnico' %}" class="btn btn-secondary">+ Nuevo Técnico</a>
+<div class="container-fluid mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2><i class="fas fa-chart-line"></i> Panel de Control - Jefe Técnico</h2>
+        <div class="btn-group">
+            <a href="{% url 'tecnica:programar_mantenimiento' %}" class="btn btn-primary">
+                <i class="fas fa-calendar-plus"></i> Programar Mantenimiento
+            </a>
+            <a href="{% url 'tecnica:inventario_list' %}" class="btn btn-info text-white">
+                <i class="fas fa-boxes"></i> Inventario
+            </a>
+            <a href="{% url 'tecnica:asignacion_list' %}" class="btn btn-warning text-dark">
+                <i class="fas fa-tasks"></i> Asignaciones
+            </a>
+            <a href="{% url 'tecnica:tecnico_list' %}" class="btn btn-secondary">
+                <i class="fas fa-users-cog"></i> Gestionar Técnicos
+            </a>
+            <a href="{% url 'tecnica:tecnico_dashboard' %}" class="btn btn-dark">
+                <i class="fas fa-user-cog"></i> Dashboard Técnico
+            </a>
         </div>
     </div>
 
-    <div class="table-container">
-        <table>
-            <thead>
-                <tr>
-                    <th>ID</th>
-                    <th>Equipo</th>
-                    <th>Tipo</th>
-                    <th>Técnicos</th>
-                    <th>Fecha Asignada</th>
-                    <th>Estado</th>
-                    <th>Acciones</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for mant in mantenimientos %}
-                <tr>
-                    <td>#{{ mant.id }}</td>
-                    <td>{{ mant.equipo }}</td>
-                    <td>{{ mant.tipo_mantenimiento }}</td>
-                    <td>
-                        {% for tec in mant.tecnicos_asignados.all %}
-                        <span style="display: block; font-size: 0.85em;">• {{ tec.first_name }} {{ tec.last_name }}
-                        </span>
-                        {% empty %}
-                        <span style="color: #94a3b8;">Sin asignar</span>
+    <div class="card filter-card mb-4">
+        <div class="card-body">
+            <form method="get" class="row g-3" id="filter-form">
+
+                <div class="col-md-3">
+                    <label for="search-query" class="form-label">Buscar</label>
+                    <input type="text" id="search-query" name="q" class="form-control"
+                        placeholder="ID, Equipo, Técnico..." value="{{ request.GET.q }}">
+                </div>
+
+                <div class="col-md-2">
+                    <label for="filter-estado" class="form-label">Estado</label>
+                    <select name="estado" id="filter-estado" class="form-control">
+                        <option value="">Todos</option>
+
+                        {% for key, val in estados %}
+                        <option value="{{ key }}" {% if request.GET.estado == key %}selected{% endif %}> {{ val }}
+                        </option>
                         {% endfor %}
-                    </td>
-                    <td>{{ mant.fecha_asignada|date:"d M Y" }}</td>
-                    <td>
-                        <span class="badge badge-{{ mant.estado|slugify }}">{{ mant.get_estado_display }}</span>
-                    </td>
-                    <td>
-                        <a href="{% url 'tecnica:detalle_mantenimiento' mant.pk %}" class="btn btn-secondary"
-                            style="padding: 0.25rem 0.5rem; font-size: 0.875rem;">Ver</a>
-                        <a href="{% url 'tecnica:editar_mantenimiento' mant.pk %}" class="btn btn-primary"
-                            style="padding: 0.25rem 0.5rem; font-size: 0.875rem;">Editar</a>
-                    </td>
-                </tr>
-                {% empty %}
-                <tr>
-                    <td colspan="7" style="text-align: center; padding: 2rem;">No hay mantenimientos registrados.</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+
+                    </select>
+                </div>
+
+                <div class="col-md-2">
+                    <label for="filter-tipo" class="form-label">Tipo</label>
+                    <select name="tipo" id="filter-tipo" class="form-control">
+                        <option value="">Todos</option>
+                        <option value="PREVENTIVO" {% if request.GET.tipo == "PREVENTIVO" %}selected{% endif %}>
+                            Preventivo
+                        </option>
+                        <option value="CORRECTIVO" {% if request.GET.tipo == "CORRECTIVO" %}selected{% endif %}>
+                            Correctivo
+                        </option>
+                    </select>
+                </div>
+
+                <div class="col-md-3">
+                    <label class="form-label">Rango de Fechas</label>
+                    <div class="input-group">
+                        <input type="date" name="fecha_inicio" class="form-control"
+                            value="{{ request.GET.fecha_inicio }}" placeholder="Desde">
+                        <input type="date" name="fecha_fin" class="form-control" value="{{ request.GET.fecha_fin }}"
+                            placeholder="Hasta">
+                    </div>
+                </div>
+
+                <div class="col-md-2 d-flex align-items-end">
+                    <div class="btn-group w-100">
+                        <button type="submit" class="btn btn-primary" title="Filtrar">
+                            <i class="fas fa-filter"></i>
+                        </button>
+                        <a href="{% url 'tecnica:jefe_dashboard' %}" class="btn btn-secondary" title="Limpiar">
+                            <i class="fas fa-times"></i>
+                        </a>
+                    </div>
+                </div>
+
+            </form>
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-header bg-white py-3">
+            <div class="d-flex justify-content-between align-items-center">
+                <span class="text-muted">
+                    {% if page_obj %}
+                    Mostrando {{ page_obj.start_index }} - {{ page_obj.end_index }}
+                    de {{ page_obj.paginator.count }} mantenimientos
+                    {% else %}
+                    0 resultados
+                    {% endif %}
+                </span>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>ID</th>
+                        <th>Equipo</th>
+                        <th>Tipo</th>
+                        <th>Técnicos Asignados</th>
+                        <th>Fecha Asignada</th>
+                        <th>Estado</th>
+                        <th class="text-end">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for mant in mantenimientos %}
+                    <tr>
+                        <td><strong>#{{ mant.id }}</strong></td>
+                        <td>
+                            <div class="d-flex flex-column">
+                                <span class="fw-bold">{{ mant.equipo.nombre }}</span>
+                                <small class="text-muted">{{ mant.equipo.marca }} {{ mant.equipo.modelo|default:""
+                                    }}</small>
+                            </div>
+                        </td>
+                        <td>
+                            {% if mant.tipo_mantenimiento == "PREVENTIVO" %}
+                            <span class="badge bg-info text-dark">Preventivo</span>
+                            {% else %}
+                            <span class="badge bg-warning text-dark">Correctivo</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="d-flex flex-column gap-1">
+                                {% for tec in mant.tecnicos_asignados.all %}
+                                <div class="d-flex align-items-center">
+                                    <i class="fas fa-user-circle text-secondary me-2"></i>
+                                    <small>{{ tec.first_name }} {{ tec.last_name }}</small>
+                                </div>
+                                {% empty %}
+                                <small class="text-muted fst-italic">Sin asignar</small>
+                                {% endfor %}
+                            </div>
+                        </td>
+                        <td>
+                            <div class="d-flex flex-column">
+                                <span>{{ mant.fecha_asignada|date:"d M Y" }}</span>
+                                {% if mant.fecha_ejecutada %}
+                                <small class="text-success" title="Ejecutado">
+                                    <i class="fas fa-check"></i> {{ mant.fecha_ejecutada|date:"d M" }}
+                                </small>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td>
+                            {% if mant.estado == "PENDIENTE" %}
+                            <span class="badge bg-secondary">Pendiente</span>
+                            {% elif mant.estado == "EN CURSO" %}
+                            <span class="badge bg-primary">En Curso</span>
+                            {% elif mant.estado == "COMPLETADO" %}
+                            <span class="badge bg-success">Completado</span>
+                            {% elif mant.estado == "COMPLETADO_CON_RETRASO" %}
+                            <span class="badge bg-warning text-dark">Retrasado</span>
+                            {% elif mant.estado == "EXPIRADO" %}
+                            <span class="badge bg-danger">Expirado</span>
+                            {% else %}
+                            <span class="badge bg-secondary">{{ mant.estado }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            <div class="btn-group btn-group-sm">
+                                <a href="{% url 'tecnica:detalle_mantenimiento' mant.pk %}"
+                                    class="btn btn-outline-secondary" title="Ver Detalle">
+                                    <i class="fas fa-eye"></i>
+                                </a>
+                                <a href="{% url 'tecnica:editar_mantenimiento' mant.pk %}"
+                                    class="btn btn-outline-primary" title="Editar">
+                                    <i class="fas fa-edit"></i>
+                                </a>
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="text-center py-5">
+                            <div class="text-muted">
+                                <i class="fas fa-clipboard-list fa-3x mb-3"></i>
+                                <p>No se encontraron mantenimientos con los filtros seleccionados.</p>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if page_obj and page_obj.has_other_pages %}
+        <div class="card-footer bg-white border-top-0 d-flex justify-content-center pt-3">
+            <nav>
+                <ul class="pagination">
+                    {% if page_obj.has_previous %}
+                    <li class="page-item">
+                        <a class="page-link"
+                            href="?page=1{% for key,value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}">&laquo;</a>
+                    </li>
+                    <li class="page-item">
+                        <a class="page-link"
+                            href="?page={{ page_obj.previous_page_number }}{% for key,value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}">&lsaquo;</a>
+                    </li>
+                    {% endif %}
+
+                    <li class="page-item disabled">
+                        <span class="page-link">Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages
+                            }}</span>
+                    </li>
+
+                    {% if page_obj.has_next %}
+                    <li class="page-item">
+                        <a class="page-link"
+                            href="?page={{ page_obj.next_page_number }}{% for key,value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}">&rsaquo;</a>
+                    </li>
+                    <li class="page-item">
+                        <a class="page-link"
+                            href="?page={{ page_obj.paginator.num_pages }}{% for key,value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}">&raquo;</a>
+                    </li>
+                    {% endif %}
+                </ul>
+            </nav>
+        </div>
+        {% endif %}
+
     </div>
 </div>
 {% endblock %}

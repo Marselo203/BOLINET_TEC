@@ -1,0 +1,119 @@
+{% extends "base_unified.html" %}
+{% block title %}Gestión de Alertas Telegram{% endblock %}
+
+{% block content %}
+<div class="mb-4 d-flex justify-between align-center">
+    <h2 class="card-title" style="font-size: 1.5rem;">
+        <i class="fab fa-telegram" style="color: var(--primary);"></i> Gestión de Alertas Telegram
+    </h2>
+    <a href="{% url 'dashboard' %}" class="btn btn-secondary">
+        <i class="fas fa-arrow-left"></i> Volver al Dashboard
+    </a>
+</div>
+
+<div class="recipients-grid">
+    <!-- Formulario de Creación -->
+    <div>
+        <div class="card mb-4">
+            <div class="card-header" style="background-color: var(--primary); color: white; border-bottom: none;">
+                <h5 class="card-title mb-0" style="font-size: 1rem;"><i class="fas fa-plus-circle"></i> Agregar Destinatario</h5>
+            </div>
+            <div class="card-body">
+                <form method="post">
+                    {% csrf_token %}
+                    <div class="form-group">
+                        <label class="form-label">Nombre</label>
+                        {{ form.nombre }}
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Chat ID</label>
+                        {{ form.chat_id }}
+                        <div class="helptext" style="font-size: 0.75rem; color: var(--text-light); margin-top: 0.25rem;">ID numérico de usuario o grupo</div>
+                    </div>
+                    <div class="form-group d-flex align-center">
+                        {{ form.activo }}
+                        <label class="mb-0 ml-2" style="margin-left: 0.5rem; margin-bottom: 0;">Activo</label>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">Guardar</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="card" style="background-color: #f8fafc;">
+            <div class="card-body">
+                <h6 style="font-weight: 600; margin-bottom: 0.5rem;"><i class="fas fa-info-circle"></i> ¿Cómo obtener el Chat ID?</h6>
+                <small class="text-muted" style="display: block; line-height: 1.4;">
+                    1. Busca <b>@userinfobot</b> en Telegram.<br>
+                    2. Clic en Start y copia el ID.<br>
+                    3. Para grupos, agrega al bot <b>@get_id_bot</b>.
+                </small>
+            </div>
+        </div>
+    </div>
+
+    <!-- Lista de Destinatarios -->
+    <div>
+        <div class="card">
+            <div class="card-header">
+                <h5 class="card-title mb-0"><i class="fas fa-users"></i> Destinatarios Configurados</h5>
+            </div>
+            <div class="table-responsive">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Nombre</th>
+                            <th>Chat ID</th>
+                            <th>Estado</th>
+                            <th class="text-end">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for recipient in recipients %}
+                        <tr>
+                            <td><strong>{{ recipient.nombre }}</strong></td>
+                            <td class="text-muted" style="font-family: monospace;">{{ recipient.chat_id }}</td>
+                            <td>
+                                {% if recipient.activo %}
+                                <span class="badge badge-success">Activo</span>
+                                {% else %}
+                                <span class="badge badge-secondary">Inactivo</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-end">
+                                <form action="{% url 'recipient_delete' recipient.pk %}" method="post" style="display:inline;"
+                                      onsubmit="return confirm('¿Eliminar a {{ recipient.nombre }}?');">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-sm btn-danger" title="Eliminar">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="4" class="text-center py-4 text-muted">
+                                <i class="fab fa-telegram fa-2x mb-2" style="color: #cbd5e1;"></i>
+                                <p>No hay destinatarios configurados.</p>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .recipients-grid {
+        display: grid;
+        grid-template-columns: 1fr 2fr;
+        gap: 1.5rem;
+    }
+    @media (max-width: 900px) {
+        .recipients-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+{% endblock %}

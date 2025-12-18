@@ -1,0 +1,14 @@
+[Unit]
+Description=BoLiNet Stream Monitor
+After=network.target
+
+[Service]
+User=adminboli
+WorkingDirectory=/srv/django/BOLINET_TEC
+Environment="PATH=/srv/django/BOLINET_TEC/.venv/bin"
+ExecStart=/srv/django/BOLINET_TEC/.venv/bin/python manage.py monitor_stream
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

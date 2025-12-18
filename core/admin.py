@@ -10,7 +10,7 @@ from core.models import (
     Procesadores, Parlantes, Monitores, Mouses, MemoriasRam, MemoriasRom,
     Motherboards, Responsables, Area, CuentasTigoSims, MochilasUm, Camaras,
     CelularesR, DispositivoTecnica, Roumod, TarjetaVideo, PC, Accesorio,
-    Tablet, Switch, Router, LectorLTO, EnDeCoder, Impresora, AuthUser
+    Tablet, Switch, Router, LectorLTO, EnDeCoder, Impresora
 )
 
 # =========================================================
@@ -229,29 +229,29 @@ class SimsAdmin(AuditFieldsAdminMixin):
 # Dispositivos (subtipos) + Vista unificada "Todos los dispositivos"
 # =========================================================
 @admin.register(Roumod)
-class RoumodAdmin(AuditFieldsAdminMixin):
-    list_display = ("id_disp", "nombre", "codigo_barra", "estado", "activo","marca","nro_serie", 'created_at', 'created_by_display', 'updated_at', 'updated_by_display')
+class RoumodAdmin(admin.ModelAdmin):
+    list_display = ("id_disp", "nombre", "codigo_barra", "estado", "activo","marca","nro_serie")
     search_fields = ("nombre", "codigo_barra")
     list_filter = ("activo",)
     ordering = ("id_disp",)
 
 @admin.register(MochilasUm)
-class MochilasUmAdmin(AuditFieldsAdminMixin):
-    list_display = ("id_disp", "nombre", "codigo_barra", "estado", "activo", "tipo_sim", 'created_at', 'created_by_display', 'updated_at', 'updated_by_display')
+class MochilasUmAdmin(admin.ModelAdmin):
+    list_display = ("id_disp", "nombre", "codigo_barra", "estado", "activo", "tipo_sim")
     search_fields = ("nombre", "codigo_barra", "nro_serie")
     list_filter = ("activo",)
     ordering = ("id_disp",)
 
 @admin.register(Camaras)
-class CamarasAdmin(AuditFieldsAdminMixin):
-    list_display = ("id_disp", "nombre", "codigo_barra", "estado", "activo", "nro_serie", "marca", "tipo_sim", 'created_at', 'created_by_display', 'updated_at', 'updated_by_display')
+class CamarasAdmin(admin.ModelAdmin):
+    list_display = ("id_disp", "nombre", "codigo_barra", "estado", "activo", "nro_serie", "marca", "tipo_sim")
     search_fields = ("nombre", "codigo_barra", "nro_serie", "marca")
     list_filter = ("activo", "marca")
     ordering = ("id_disp",)
 
 @admin.register(CelularesR)
-class CelularesRAdmin(AuditFieldsAdminMixin):
-    list_display = ("id_disp", "nombre", "codigo_barra", "estado", "activo", "tipo_sim", "marca", 'created_at', 'created_by_display', 'updated_at', 'updated_by_display')
+class CelularesRAdmin(admin.ModelAdmin):
+    list_display = ("id_disp", "nombre", "codigo_barra", "estado", "activo", "tipo_sim", "marca")
     search_fields = ("nombre", "codigo_barra", "marca", "tipo_sim")
     list_filter = ("activo", "marca")
     ordering = ("id_disp",)
@@ -259,8 +259,8 @@ class CelularesRAdmin(AuditFieldsAdminMixin):
 
 # ---------- Vista unificada: dispositivos_tecnica ----------
 @admin.register(DispositivoTecnica)
-class DispositivoTecnicaAdmin(AuditFieldsAdminMixin):
-    list_display = ("id_disp", "nombre", "codigo_barra","estado","region", "activo", "created_at", "tipo_real", "editar_subtipo", 'created_by_display', 'updated_at', 'updated_by_display')
+class DispositivoTecnicaAdmin(admin.ModelAdmin):
+    list_display = ("id_disp", "nombre", "codigo_barra","estado","region", "activo", "tipo_real", "editar_subtipo")
     search_fields = ("nombre","codigo_barra")
     list_filter = ("activo","region")
     autocomplete_fields=("region",)
@@ -762,46 +762,40 @@ class ImpresoraAdmin(AuditFieldsAdminMixin, SoftDeleteAdminMixin):
 
 
 # =========================================================
-# Tecnica
+# Procesadores, Motherboards, Mouses, Parlantes
 # =========================================================
-from tecnica.models import UbicacionTecnica, EquipoTecnica, Mantenimiento, MantenimientoTecnicos
 
-@admin.register(UbicacionTecnica)
-class UbicacionTecnicaAdmin(admin.ModelAdmin):
-    list_display = ("id", "nombre", "locacion")
-    search_fields = ("nombre", "locacion")
-
-@admin.register(EquipoTecnica)
-class EquipoTecnicaAdmin(admin.ModelAdmin):
-    list_display = ("id", "nombre", "marca", "modelo", "serie", "codigo", "ubicacion", "propietario")
-    search_fields = ("nombre", "marca", "modelo", "serie", "codigo", "propietario")
-    list_filter = ("ubicacion",)
-    autocomplete_fields = ("ubicacion",)
-
-class MantenimientoTecnicosInline(admin.TabularInline):
-    model = MantenimientoTecnicos
-    extra = 1
-    autocomplete_fields = ("tecnico",)
-
-@admin.register(Mantenimiento)
-class MantenimientoAdmin(admin.ModelAdmin):
-    list_display = ("id", "tipo_mantenimiento", "estado", "equipo", "usuario_jefe", "fecha_asignada", "fecha_proxima", "firmado_por_jefe", "contador_horas")
-    list_filter = ("tipo_mantenimiento", "estado", "fecha_asignada", "firmado_por_jefe")
-    search_fields = ("equipo__nombre", "usuario_jefe__username", "descripcion_funcionamiento", "descripcion_mantenimiento", "equipo_material_insumos")
-    autocomplete_fields = ("equipo", "usuario_jefe", "firma_tecnico")
-    inlines = [MantenimientoTecnicosInline]
-
-@admin.register(MantenimientoTecnicos)
-class MantenimientoTecnicosAdmin(admin.ModelAdmin):
-    list_display = ("id", "mantenimiento", "tecnico", "estado", "fecha_asignacion", "fecha_finalizacion")
-    list_filter = ("estado", "fecha_asignacion")
-    search_fields = ("mantenimiento__id", "tecnico__username")
-    autocomplete_fields = ("mantenimiento", "tecnico")
-
-@admin.register(AuthUser)
-class AuthUserAdmin(admin.ModelAdmin):
-    list_display = ("username", "first_name", "last_name", "email", "region", "is_active", "is_staff", "is_superuser")
-    list_filter = ("is_active", "is_staff", "is_superuser", "region")
-    search_fields = ("username", "first_name", "last_name", "email")
+@admin.register(Procesadores)
+class ProcesadoresAdmin(AuditFieldsAdminMixin):
+    list_display = ("id_cpu", "marca", "nombre", "estado", "comprado_en", "region", 'created_at', 'created_by_display', 'updated_at', 'updated_by_display')
+    search_fields = ("marca", "nombre")
+    list_filter = ("estado", "region", "marca")
+    ordering = ("marca", "nombre")
     autocomplete_fields = ("region",)
-    ordering = ("username",)
+
+
+@admin.register(Motherboards)
+class MotherboardsAdmin(AuditFieldsAdminMixin):
+    list_display = ("id_motherboard", "marca", "nombre", "serie", "estado", "comprado_en", "region", 'created_at', 'created_by_display', 'updated_at', 'updated_by_display')
+    search_fields = ("marca", "nombre", "serie")
+    list_filter = ("estado", "region", "marca")
+    ordering = ("marca", "nombre")
+    autocomplete_fields = ("region",)
+
+
+@admin.register(Mouses)
+class MousesAdmin(AuditFieldsAdminMixin):
+    list_display = ("id_mouse", "marca", "modelo", "serie", "estado", "comprado_en", "region", 'created_at', 'created_by_display', 'updated_at', 'updated_by_display')
+    search_fields = ("marca", "modelo", "serie")
+    list_filter = ("estado", "region", "marca")
+    ordering = ("marca", "modelo")
+    autocomplete_fields = ("region",)
+
+
+@admin.register(Parlantes)
+class ParlantesAdmin(AuditFieldsAdminMixin):
+    list_display = ("id_parlante", "marca", "modelo", "serie", "estado", "comprado_en", "region", 'created_at', 'created_by_display', 'updated_at', 'updated_by_display')
+    search_fields = ("marca", "modelo", "serie")
+    list_filter = ("estado", "region", "marca")
+    ordering = ("marca", "modelo")
+    autocomplete_fields = ("region",)

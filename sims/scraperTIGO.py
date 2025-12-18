@@ -28,8 +28,9 @@ from datetime import timedelta
 from selenium import webdriver
 from selenium.webdriver.chrome.options import Options
 from sims import progress
+from sims.scraper_logger import ScraperLogger, capture_screenshot, capture_page_source
 from dotenv import load_dotenv, find_dotenv
-load_dotenv(find_dotenv())
+
 BLOCK_XP = '//*[@id="root"]/div/div[3]/h1'
 PROVEEDOR_TIGO_ID = 1  # TIGO
 class HardBlockError(Exception):
@@ -470,27 +471,48 @@ def _text_of(driver: WebDriver, xpath: str, timeout: int = 12) -> str:
 # ========== SELENIUM REMOTO ==========
 def _setup_driver(headless: bool = True):
     opts = Options()
+    
+    # Explicit binary location for consistency
+    opts.binary_location = "/usr/bin/google-chrome"
+
     if headless:
         opts.add_argument("--headless=new")
-        # en headless define tamaño fijo
-        opts.add_argument("--window-size=1440,960")
+        opts.add_argument("--window-size=1920,1080")
     else:
-        # en modo con UI, mejor maximizar
         opts.add_argument("--start-maximized")
 
     opts.add_argument("--lang=es-419")
-    # Estos flags eran para Linux/containers; en Windows no son necesarios:
-    # opts.add_argument("--no-sandbox")
-    # opts.add_argument("--disable-dev-shm-usage")
+    
+    # Critical flags for server environment
+    opts.add_argument("--no-sandbox")
+    opts.add_argument("--disable-dev-shm-usage")
+    opts.add_argument("--disable-gpu")
+    opts.add_argument("--disable-extensions")
+    # Remove remote-debugging-port to avoid conflicts
+    # opts.add_argument("--remote-debugging-port=9222")
+    # Remove VizDisplayCompositor disable to improve stability
+    # opts.add_argument("--disable-features=VizDisplayCompositor")
 
-    # 👇 Local, sin Grid
-    driver = webdriver.Chrome(options=opts)
+    # Explicit service path
+    service = webdriver.ChromeService("/usr/bin/chromedriver")
 
-    driver.set_page_load_timeout(45)
-    # OJO: aplica el zoom después de cargar una página, no al crear el driver.
-    # driver.get("https://tu-url")
-    # driver.execute_script("document.body.style.zoom='67%'")
-    return driver
+    try:
+        driver = webdriver.Chrome(service=service, options=opts)
+        driver.set_page_load_timeout(45)
+        return driver
+    except Exception as e:
+        logger.error(f"Failed to create Chrome driver: {e}")
+        logger.error("Trying with minimal options...")
+        # Fallback with minimal options
+        opts_minimal = Options()
+        opts_minimal.binary_location = "/usr/bin/google-chrome"
+        opts_minimal.add_argument("--no-sandbox")
+        opts_minimal.add_argument("--disable-dev-shm-usage")
+        if headless:
+            opts_minimal.add_argument("--headless=new")
+        driver = webdriver.Chrome(service=service, options=opts_minimal)
+        driver.set_page_load_timeout(45)
+        return driver
 
 
 # ========== PARSE / DB HELPERS ==========
@@ -560,6 +582,7 @@ def close_modal_if_visible(driver: WebDriver, xpath: str, retries: int = 3, dela
 # ========== OBTENER DATOS (POST LOGIN) ==========
 
 def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None, stream: bool = False) -> List[Dict[str, Any]]:
+    logger.info("Starting TIGO Scraper (Obtain_Data)")
     """
     Flujo por CUENTAS (TIGO):
       1) Escribe nro de cuenta en X_CONTRACT_INPUT, pick sugerencia, cierra dropdown, click 'Paso siguiente'.
@@ -584,6 +607,11 @@ def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None, stream: bool = 
     accounts, total = _accounts_with_tigo_sims()
     rows_out: List[Dict[str, Any]] = []
     done_ok = 0
+    
+    # Initialize enhanced logger
+    scraper_log = ScraperLogger(job_id or "unknown", "TIGO", total_items=total)
+    scraper_log.log_step("Initialization", f"Found {accounts.count()} accounts with {total} total SIMs")
+    
     progress.update(job_id, {"step": "Inicializando…", "progress": 0})
 
     # Throttle/De-dupe para stream=True
@@ -609,10 +637,13 @@ def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None, stream: bool = 
 
     # ===== Ir al panel inicial =====
     try:
+        scraper_log.log_step("Opening query panel", "Clicking IR button")
         progress.update(job_id, {"step": "Abriendo panel de consulta…"})
         with trace_step("click_ir_panel"):
             safe_click_xpath_ex(driver, X_BTN_IR, timeout=15, pause_after=0.2)
+        scraper_log.log_step("Query panel opened", "Successfully navigated to panel")
     except Exception as e:
+        scraper_log.log_warning("IR button click skipped", f"Already in panel or button not found: {e}")
         logger.info("No se pudo clickear X_BTN_IR (quizá ya dentro): %s", e)
 
     # ===== Bucle por CUENTAS =====
@@ -620,6 +651,7 @@ def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None, stream: bool = 
     for c_idx, cuenta in enumerate(accounts, start=1):
         nro = str(cuenta.nro_cuenta)
         step_cuenta = f"Cuenta {nro} ({c_idx}/{accounts.count()})"
+        scraper_log.log_step(f"Processing account {nro}", f"Account {c_idx}/{accounts.count()}")
         progress.update(job_id, {"step": f"{step_cuenta}: preparando…"})
 
         # 1) Escribir contrato (nro de cuenta), pick sugerencia, cerrar dropdown y Paso siguiente
@@ -656,6 +688,8 @@ def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None, stream: bool = 
                 retry_refreshing(driver, "click_paso_siguiente", fn_try=_try_next)
 
         except Exception as e:
+            screenshot = capture_screenshot(driver, f"CONTRACT-{nro}", job_id or "unknown")
+            scraper_log.log_item_error(f"Account {nro}", e, screenshot)
             art = capture_artifacts(driver, prefix=f"CONTRACT-{nro}")
             logger.exception("Error al preparar cuenta %s: %s | %s", nro, e, art)
     # saltar cuenta si falla
@@ -670,6 +704,7 @@ def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None, stream: bool = 
         for s_idx, sim in enumerate(sims_list, start=1):
             instancia = (sim.instancia or "").strip()
             step_msg = f"{step_cuenta} → SIM {instancia or '(vacía)'} ({s_idx}/{sims_count})"
+            scraper_log.log_item_start(f"SIM {instancia}", sims_procesadas + 1)
             progress.update(job_id, {"step": step_msg})
 
             if not instancia:
@@ -701,9 +736,11 @@ def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None, stream: bool = 
                     _insert_consumo_bs(sim.id_sims, consumo_bs, fecha_exp=None)
                     done_ok += 1
                     sims_procesadas += 1
+                    scraper_log.log_item_success(f"SIM {instancia}", f"Saldo: {consumo_bs} BS")
                 except Exception as ex_db:
                     logger.exception("Error insertando consumo (TIGO) id_sims=%s: %s", sim.id_sims, ex_db)
                     row_error = f"DBError: {ex_db.__class__.__name__}: {str(ex_db) or 'sin detalle'}"
+                    scraper_log.log_item_error(f"SIM {instancia} (DB insert)", ex_db, None)
 
                 row = {"instancia": instancia, "plan": None, "fecha_exp": None, "days_left": None,
                         "ok": None, "soon": None, "saldo": consumo_bs, "saldo_mb": None,
@@ -722,6 +759,8 @@ def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None, stream: bool = 
         # en el mismo input X_LINE_INPUT en la próxima iteración.
 
             except WaitError as we:
+                screenshot = capture_screenshot(driver, f"{we.step}-{instancia}", job_id or "unknown")
+                scraper_log.log_item_error(f"SIM {instancia}", we, screenshot)
                 art = capture_artifacts(driver, prefix=f"{we.step}-{instancia}")
                 logger.exception("WaitError %s en %s | %s", instancia, we, art)
                 row = {"instancia": instancia, "plan": None, "fecha_exp": None, "days_left": None,
@@ -735,6 +774,8 @@ def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None, stream: bool = 
         # No navegamos; el siguiente loop intentará escribir la próxima instancia (o fallback restaurará).
 
             except Exception as e:
+                screenshot = capture_screenshot(driver, f"GENERIC-{_current_step or 'UNKNOWN'}-{instancia}", job_id or "unknown")
+                scraper_log.log_item_error(f"SIM {instancia}", e, screenshot)
                 art = capture_artifacts(driver, prefix=f"GENERIC-{_current_step or 'UNKNOWN'}-{instancia}")
                 err = f"{e.__class__.__name__}: {str(e) or 'sin detalle'}"
                 logger.exception("Fallo genérico con instancia %s en step %s: %s | %s",
@@ -760,6 +801,7 @@ def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None, stream: bool = 
         time.sleep(0.05)
 
     # ===== Final =====
+    scraper_log.finalize(success=True, message=f"Processed {done_ok}/{total} SIMs successfully")
     final_payload = {
         "titulo": "LOGIN_OK",
         "title": "tigo",
@@ -776,9 +818,13 @@ def LOGEO(job_id: Optional[str] = None,
           email: Optional[str] = None,
           password: Optional[str] = None,
           headless: bool = True) -> str:
+    logger.info("Starting TIGO Login (LOGEO)")
     """
     Login en https://micuenta.tigobusiness.com.bo/ y luego llama a Obtain_Data.
     """
+    # Initialize logger for login process
+    login_log = ScraperLogger(job_id or "unknown", "TIGO-LOGIN", total_items=4)
+    login_log.log_step("Starting login", "Initializing browser")
 
     URL = "https://micuenta.tigobusiness.com.bo/"
 
@@ -791,19 +837,22 @@ def LOGEO(job_id: Optional[str] = None,
 
     # Credenciales
     if not email:
-        email = os.environ.get("TIGO_EMAIL")
+        email = "mary.herrera@redbolivision.tv.bo"
     if not password:
-        password = os.environ.get("TIGO_PASSWORD")
+        password = "Galavision2020"
     if not email or not password:
         raise ValueError("LOGEO: Provee email/password o defínelos en variables de entorno TIGO_EMAIL/TIGO_PASSWORD.")
 
     driver = _setup_driver(headless=headless)
     try:
+        login_log.log_step("Opening Tigo Business", URL)
         progress.update(job_id, {"step": "Abriendo Tigo Business…"})
         driver.get(URL)
         _assert_no_block(driver)
+        login_log.log_step("Page loaded", "No block detected")
 
     # 1) landing
+        login_log.log_step("Clicking login button", "Landing page")
         progress.update(job_id, {"step": "Cargando pantalla de ingreso…"})
         retry_refreshing(
         driver, "login_landing",
@@ -812,8 +861,10 @@ def LOGEO(job_id: Optional[str] = None,
         fn_prepare_after_refresh=lambda: None
     )
         _assert_no_block(driver)
+        login_log.log_step("Login page loaded", "Ready for credentials")
 
     # 2) email
+        login_log.log_step("Entering email", f"Email: {email[:3]}***")
         progress.update(job_id, {"step": "Ingresando email…"})
         def _type_email():
             _assert_no_block(driver)
@@ -821,8 +872,10 @@ def LOGEO(job_id: Optional[str] = None,
             el_email.clear(); el_email.send_keys(email); el_email.send_keys(Keys.ENTER)
             _assert_no_block(driver)
         retry_refreshing(driver, "type_email", fn_try=_type_email)
+        login_log.log_step("Email submitted", "Waiting for password field")
 
     # 3) password
+        login_log.log_step("Entering password", "Submitting credentials")
         progress.update(job_id, {"step": "Ingresando password…"})
         def _type_password():
             _assert_no_block(driver)
@@ -831,8 +884,10 @@ def LOGEO(job_id: Optional[str] = None,
             safe_click_xpath(driver, X_PASS_SUBMIT, timeout=12)
             _assert_no_block(driver)
         retry_refreshing(driver, "type_password", fn_try=_type_password)
+        login_log.log_step("Password submitted", "Waiting for post-login page")
 
     # 4) card post-login
+        login_log.log_step("Clicking post-login card", "Accessing dashboard")
         def _post_login_card():
             _assert_no_block(driver)
             _wait(driver, 20).until(EC.visibility_of_element_located((By.XPATH, X_POST_LOGIN_CARD)))
@@ -843,6 +898,7 @@ def LOGEO(job_id: Optional[str] = None,
             _assert_no_block(driver)
         retry_refreshing(driver, "post_login_card", fn_try=_post_login_card)
 
+        login_log.log_step("Login completed", "Successfully authenticated")
         progress.update(job_id, {"step": "Logueo completado ✅"})
         #time.sleep(1000)
         # === Obtener datos y actualizar progreso (0..100% por instancias)
@@ -873,8 +929,9 @@ def LOGEO(job_id: Optional[str] = None,
 # ========= WRAPPER CON VARS DE ENTORNO =========
 def run_tigo(job_id: Optional[str] = None, headless: bool = True,
              max_restarts: int = 8, sleep_between: float = 5.0) -> str:
-    email = os.environ.get("TIGO_EMAIL")
-    password = os.environ.get("TIGO_PASSWORD")
+    logger.info("Starting TIGO Scraper (run_tigo)")
+    email = "mary.herrera@redbolivision.tv.bo"
+    password = "Galavision2020"
     if not email or not password:
         progress.set_error(job_id, "Faltan variables TIGO_EMAIL/TIGO_PASSWORD en el contenedor web.")
         return "ENV_MISSING"

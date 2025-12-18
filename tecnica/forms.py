@@ -1,23 +1,113 @@
 from django import forms
 from django.contrib.auth.models import User, Group
 from django.contrib.auth.forms import UserCreationForm
-from .models import Mantenimiento
+from .models import Mantenimiento, EquipoTecnica, UbicacionTecnica, MantenimientoTecnicos
+from core.models import Regiones, Area, Responsables
+
+
+# ============================================
+# UbicacionTecnica Forms
+# ============================================
+
+class UbicacionTecnicaForm(forms.ModelForm):
+    class Meta:
+        model = UbicacionTecnica
+        fields = ['nombre', 'locacion']
+        widgets = {
+            'nombre': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'Ej: Oficina Central'
+            }),
+            'locacion': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'Ej: Piso 2, Ala Norte'
+            }),
+        }
+        labels = {
+            'nombre': 'Nombre de la Ubicación',
+            'locacion': 'Descripción de la Locación',
+        }
+
+
+# ============================================
+# EquipoTecnica Forms
+# ============================================
+
+class EquipoForm(forms.ModelForm):
+    class Meta:
+        model = EquipoTecnica
+        fields = '__all__'
+        widgets = {
+            'nombre': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Nombre del equipo'}),
+            'ubicacion': forms.Select(attrs={'class': 'form-control advanced-select'}),
+            'marca': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Marca'}),
+            'modelo': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Modelo'}),
+            'serie': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Número de serie'}),
+            'codigo': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Código interno'}),
+            'categoria': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Categoría'}),
+            'sub_categoria': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Subcategoría'}),
+            'region': forms.Select(attrs={'class': 'form-control advanced-select'}),
+            'area': forms.Select(attrs={'class': 'form-control advanced-select'}),
+            'descripcion': forms.Textarea(attrs={'rows': 3, 'class': 'form-control', 'placeholder': 'Descripción detallada'}),
+            'estado_equipo': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Estado actual'}),
+            'responsable': forms.Select(attrs={'class': 'form-control advanced-select'}),
+        }
+        labels = {
+            'nombre': 'Nombre del Equipo',
+            'ubicacion': 'Ubicación',
+            'marca': 'Marca',
+            'modelo': 'Modelo',
+            'serie': 'Número de Serie',
+            'codigo': 'Código',
+            'categoria': 'Categoría',
+            'sub_categoria': 'Subcategoría',
+            'region': 'Región/Ciudad',
+            'area': 'Área',
+            'descripcion': 'Descripción',
+            'estado_equipo': 'Estado del Equipo',
+            'responsable': 'Responsable',
+        }
+
+
+# ============================================
+# Mantenimiento Forms
+# ============================================
 
 class MantenimientoForm(forms.ModelForm):
     class Meta:
         model = Mantenimiento
         fields = '__all__'
         widgets = {
-            'fecha_asignada': forms.DateInput(attrs={'type': 'date'}),
-            'fecha_ejecutada': forms.DateInput(attrs={'type': 'date'}),
-            'fecha_proxima': forms.DateInput(attrs={'type': 'date'}),
+            'fecha_asignada': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
+            'fecha_ejecutada': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
+            'fecha_proxima': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
+            'hora_inicio': forms.TimeInput(attrs={'type': 'time', 'class': 'form-control'}),
+            'hora_fin': forms.TimeInput(attrs={'type': 'time', 'class': 'form-control'}),
+            'tipo_mantenimiento': forms.Select(attrs={'class': 'form-control'}),
+            'estado': forms.Select(attrs={'class': 'form-control'}),
+            'equipo': forms.Select(attrs={'class': 'form-control advanced-select'}),
+            'usuario_jefe': forms.Select(attrs={'class': 'form-control'}),
+            'firma_tecnico': forms.Select(attrs={'class': 'form-control'}),
+            'descripcion_funcionamiento': forms.Textarea(attrs={'rows': 3, 'class': 'form-control'}),
+            'descripcion_mantenimiento': forms.Textarea(attrs={'rows': 3, 'class': 'form-control'}),
+            'equipo_material_insumos': forms.Textarea(attrs={'rows': 3, 'class': 'form-control'}),
+            'procedimientos_realizados': forms.Textarea(attrs={'rows': 3, 'class': 'form-control'}),
+            'observaciones': forms.Textarea(attrs={'rows': 3, 'class': 'form-control'}),
+            'conclusion': forms.Textarea(attrs={'rows': 3, 'class': 'form-control'}),
+            'resultados': forms.Textarea(attrs={'rows': 3, 'class': 'form-control'}),
+            'estado_recepcion': forms.Textarea(attrs={'rows': 2, 'class': 'form-control'}),
+            'estado_entrega': forms.RadioSelect(attrs={'class': 'form-check-input'}),
+            'contador_horas': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),
+            'firmado_por_jefe': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
         }
+
 
 class ProgramarMantenimientoForm(forms.ModelForm):
     tecnicos_asignados = forms.ModelMultipleChoiceField(
-        queryset=User.objects.filter(groups__name='Tecnicos'),
+        queryset=User.objects.filter(groups__name='Técnicos'),
         widget=forms.SelectMultiple(attrs={'class': 'form-control'}),
-        required=False
+        required=False,
+        label='Técnicos Asignados'
     )
 
     class Meta:
@@ -27,26 +117,23 @@ class ProgramarMantenimientoForm(forms.ModelForm):
             'equipo',
             'fecha_asignada',
             'tecnicos_asignados',
+            'descripcion_funcionamiento',
         ]
         labels = {
             'fecha_asignada': 'Fecha de Mantenimiento',
+            'tipo_mantenimiento': 'Tipo de Mantenimiento',
+            'equipo': 'Equipo',
+            'descripcion_funcionamiento': 'Descripción del Funcionamiento',
         }
         widgets = {
             'fecha_asignada': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
-            'equipo': forms.Select(attrs={'class': 'form-control'}),
+            'equipo': forms.Select(attrs={'class': 'form-control advanced-select'}),
             'tipo_mantenimiento': forms.Select(attrs={'class': 'form-control'}),
+            'descripcion_funcionamiento': forms.Textarea(attrs={'rows': 3, 'class': 'form-control'}),
         }
 
+
 class MantenimientoTecnicoForm(forms.ModelForm):
-    class Meta:
-        model = Mantenimiento
-        fields = [
-            'descripcion_funcionamiento',
-            'observaciones',
-            'conclusion',
-            'resultados',
-            'equipo_material_insumos',
-            'contador_horas',]
     estado_recepcion = forms.MultipleChoiceField(
         choices=[
             ('ALARMAS', 'Alarmas'),
@@ -55,7 +142,8 @@ class MantenimientoTecnicoForm(forms.ModelForm):
             ('FUNCIONAL', 'Funcional'),
         ],
         widget=forms.CheckboxSelectMultiple(attrs={'class': 'form-check-input'}),
-        required=False
+        required=False,
+        label='Estado de Recepción'
     )
 
     class Meta:
@@ -80,50 +168,115 @@ class MantenimientoTecnicoForm(forms.ModelForm):
             'conclusion': forms.Textarea(attrs={'rows': 3, 'class': 'form-control'}),
             'resultados': forms.Textarea(attrs={'rows': 3, 'class': 'form-control'}),
             'equipo_material_insumos': forms.Textarea(attrs={'rows': 3, 'class': 'form-control'}),
-            'contador_horas': forms.NumberInput(attrs={'class': 'form-control'}),
+            'contador_horas': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),
             'hora_inicio': forms.TimeInput(attrs={'type': 'time', 'class': 'form-control'}),
             'hora_fin': forms.TimeInput(attrs={'type': 'time', 'class': 'form-control'}),
             'procedimientos_realizados': forms.Textarea(attrs={'rows': 3, 'class': 'form-control'}),
             'descripcion_mantenimiento': forms.Textarea(attrs={'rows': 3, 'class': 'form-control'}),
-            # 'estado_recepcion': forms.CheckboxSelectMultiple(attrs={'class': 'form-check-input'}), # Handled above
             'estado_entrega': forms.RadioSelect(attrs={'class': 'form-check-input'}),
         }
     
     def clean_estado_recepcion(self):
         data = self.cleaned_data['estado_recepcion']
-        return ",".join(data) # Store as comma-separated string
+        return ",".join(data)  # Store as comma-separated string
+
+
+# ============================================
+# MantenimientoTecnicos Forms
+# ============================================
+
+class MantenimientoTecnicosForm(forms.ModelForm):
+    class Meta:
+        model = MantenimientoTecnicos
+        fields = ['mantenimiento', 'tecnico', 'estado', 'fecha_finalizacion']
+        widgets = {
+            'mantenimiento': forms.Select(attrs={'class': 'form-control advanced-select'}),
+            'tecnico': forms.Select(attrs={'class': 'form-control'}),
+            'estado': forms.Select(attrs={'class': 'form-control'}),
+            'fecha_finalizacion': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
+        }
+        labels = {
+            'mantenimiento': 'Mantenimiento',
+            'tecnico': 'Técnico',
+            'estado': 'Estado',
+            'fecha_finalizacion': 'Fecha de Finalización',
+        }
+
+
+# ============================================
+# User Creation Form
+# ============================================
 
 class TecnicoCreationForm(UserCreationForm):
     class Meta(UserCreationForm.Meta):
         model = User
         fields = UserCreationForm.Meta.fields + ('email', 'first_name', 'last_name')
+        widgets = {
+            'username': forms.TextInput(attrs={'class': 'form-control'}),
+            'email': forms.EmailInput(attrs={'class': 'form-control'}),
+            'first_name': forms.TextInput(attrs={'class': 'form-control'}),
+            'last_name': forms.TextInput(attrs={'class': 'form-control'}),
+            'password1': forms.PasswordInput(attrs={'class': 'form-control'}),
+            'password2': forms.PasswordInput(attrs={'class': 'form-control'}),
+        }
 
     def save(self, commit=True):
         user = super().save(commit=False)
         if commit:
             user.save()
-            group = Group.objects.get(name='Tecnicos')
+            group = Group.objects.get(name='Técnicos')
             user.groups.add(group)
         return user
 
-from .models import EquipoTecnica
 
-class EquipoForm(forms.ModelForm):
+class TecnicoEditForm(forms.ModelForm):
     class Meta:
-        model = EquipoTecnica
-        fields = '__all__'
+        model = User
+        fields = ['first_name', 'last_name', 'email', 'is_active']
         widgets = {
-            'nombre': forms.TextInput(attrs={'class': 'form-control'}),
-            'ubicacion': forms.Select(attrs={'class': 'form-control'}),
-            'marca': forms.TextInput(attrs={'class': 'form-control'}),
-            'modelo': forms.TextInput(attrs={'class': 'form-control'}),
-            'serie': forms.TextInput(attrs={'class': 'form-control'}),
-            'codigo': forms.TextInput(attrs={'class': 'form-control'}),
-            'categoria': forms.TextInput(attrs={'class': 'form-control'}),
-            'sub_categoria': forms.TextInput(attrs={'class': 'form-control'}),
+            'first_name': forms.TextInput(attrs={'class': 'form-control'}),
+            'last_name': forms.TextInput(attrs={'class': 'form-control'}),
+            'email': forms.EmailInput(attrs={'class': 'form-control'}),
+            'is_active': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+        }
+        labels = {
+            'is_active': 'Activo (Puede iniciar sesión)',
+        }
+
+
+
+# ============================================
+# Core Model Forms (for modals)
+# ============================================
+
+class RegionesForm(forms.ModelForm):
+    class Meta:
+        model = Regiones
+        fields = ['nombre', 'codigo', 'activo']
+        widgets = {
+            'nombre': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Nombre de la región'}),
+            'codigo': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Código'}),
+            'activo': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+        }
+
+
+class AreaForm(forms.ModelForm):
+    class Meta:
+        model = Area
+        fields = ['nombre', 'codigo', 'region']
+        widgets = {
+            'nombre': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Nombre del área'}),
+            'codigo': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Código'}),
             'region': forms.Select(attrs={'class': 'form-control'}),
-            'area': forms.Select(attrs={'class': 'form-control'}),
-            'descripcion': forms.Textarea(attrs={'rows': 3, 'class': 'form-control'}),
-            'estado_equipo': forms.TextInput(attrs={'class': 'form-control'}),
-            'responsable': forms.Select(attrs={'class': 'form-control'}),
+        }
+
+
+class ResponsablesForm(forms.ModelForm):
+    class Meta:
+        model = Responsables
+        fields = ['nombre', 'apellido', 'region']
+        widgets = {
+            'nombre': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Nombre'}),
+            'apellido': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Apellido'}),
+            'region': forms.Select(attrs={'class': 'form-control'}),
         }

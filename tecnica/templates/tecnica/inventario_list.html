@@ -1,80 +1,349 @@
 {% extends 'tecnica/base_tecnica.html' %}
+{% load static %}
+
+{% block extra_css %}
+<style>
+    .filter-card {
+        background-color: #f8f9fa;
+        border: 1px solid #dee2e6;
+    }
+
+    .badge-estado {
+        padding: 0.35em 0.65em;
+        font-size: 0.85em;
+    }
+
+    .table-actions {
+        white-space: nowrap;
+    }
+
+    .pagination {
+        margin-bottom: 0;
+    }
+
+    .results-info {
+        color: #6c757d;
+        font-size: 0.9rem;
+    }
+</style>
+{% endblock %}
 
 {% block content %}
-<div class="container mt-4">
+<div class="container-fluid mt-4">
     <div class="d-flex justify-content-between align-items-center mb-4">
-        <h2>Inventario de Equipos</h2>
+        <h2><i class="fas fa-boxes"></i> Inventario de Equipos</h2>
         <div>
             {% if is_tecnico %}
-            <a href="{% url 'tecnica:tecnico_crear_equipo' %}" class="btn btn-primary">
-                <i class="fas fa-plus"></i> Nuevo Equipo
-            </a>
-            <a href="{% url 'tecnica:tecnico_dashboard' %}" class="btn btn-secondary ms-2">Volver al Dashboard</a>
+                <a href="{% url 'tecnica:tecnico_crear_equipo' %}" class="btn btn-primary">
+                    <i class="fas fa-plus"></i> Nuevo Equipo
+                </a>
+                <a href="{% url 'tecnica:tecnico_dashboard' %}" class="btn btn-secondary ms-2">
+                    <i class="fas fa-arrow-left"></i> Volver al Dashboard
+                </a>
             {% else %}
-            <a href="{% url 'tecnica:crear_equipo' %}" class="btn btn-primary">
-                <i class="fas fa-plus"></i> Nuevo Equipo
-            </a>
-            <a href="{% url 'tecnica:jefe_dashboard' %}" class="btn btn-secondary ms-2">Volver al Dashboard</a>
+                <a href="{% url 'tecnica:crear_equipo' %}" class="btn btn-primary">
+                    <i class="fas fa-plus"></i> Nuevo Equipo
+                </a>
+                <a href="{% url 'tecnica:jefe_dashboard' %}" class="btn btn-secondary ms-2">
+                    <i class="fas fa-arrow-left"></i> Volver al Dashboard
+                </a>
             {% endif %}
         </div>
     </div>
 
-    <div class="card">
+    <!-- Filtros -->
+    <div class="card filter-card mb-3">
         <div class="card-body">
+            <form method="get" class="row g-3" id="filter-form">
+                <div class="col-md-3">
+                    <label for="search-query" class="form-label">Buscar</label>
+                    <input type="text" id="search-query" name="q" class="form-control"
+                        placeholder="Nombre, código, serie, marca..." value="{{ request.GET.q }}">
+                </div>
+
+                <div class="col-md-2">
+                    <label for="filter-categoria" class="form-label">Categoría</label>
+                    <select name="categoria" id="filter-categoria" class="form-control">
+                        <option value="">Todas</option>
+                        {% for cat in categorias %}
+                            {% if cat %}
+                                <option value="{{ cat }}"
+                                        {% if request.GET.categoria == cat %}selected{% endif %}>
+                                    {{ cat }}
+                                </option>
+                            {% endif %}
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="col-md-2">
+                    <label for="filter-ubicacion" class="form-label">Ubicación</label>
+                    <select name="ubicacion" id="filter-ubicacion" class="form-control">
+                        <option value="">Todas</option>
+                        {% for ub in ubicaciones %}
+                            <option value="{{ ub.id }}"
+                                    {% if request.GET.ubicacion|stringformat:"s" == ub.id|stringformat:"s" %}selected{% endif %}>
+                                {{ ub.nombre }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="col-md-2">
+                    <label for="filter-region" class="form-label">Ciudad</label>
+                    <select name="region" id="filter-region" class="form-control">
+                        <option value="">Todas</option>
+                        {% for reg in regiones %}
+                            <option value="{{ reg.id }}"
+                                    {% if request.GET.region|stringformat:"s" == reg.id|stringformat:"s" %}selected{% endif %}>
+                                {{ reg.nombre }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="col-md-2">
+                    <label for="filter-estado" class="form-label">Estado</label>
+                    <select name="estado" id="filter-estado" class="form-control">
+                        <option value="">Todos</option>
+                        {% for est in estados %}
+                            {% if est %}
+                                <option value="{{ est }}"
+                                        {% if request.GET.estado == est %}selected{% endif %}>
+                                    {{ est }}
+                                </option>
+                            {% endif %}
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="col-md-1 d-flex align-items-end">
+                    <div class="btn-group w-100" role="group">
+                        <button type="submit" class="btn btn-primary" title="Aplicar filtros">
+                            <i class="fas fa-filter"></i>
+                        </button>
+                        <a href="{% if is_tecnico %}{% url 'tecnica:tecnico_inventario_list' %}{% else %}{% url 'tecnica:inventario_list' %}{% endif %}"
+                           class="btn btn-secondary" title="Limpiar filtros">
+                            <i class="fas fa-times"></i>
+                        </a>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Resultados -->
+    <div class="card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span class="results-info">
+                <i class="fas fa-info-circle"></i>
+                {% if page_obj %}
+                    Mostrando {{ page_obj.start_index }} - {{ page_obj.end_index }} de {{ page_obj.paginator.count }} equipos
+                {% else %}
+                    {{ equipos|length }} equipos encontrados
+                {% endif %}
+            </span>
+
+            <!-- Ordenamiento -->
+            <div class="btn-group btn-group-sm" role="group">
+                <a href="?{% for key, value in request.GET.items %}
+                           {% if key != 'order_by' %}{{ key }}={{ value }}&{% endif %}
+                       {% endfor %}order_by=nombre"
+                   class="btn btn-outline-secondary {% if request.GET.order_by == 'nombre' or not request.GET.order_by %}active{% endif %}"
+                   title="Ordenar por nombre">
+                    <i class="fas fa-sort-alpha-down"></i> Nombre
+                </a>
+                <a href="?{% for key, value in request.GET.items %}
+                           {% if key != 'order_by' %}{{ key }}={{ value }}&{% endif %}
+                       {% endfor %}order_by=categoria"
+                   class="btn btn-outline-secondary {% if request.GET.order_by == 'categoria' %}active{% endif %}"
+                   title="Ordenar por categoría">
+                    <i class="fas fa-sort"></i> Categoría
+                </a>
+                <a href="?{% for key, value in request.GET.items %}
+                           {% if key != 'order_by' %}{{ key }}={{ value }}&{% endif %}
+                       {% endfor %}order_by=-id"
+                   class="btn btn-outline-secondary {% if request.GET.order_by == '-id' %}active{% endif %}"
+                   title="Más recientes primero">
+                    <i class="fas fa-sort-numeric-down"></i> Recientes
+                </a>
+            </div>
+        </div>
+
+        <div class="card-body p-0">
             <div class="table-responsive">
-                <table class="table table-hover">
-                    <thead>
+                <table class="table table-hover mb-0">
+                    <thead class="table-light">
                         <tr>
                             <th>Nombre</th>
                             <th>Marca/Modelo</th>
                             <th>Serie</th>
                             <th>Categoría</th>
                             <th>Ubicación</th>
+                            <th>Ciudad</th>
                             <th>Responsable</th>
                             <th>Estado</th>
-                            <th>Acciones</th>
+                            <th class="text-center">Acciones</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for equipo in equipos %}
-                        <tr>
-                            <td>{{ equipo.nombre }}</td>
-                            <td>{{ equipo.marca }} {{ equipo.modelo }}</td>
-                            <td>{{ equipo.serie }}</td>
-                            <td>{{ equipo.categoria }}</td>
-                            <td>{{ equipo.ubicacion }}</td>
-                            <td>{{ equipo.responsable }}</td>
-                            <td>{{ equipo.estado_equipo }}</td>
-                            <td>
-                                {% if is_tecnico %}
-                                <a href="{% url 'tecnica:tecnico_editar_equipo' pk=equipo.pk %}"
-                                    class="btn btn-sm btn-warning">
-                                    Editar
-                                </a>
-                                <a href="{% url 'tecnica:tecnico_eliminar_equipo' pk=equipo.pk %}"
-                                    class="btn btn-sm btn-danger">
-                                    Eliminar
-                                </a>
-                                {% else %}
-                                <a href="{% url 'tecnica:editar_equipo' pk=equipo.pk %}" class="btn btn-sm btn-warning">
-                                    Editar
-                                </a>
-                                <a href="{% url 'tecnica:eliminar_equipo' pk=equipo.pk %}"
-                                    class="btn btn-sm btn-danger">
-                                    Eliminar
-                                </a>
-                                {% endif %}
-                            </td>
-                        </tr>
+                            <tr>
+                                <td>
+                                    <strong>{{ equipo.nombre }}</strong>
+                                    {% if equipo.codigo %}
+                                        <br>
+                                        <small class="text-muted">Código: {{ equipo.codigo }}</small>
+                                    {% endif %}
+                                </td>
+                                <td>{{ equipo.marca|default:"-" }} {{ equipo.modelo|default:"" }}</td>
+                                <td>{{ equipo.serie|default:"-" }}</td>
+                                <td>
+                                    {% if equipo.categoria %}
+                                        <span class="badge bg-info">{{ equipo.categoria }}</span>
+                                        {% if equipo.sub_categoria %}
+                                            <br>
+                                            <small class="text-muted">{{ equipo.sub_categoria }}</small>
+                                        {% endif %}
+                                    {% else %}
+                                        -
+                                    {% endif %}
+                                </td>
+                                <td>{{ equipo.ubicacion|default:"-" }}</td>
+                                <td>{{ equipo.region.nombre|default:"-" }}</td>
+                                <td>{{ equipo.responsable|default:"-" }}</td>
+                                <td>
+                                    {% if equipo.estado_equipo %}
+                                        <span class="badge badge-estado bg-success">{{ equipo.estado_equipo }}</span>
+                                    {% else %}
+                                        -
+                                    {% endif %}
+                                </td>
+                                <td class="text-center table-actions">
+                                    <div class="btn-group btn-group-sm" role="group">
+                                        {% if is_tecnico %}
+                                            <a href="{% url 'tecnica:tecnico_editar_equipo' pk=equipo.pk %}"
+                                               class="btn btn-warning" title="Editar">
+                                                <i class="fas fa-edit"></i>
+                                            </a>
+                                            <a href="{% url 'tecnica:tecnico_eliminar_equipo' pk=equipo.pk %}"
+                                               class="btn btn-danger" title="Eliminar"
+                                               onclick="return confirm('¿Está seguro de eliminar este equipo?');">
+                                                <i class="fas fa-trash"></i>
+                                            </a>
+                                        {% else %}
+                                            <a href="{% url 'tecnica:editar_equipo' pk=equipo.pk %}"
+                                               class="btn btn-warning" title="Editar">
+                                                <i class="fas fa-edit"></i>
+                                            </a>
+                                            <a href="{% url 'tecnica:eliminar_equipo' pk=equipo.pk %}"
+                                               class="btn btn-danger" title="Eliminar"
+                                               onclick="return confirm('¿Está seguro de eliminar este equipo?');">
+                                                <i class="fas fa-trash"></i>
+                                            </a>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
                         {% empty %}
-                        <tr>
-                            <td colspan="8" class="text-center">No hay equipos registrados.</td>
-                        </tr>
+                            <tr>
+                                <td colspan="9" class="text-center py-4">
+                                    <i class="fas fa-inbox fa-3x text-muted mb-3"></i>
+                                    <p class="text-muted">No hay equipos registrados.</p>
+                                    {% if request.GET.q or request.GET.categoria or request.GET.ubicacion or request.GET.region or request.GET.estado %}
+                                        <p>
+                                            <a href="{% if is_tecnico %}{% url 'tecnica:tecnico_inventario_list' %}{% else %}{% url 'tecnica:inventario_list' %}{% endif %}"
+                                               class="btn btn-sm btn-secondary">
+                                                Limpiar filtros
+                                            </a>
+                                        </p>
+                                    {% endif %}
+                                </td>
+                            </tr>
                         {% endfor %}
                     </tbody>
                 </table>
             </div>
         </div>
+
+        <!-- Paginación -->
+        {% if page_obj and page_obj.has_other_pages %}
+            <div class="card-footer">
+                <nav aria-label="Paginación de equipos">
+                    <ul class="pagination justify-content-center mb-0">
+                        {% if page_obj.has_previous %}
+                            <li class="page-item">
+                                <a class="page-link"
+                                   href="?{% for key, value in request.GET.items %}
+                                              {% if key != 'page' %}{{ key }}={{ value }}&{% endif %}
+                                          {% endfor %}page=1">
+                                    <i class="fas fa-angle-double-left"></i>
+                                </a>
+                            </li>
+                            <li class="page-item">
+                                <a class="page-link"
+                                   href="?{% for key, value in request.GET.items %}
+                                              {% if key != 'page' %}{{ key }}={{ value }}&{% endif %}
+                                          {% endfor %}page={{ page_obj.previous_page_number }}">
+                                    <i class="fas fa-angle-left"></i>
+                                </a>
+                            </li>
+                        {% endif %}
+
+                        {% for num in page_obj.paginator.page_range %}
+                            {% if page_obj.number == num %}
+                                <li class="page-item active">
+                                    <span class="page-link">{{ num }}</span>
+                                </li>
+                            {% elif num > page_obj.number|add:'-3' and num < page_obj.number|add:'3' %}
+                                <li class="page-item">
+                                    <a class="page-link"
+                                       href="?{% for key, value in request.GET.items %}
+                                                  {% if key != 'page' %}{{ key }}={{ value }}&{% endif %}
+                                              {% endfor %}page={{ num }}">
+                                        {{ num }}
+                                    </a>
+                                </li>
+                            {% endif %}
+                        {% endfor %}
+
+                        {% if page_obj.has_next %}
+                            <li class="page-item">
+                                <a class="page-link"
+                                   href="?{% for key, value in request.GET.items %}
+                                              {% if key != 'page' %}{{ key }}={{ value }}&{% endif %}
+                                          {% endfor %}page={{ page_obj.next_page_number }}">
+                                    <i class="fas fa-angle-right"></i>
+                                </a>
+                            </li>
+                            <li class="page-item">
+                                <a class="page-link"
+                                   href="?{% for key, value in request.GET.items %}
+                                              {% if key != 'page' %}{{ key }}={{ value }}&{% endif %}
+                                          {% endfor %}page={{ page_obj.paginator.num_pages }}">
+                                    <i class="fas fa-angle-double-right"></i>
+                                </a>
+                            </li>
+                        {% endif %}
+                    </ul>
+                </nav>
+            </div>
+        {% endif %}
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Auto-submit form on filter change (opcional: descomentá si quieres)
+    document.addEventListener('DOMContentLoaded', function () {
+        const filterSelects = document.querySelectorAll('#filter-categoria, #filter-ubicacion, #filter-region, #filter-estado');
+
+        filterSelects.forEach(select => {
+            select.addEventListener('change', function () {
+                // document.getElementById('filter-form').submit();
+            });
+        });
+    });
+</script>
 {% endblock %}

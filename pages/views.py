@@ -168,6 +168,7 @@ def _get_uptimerobot_summary():
 
 @login_required
 def inventario(request):
+    logger.info("Entré a la vista inventario con el usuario %s", request.user)
     # Prefetch de accesorios para cada PC (evita N+1)
     acc_qs = Accesorio.objects.select_related(
         "area", "region", "responsable"
@@ -327,6 +328,7 @@ def inventario(request):
 
 @login_required
 def dashboard(request):
+    logger.info("Entré a la vista dashboard con el usuario %s", request.user)
 
     u = request.user
 
@@ -359,6 +361,7 @@ def reportes_sims(request):
 
 
 def home(request):
+    logger.info("Entré a la vista home con el usuario %s", request.user)
     context = {
         "uptimerobot": _get_uptimerobot_summary(),
         "can_mant": True,  # Temporal para test
@@ -371,18 +374,21 @@ def home(request):
 
 
 def reportes_ventas(request):
+    logger.info("Entré a la vista reportes_ventas con el usuario %s", request.user)
     return HttpResponse(
         "<h1>Reportes Ventas</h1><p>Acá irá tu panel de ventas.</p>"
     )
 
 
 def reportes_toner(request):
+    logger.info("Entré a la vista reportes_toner con el usuario %s", request.user)
     return HttpResponse(
         "<h1>Reportes Toner</h1><p>Acá irá tu panel de toner.</p>"
     )
 
 
 def reportes_extra(request):
+    logger.info("Entré a la vista reportes_extra con el usuario %s", request.user)
     return HttpResponse(
         "<h1>Reportes Extra</h1><p>Sección temporal. Dime el nombre final y lo cambio.</p>"
     )
@@ -405,6 +411,7 @@ def _worker(job_id: str, base_url: str, headless: bool):
 
 @require_POST
 def start(request):
+    logger.info("Entré a la vista start (scraper launcher) con el usuario %s", request.user)
     job_id = str(uuid.uuid4())
     base_url = request.POST.get("base_url") or "https://micuenta.entel.bo/"
     headless = request.POST.get("headless") in ("1", "true", "True", "on")
@@ -413,3 +420,44 @@ def start(request):
     )
     t.start()
     return JsonResponse({"job_id": job_id})
+
+# =========================
+#  TELEGRAM MONITOR
+# =========================
+
+from core.models import TelegramRecipient
+from django import forms
+from django.shortcuts import redirect
+
+class TelegramRecipientForm(forms.ModelForm):
+    class Meta:
+        model = TelegramRecipient
+        fields = ['nombre', 'chat_id', 'activo']
+        widgets = {
+            'nombre': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Ej: Juan Pérez'}),
+            'chat_id': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Ej: 123456789'}),
+            'activo': forms.CheckboxInput(attrs={'class': 'form-check-input'})
+        }
+
+@login_required
+def recipients_list(request):
+    logger.info("Entré a la vista recipients_list con el usuario %s", request.user)
+    recipients = TelegramRecipient.objects.all().order_by('-activo', 'nombre')
+    
+    if request.method == 'POST':
+        form = TelegramRecipientForm(request.POST)
+        if form.is_valid():
+            form.save()
+            return redirect('recipients_list')
+    else:
+        form = TelegramRecipientForm()
+        
+    return render(request, 'pages/recipients_list.html', {'recipients': recipients, 'form': form})
+
+@login_required
+def recipient_delete(request, pk):
+    logger.info("Entré a la vista recipient_delete con el usuario %s", request.user)
+    recipient = TelegramRecipient.objects.get(pk=pk)
+    if request.method == 'POST':
+        recipient.delete()
+    return redirect('recipients_list')

@@ -1,18 +1,33 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required, user_passes_test
-from django.contrib.auth.models import Group
+from django.contrib.auth.models import Group, User
+import logging
+
 from .models import Mantenimiento
 from .forms import MantenimientoForm, MantenimientoTecnicoForm, TecnicoCreationForm
+from .forms import TecnicoEditForm
+from django.http import JsonResponse, HttpResponseBadRequest
 from django.db.models import Q
+from django.views.generic import ListView, CreateView, UpdateView, DeleteView
+from django.urls import reverse_lazy
+from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
+from .models import Mantenimiento, MantenimientoTecnicos
+from .forms import MantenimientoForm, MantenimientoTecnicoForm, TecnicoCreationForm, MantenimientoTecnicosForm
+
+logger = logging.getLogger(__name__)
+
+def is_sistemas(user):
+    return user.is_superuser or user.groups.filter(name='Sistemas').exists()
 
 def is_jefe(user):
-    return user.groups.filter(name='Tecnica_Jefe').exists()
+    return is_sistemas(user) or user.groups.filter(name='Jefe de Técnica').exists()
 
 def is_tecnico(user):
-    return user.groups.filter(name='Tecnicos').exists()
+    return is_sistemas(user) or user.groups.filter(name='Técnicos').exists()
 
 @login_required
 def redirect_portal(request):
+    logger.info("Entré a la vista redirect_portal con el usuario %s", request.user)
     # Prioritize Jefe dashboard if user has both roles
     if is_jefe(request.user):
         return redirect('tecnica:jefe_dashboard')
@@ -25,12 +40,62 @@ def redirect_portal(request):
 @login_required
 @user_passes_test(is_jefe)
 def jefe_dashboard(request):
-    mantenimientos = Mantenimiento.objects.all().order_by('-fecha_asignada')
-    return render(request, 'tecnica/jefe_dashboard.html', {'mantenimientos': mantenimientos})
+    logger.info("Entré a la vista jefe_dashboard con el usuario %s", request.user)
+    mantenimientos = Mantenimiento.objects.select_related(
+        'equipo', 'usuario_jefe'
+    ).prefetch_related('tecnicos_asignados').order_by('-fecha_asignada')
+
+    # Search filter
+    q = request.GET.get('q', '').strip()
+    if q:
+        mantenimientos = mantenimientos.filter(
+            Q(id__icontains=q) |
+            Q(equipo__nombre__icontains=q) |
+            Q(equipo__codigo__icontains=q) |
+            Q(tecnicos_asignados__first_name__icontains=q) |
+            Q(tecnicos_asignados__last_name__icontains=q)
+        ).distinct()
+
+    # Status filter
+    estado = request.GET.get('estado', '').strip()
+    if estado:
+        mantenimientos = mantenimientos.filter(estado=estado)
+
+    # Type filter
+    tipo = request.GET.get('tipo', '').strip()
+    if tipo:
+        mantenimientos = mantenimientos.filter(tipo_mantenimiento=tipo)
+
+    # Date range filter
+    fecha_inicio = request.GET.get('fecha_inicio', '').strip()
+    fecha_fin = request.GET.get('fecha_fin', '').strip()
+    
+    if fecha_inicio:
+        mantenimientos = mantenimientos.filter(fecha_asignada__gte=fecha_inicio)
+    if fecha_fin:
+        mantenimientos = mantenimientos.filter(fecha_asignada__lte=fecha_fin)
+
+    # Pagination
+    paginator = Paginator(mantenimientos, 10)  # 10 items per page
+    page_number = request.GET.get('page')
+    page_obj = paginator.get_page(page_number)
+
+    context = {
+        'page_obj': page_obj,
+        'mantenimientos': page_obj.object_list,
+        'estados': Mantenimiento.ESTADO_CHOICES,
+        "can_mant": request.user.has_perm("mantenimiento.view_*") or request.user.groups.filter(name__in=["Sistemas", "Admin"]).exists(),
+        "can_sims": request.user.has_perm("sims.view_sims") or request.user.groups.filter(name__in=["Sistemas", "Admin"]).exists(),
+        "can_inv": request.user.has_perm("core.view_pc") or request.user.groups.filter(name__in=["Sistemas", "Admin"]).exists(),
+        "can_tec_reg": request.user.groups.filter(name__in=["Tecnica", "Admin"]).exists(),
+        "is_staff": request.user.is_staff,
+    }
+    return render(request, 'tecnica/jefe_dashboard.html', context)
 
 @login_required
 @user_passes_test(is_jefe)
 def crear_usuario_tecnico(request):
+    logger.info("Entré a la vista crear_usuario_tecnico con el usuario %s", request.user)
     if request.method == 'POST':
         form = TecnicoCreationForm(request.POST)
         if form.is_valid():
@@ -40,6 +105,81 @@ def crear_usuario_tecnico(request):
         form = TecnicoCreationForm()
     return render(request, 'tecnica/crear_usuario.html', {'form': form})
 
+@login_required
+@user_passes_test(is_jefe)
+def tecnico_list(request):
+    logger.info("Entré a la vista tecnico_list con el usuario %s", request.user)
+    """List all users in the 'Técnicos' group"""
+    # Get group
+    try:
+        tecnico_group = Group.objects.get(name='Técnicos')
+        # Only show active users (logical deletion uses is_active=False)
+        tecnicos = tecnico_group.user_set.filter(is_active=True).order_by('first_name', 'last_name')
+    except Group.DoesNotExist:
+        tecnicos = []
+
+    # Search filter
+    q = request.GET.get('q', '').strip()
+    if q:
+        tecnicos = tecnicos.filter(
+            Q(username__icontains=q) |
+            Q(first_name__icontains=q) |
+            Q(last_name__icontains=q) |
+            Q(email__icontains=q)
+        )
+
+    # Simple Pagination
+    paginator = Paginator(tecnicos, 20)
+    page_number = request.GET.get('page')
+    page_obj = paginator.get_page(page_number)
+
+    return render(request, 'tecnica/tecnico_list.html', {
+        'page_obj': page_obj,
+        'tecnicos': page_obj.object_list,
+        'q': q
+    })
+
+
+@login_required
+@user_passes_test(is_jefe)
+def tecnico_edit(request, pk):
+    logger.info("Entré a la vista tecnico_edit con el usuario %s", request.user)
+    """Edit a technician (User in group 'Técnicos'). Supports AJAX modal form."""
+    tecnico = get_object_or_404(User, pk=pk, groups__name='Técnicos')
+    if request.method == 'POST':
+        form = TecnicoEditForm(request.POST, instance=tecnico)
+        if form.is_valid():
+            user = form.save()
+            # Return updated fields so frontend can update the row without reloading
+            return JsonResponse({
+                'success': True,
+                'pk': user.pk,
+                'first_name': user.first_name,
+                'last_name': user.last_name,
+                'email': user.email,
+                'is_active': user.is_active,
+            })
+        else:
+            return JsonResponse({'success': False, 'errors': form.errors}, status=400)
+    else:
+        form = TecnicoEditForm(instance=tecnico)
+        return render(request, 'tecnica/partial_tecnico_edit_form.html', {'form': form, 'tecnico': tecnico})
+
+
+@login_required
+@user_passes_test(is_jefe)
+def tecnico_delete(request, pk):
+    logger.info("Entré a la vista tecnico_delete con el usuario %s", request.user)
+    """Logical delete: mark user as inactive."""
+    tecnico = get_object_or_404(User, pk=pk, groups__name='Técnicos')
+    if request.method == 'POST':
+        tecnico.is_active = False
+        tecnico.save()
+        return JsonResponse({'success': True})
+    # For non-POST requests, return a small confirmation template (optional)
+    return render(request, 'tecnica/confirm_tecnico_delete.html', {'tecnico': tecnico})
+
+
 from .forms import MantenimientoForm, MantenimientoTecnicoForm, TecnicoCreationForm, ProgramarMantenimientoForm
 
 # ... (imports remain the same)
@@ -47,6 +187,7 @@ from .forms import MantenimientoForm, MantenimientoTecnicoForm, TecnicoCreationF
 @login_required
 @user_passes_test(is_jefe)
 def programar_mantenimiento(request):
+    logger.info("Entré a la vista programar_mantenimiento con el usuario %s", request.user)
     if request.method == 'POST':
         form = ProgramarMantenimientoForm(request.POST)
         if form.is_valid():
@@ -63,12 +204,14 @@ def programar_mantenimiento(request):
 @login_required
 @user_passes_test(is_jefe)
 def detalle_mantenimiento(request, pk):
+    logger.info("Entré a la vista detalle_mantenimiento con el usuario %s", request.user)
     mantenimiento = get_object_or_404(Mantenimiento, pk=pk)
     return render(request, 'tecnica/detalle_mantenimiento.html', {'mantenimiento': mantenimiento})
 
 @login_required
 @user_passes_test(is_jefe)
 def editar_mantenimiento(request, pk):
+    logger.info("Entré a la vista editar_mantenimiento con el usuario %s", request.user)
     mantenimiento = get_object_or_404(Mantenimiento, pk=pk)
     if request.method == 'POST':
         form = MantenimientoForm(request.POST, instance=mantenimiento)
@@ -82,9 +225,49 @@ def editar_mantenimiento(request, pk):
 @login_required
 @user_passes_test(is_tecnico)
 def tecnico_dashboard(request):
+    logger.info("Entré a la vista tecnico_dashboard con el usuario %s", request.user)
     # Filter maintenances assigned to this technician
-    mantenimientos = Mantenimiento.objects.filter(tecnicos_asignados=request.user).order_by('fecha_asignada')
-    return render(request, 'tecnica/tecnico_dashboard.html', {'mantenimientos': mantenimientos})
+    mantenimientos = Mantenimiento.objects.filter(tecnicos_asignados=request.user).select_related('equipo').order_by('-fecha_asignada')
+
+    # Search filter
+    q = request.GET.get('q', '').strip()
+    if q:
+        mantenimientos = mantenimientos.filter(
+            Q(id__icontains=q) |
+            Q(equipo__nombre__icontains=q) |
+            Q(equipo__codigo__icontains=q)
+        ).distinct()
+
+    # Status filter
+    estado = request.GET.get('estado', '').strip()
+    if estado:
+        mantenimientos = mantenimientos.filter(estado=estado)
+
+    # Type filter
+    tipo = request.GET.get('tipo', '').strip()
+    if tipo:
+        mantenimientos = mantenimientos.filter(tipo_mantenimiento=tipo)
+
+    # Date range filter
+    fecha_inicio = request.GET.get('fecha_inicio', '').strip()
+    fecha_fin = request.GET.get('fecha_fin', '').strip()
+    
+    if fecha_inicio:
+        mantenimientos = mantenimientos.filter(fecha_asignada__gte=fecha_inicio)
+    if fecha_fin:
+        mantenimientos = mantenimientos.filter(fecha_asignada__lte=fecha_fin)
+
+    # Pagination
+    paginator = Paginator(mantenimientos, 10)
+    page_number = request.GET.get('page')
+    page_obj = paginator.get_page(page_number)
+
+    context = {
+        'page_obj': page_obj,
+        'mantenimientos': page_obj.object_list,
+        'estados': Mantenimiento.ESTADO_CHOICES,
+    }
+    return render(request, 'tecnica/tecnico_dashboard.html', context)
 
 from datetime import date
 from dateutil.relativedelta import relativedelta
@@ -92,6 +275,7 @@ from dateutil.relativedelta import relativedelta
 @login_required
 @user_passes_test(is_tecnico)
 def llenar_mantenimiento(request, pk):
+    logger.info("Entré a la vista llenar_mantenimiento con el usuario %s", request.user)
     mantenimiento = get_object_or_404(Mantenimiento, pk=pk)
     # Ensure the technician is assigned to this maintenance
     if request.user not in mantenimiento.tecnicos_asignados.all():
@@ -152,12 +336,86 @@ from .forms import EquipoForm
 @login_required
 @user_passes_test(is_jefe)
 def inventario_list(request):
-    equipos = EquipoTecnica.objects.all()
-    return render(request, 'tecnica/inventario_list.html', {'equipos': equipos})
+    logger.info("Entré a la vista inventario_list con el usuario %s", request.user)
+    """List all equipos with search, filters, and pagination"""
+    equipos = EquipoTecnica.objects.select_related(
+        'ubicacion', 'region', 'area', 'responsable'
+    )
+    
+    # Search filter
+    q = request.GET.get('q', '').strip()
+    if q:
+        equipos = equipos.filter(
+            Q(nombre__icontains=q) |
+            Q(codigo__icontains=q) |
+            Q(serie__icontains=q) |
+            Q(marca__icontains=q) |
+            Q(modelo__icontains=q)
+        )
+    
+    # Category filter
+    categoria = request.GET.get('categoria', '').strip()
+    if categoria:
+        equipos = equipos.filter(categoria=categoria)
+    
+    # Location filter
+    ubicacion_id = request.GET.get('ubicacion', '').strip()
+    if ubicacion_id:
+        equipos = equipos.filter(ubicacion_id=ubicacion_id)
+    
+    # Region filter
+    region_id = request.GET.get('region', '').strip()
+    if region_id:
+        equipos = equipos.filter(region_id=region_id)
+    
+    # Status filter
+    estado = request.GET.get('estado', '').strip()
+    if estado:
+        equipos = equipos.filter(estado_equipo=estado)
+    
+    # Sorting
+    order_by = request.GET.get('order_by', 'nombre')
+    valid_order_fields = ['nombre', 'categoria', '-id', 'marca', 'modelo']
+    if order_by in valid_order_fields:
+        equipos = equipos.order_by(order_by)
+    else:
+        equipos = equipos.order_by('nombre')
+    
+    # Pagination
+    paginator = Paginator(equipos, 20)  # 20 items per page
+    page_number = request.GET.get('page', 1)
+    page_obj = paginator.get_page(page_number)
+    
+    # Get filter options
+    categorias = EquipoTecnica.objects.values_list(
+        'categoria', flat=True
+    ).distinct().order_by('categoria')
+    
+    ubicaciones = UbicacionTecnica.objects.all().order_by('nombre')
+    
+    from core.models import Regiones
+    regiones = Regiones.objects.filter(activo=True).order_by('nombre')
+    
+    estados = EquipoTecnica.objects.values_list(
+        'estado_equipo', flat=True
+    ).distinct().order_by('estado_equipo')
+    
+    context = {
+        'page_obj': page_obj,
+        'equipos': page_obj.object_list,
+        'categorias': categorias,
+        'ubicaciones': ubicaciones,
+        'regiones': regiones,
+        'estados': estados,
+        'is_tecnico': False,
+    }
+    
+    return render(request, 'tecnica/inventario_list.html', context)
 
 @login_required
 @user_passes_test(is_jefe)
 def crear_equipo(request):
+    logger.info("Entré a la vista crear_equipo con el usuario %s", request.user)
     if request.method == 'POST':
         form = EquipoForm(request.POST)
         if form.is_valid():
@@ -170,6 +428,7 @@ def crear_equipo(request):
 @login_required
 @user_passes_test(is_jefe)
 def editar_equipo(request, pk):
+    logger.info("Entré a la vista editar_equipo con el usuario %s", request.user)
     equipo = get_object_or_404(EquipoTecnica, pk=pk)
     if request.method == 'POST':
         form = EquipoForm(request.POST, instance=equipo)
@@ -183,6 +442,7 @@ def editar_equipo(request, pk):
 @login_required
 @user_passes_test(is_jefe)
 def eliminar_equipo(request, pk):
+    logger.info("Entré a la vista eliminar_equipo con el usuario %s", request.user)
     equipo = get_object_or_404(EquipoTecnica, pk=pk)
     if request.method == 'POST':
         equipo.delete()
@@ -194,12 +454,86 @@ def eliminar_equipo(request, pk):
 @login_required
 @user_passes_test(is_tecnico)
 def tecnico_inventario_list(request):
-    equipos = EquipoTecnica.objects.all()
-    return render(request, 'tecnica/inventario_list.html', {'equipos': equipos, 'is_tecnico': True})
+    logger.info("Entré a la vista tecnico_inventario_list con el usuario %s", request.user)
+    """List all equipos with search, filters, and pagination (Technician view)"""
+    equipos = EquipoTecnica.objects.select_related(
+        'ubicacion', 'region', 'area', 'responsable'
+    )
+    
+    # Search filter
+    q = request.GET.get('q', '').strip()
+    if q:
+        equipos = equipos.filter(
+            Q(nombre__icontains=q) |
+            Q(codigo__icontains=q) |
+            Q(serie__icontains=q) |
+            Q(marca__icontains=q) |
+            Q(modelo__icontains=q)
+        )
+    
+    # Category filter
+    categoria = request.GET.get('categoria', '').strip()
+    if categoria:
+        equipos = equipos.filter(categoria=categoria)
+    
+    # Location filter
+    ubicacion_id = request.GET.get('ubicacion', '').strip()
+    if ubicacion_id:
+        equipos = equipos.filter(ubicacion_id=ubicacion_id)
+    
+    # Region filter
+    region_id = request.GET.get('region', '').strip()
+    if region_id:
+        equipos = equipos.filter(region_id=region_id)
+    
+    # Status filter
+    estado = request.GET.get('estado', '').strip()
+    if estado:
+        equipos = equipos.filter(estado_equipo=estado)
+    
+    # Sorting
+    order_by = request.GET.get('order_by', 'nombre')
+    valid_order_fields = ['nombre', 'categoria', '-id', 'marca', 'modelo']
+    if order_by in valid_order_fields:
+        equipos = equipos.order_by(order_by)
+    else:
+        equipos = equipos.order_by('nombre')
+    
+    # Pagination
+    paginator = Paginator(equipos, 20)  # 20 items per page
+    page_number = request.GET.get('page', 1)
+    page_obj = paginator.get_page(page_number)
+    
+    # Get filter options
+    categorias = EquipoTecnica.objects.values_list(
+        'categoria', flat=True
+    ).distinct().order_by('categoria')
+    
+    ubicaciones = UbicacionTecnica.objects.all().order_by('nombre')
+    
+    from core.models import Regiones
+    regiones = Regiones.objects.filter(activo=True).order_by('nombre')
+    
+    estados = EquipoTecnica.objects.values_list(
+        'estado_equipo', flat=True
+    ).distinct().order_by('estado_equipo')
+    
+    context = {
+        'page_obj': page_obj,
+        'equipos': page_obj.object_list,
+        'categorias': categorias,
+        'ubicaciones': ubicaciones,
+        'regiones': regiones,
+        'estados': estados,
+        'is_tecnico': True,
+    }
+    
+    return render(request, 'tecnica/inventario_list.html', context)
 
 @login_required
 @user_passes_test(is_tecnico)
 def tecnico_crear_equipo(request):
+    logger.info("Entré a la vista tecnico_crear_equipo con el usuario %s", request.user)
     if request.method == 'POST':
         form = EquipoForm(request.POST)
         if form.is_valid():
@@ -212,6 +546,7 @@ def tecnico_crear_equipo(request):
 @login_required
 @user_passes_test(is_tecnico)
 def tecnico_editar_equipo(request, pk):
+    logger.info("Entré a la vista tecnico_editar_equipo con el usuario %s", request.user)
     equipo = get_object_or_404(EquipoTecnica, pk=pk)
     if request.method == 'POST':
         form = EquipoForm(request.POST, instance=equipo)
@@ -225,8 +560,193 @@ def tecnico_editar_equipo(request, pk):
 @login_required
 @user_passes_test(is_tecnico)
 def tecnico_eliminar_equipo(request, pk):
+    logger.info("Entré a la vista tecnico_eliminar_equipo con el usuario %s", request.user)
     equipo = get_object_or_404(EquipoTecnica, pk=pk)
     if request.method == 'POST':
         equipo.delete()
         return redirect('tecnica:tecnico_inventario_list')
     return render(request, 'tecnica/eliminar_equipo.html', {'equipo': equipo, 'is_tecnico': True})
+
+
+# ============================================
+# UbicacionTecnica CRUD Views
+# ============================================
+
+from .models import UbicacionTecnica
+from .forms import UbicacionTecnicaForm
+from django.contrib import messages
+from django.core.paginator import Paginator
+
+@login_required
+@user_passes_test(lambda u: is_jefe(u) or is_tecnico(u))
+def ubicacion_list(request):
+    logger.info("Entré a la vista ubicacion_list con el usuario %s", request.user)
+    """List all ubicaciones with search and pagination"""
+    query = request.GET.get('q', '').strip()
+    
+    ubicaciones = UbicacionTecnica.objects.all().order_by('nombre')
+    
+    # Search filter
+    if query:
+        ubicaciones = ubicaciones.filter(
+            Q(nombre__icontains=query) | Q(locacion__icontains=query)
+        )
+    
+    # Pagination
+    paginator = Paginator(ubicaciones, 20)  # 20 items per page
+    page_number = request.GET.get('page')
+    page_obj = paginator.get_page(page_number)
+    
+    context = {
+        'page_obj': page_obj,
+        'query': query,
+        'total_count': ubicaciones.count(),
+    }
+    
+    return render(request, 'tecnica/ubicacion/ubicacion_list.html', context)
+
+
+@login_required
+@user_passes_test(is_jefe)
+def ubicacion_create(request):
+    """Create new ubicacion"""
+    if request.method == 'POST':
+        form = UbicacionTecnicaForm(request.POST)
+        if form.is_valid():
+            ubicacion = form.save()
+            messages.success(request, f'Ubicación "{ubicacion.nombre}" creada exitosamente.')
+            return redirect('tecnica:ubicacion_list')
+    else:
+        form = UbicacionTecnicaForm()
+    
+    context = {
+        'form': form,
+        'title': 'Nueva Ubicación',
+        'submit_text': 'Crear Ubicación',
+    }
+    
+    return render(request, 'tecnica/ubicacion/ubicacion_form.html', context)
+
+
+@login_required
+@user_passes_test(is_jefe)
+def ubicacion_update(request, pk):
+    logger.info("Entré a la vista ubicacion_update con el usuario %s", request.user)
+    """Update existing ubicacion"""
+    ubicacion = get_object_or_404(UbicacionTecnica, pk=pk)
+    
+    if request.method == 'POST':
+        form = UbicacionTecnicaForm(request.POST, instance=ubicacion)
+        if form.is_valid():
+            ubicacion = form.save()
+            messages.success(request, f'Ubicación "{ubicacion.nombre}" actualizada exitosamente.')
+            return redirect('tecnica:ubicacion_list')
+    else:
+        form = UbicacionTecnicaForm(instance=ubicacion)
+    
+    context = {
+        'form': form,
+        'title': 'Editar Ubicación',
+        'submit_text': 'Actualizar Ubicación',
+        'ubicacion': ubicacion,
+    }
+    
+    return render(request, 'tecnica/ubicacion/ubicacion_form.html', context)
+
+
+@login_required
+@user_passes_test(is_jefe)
+def ubicacion_delete(request, pk):
+    logger.info("Entré a la vista ubicacion_delete con el usuario %s", request.user)
+    """Delete ubicacion"""
+    ubicacion = get_object_or_404(UbicacionTecnica, pk=pk)
+    
+    # Check if ubicacion is being used
+    equipos_count = ubicacion.equipotecnica_set.count()
+    
+    if request.method == 'POST':
+        if equipos_count > 0:
+            messages.error(
+                request,
+                f'No se puede eliminar "{ubicacion.nombre}" porque tiene {equipos_count} equipo(s) asociado(s).'
+            )
+            return redirect('tecnica:ubicacion_list')
+        
+        nombre = ubicacion.nombre
+        ubicacion.delete()
+        messages.success(request, f'Ubicación "{nombre}" eliminada exitosamente.')
+        return redirect('tecnica:ubicacion_list')
+    
+    context = {
+        'ubicacion': ubicacion,
+        'equipos_count': equipos_count,
+    }
+    
+    return render(request, 'tecnica/ubicacion/ubicacion_delete.html', context)
+
+
+# ============================================
+# Gestión de Asignaciones (MantenimientoTecnicos)
+# ============================================
+
+class AsignacionListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
+    model = MantenimientoTecnicos
+    template_name = 'tecnica/asignacion/asignacion_list.html'
+    context_object_name = 'asignaciones'
+    paginate_by = 10
+
+    def test_func(self):
+        return is_jefe(self.request.user)
+
+    def get_queryset(self):
+        queryset = super().get_queryset().select_related(
+            'mantenimiento__equipo', 'tecnico'
+        ).order_by('-fecha_asignacion')
+
+        q = self.request.GET.get('q')
+        if q:
+            queryset = queryset.filter(
+                Q(tecnico__first_name__icontains=q) |
+                Q(tecnico__last_name__icontains=q) |
+                Q(mantenimiento__equipo__nombre__icontains=q)
+            )
+
+        estado = self.request.GET.get('estado')
+        if estado:
+            queryset = queryset.filter(estado=estado)
+            
+        return queryset
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['estados'] = MantenimientoTecnicos.ESTADO_CHOICES
+        return context
+
+class AsignacionCreateView(LoginRequiredMixin, UserPassesTestMixin, CreateView):
+    model = MantenimientoTecnicos
+    form_class = MantenimientoTecnicosForm
+    template_name = 'tecnica/asignacion/asignacion_form.html'
+    success_url = reverse_lazy('tecnica:asignacion_list')
+
+    def test_func(self):
+        return is_jefe(self.request.user)
+
+class AsignacionUpdateView(LoginRequiredMixin, UserPassesTestMixin, UpdateView):
+    model = MantenimientoTecnicos
+    form_class = MantenimientoTecnicosForm
+    template_name = 'tecnica/asignacion/asignacion_form.html'
+    success_url = reverse_lazy('tecnica:asignacion_list')
+
+    def test_func(self):
+        return is_jefe(self.request.user)
+
+class AsignacionDeleteView(LoginRequiredMixin, UserPassesTestMixin, DeleteView):
+    model = MantenimientoTecnicos
+    success_url = reverse_lazy('tecnica:asignacion_list')
+
+    def test_func(self):
+        return is_jefe(self.request.user)
+
+    def get(self, request, *args, **kwargs):
+        # Allow delete via GET for simplicity in lists (with confirmation JS)
+        return self.post(request, *args, **kwargs)

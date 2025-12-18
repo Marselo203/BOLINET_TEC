@@ -1,6 +1,7 @@
-#sims/views.py
 import threading
 import uuid
+import logging
+
 from django.http import JsonResponse, Http404, HttpResponse
 from django.shortcuts import render
 from django.core.cache import cache
@@ -12,6 +13,8 @@ from django.http import HttpResponse
 from core.models import Sims, Consumos, Regiones
 from sims.scraperENTEL import run_scraper as run_scraper_entel
 from sims.scraperTIGO import run_tigo as run_scraper_tigo
+from sims.scraperENTEL_playwright import run_entel_playwright
+from sims.scraperTIGO_playwright import run_tigo_playwright
 from sims import progress
 from openpyxl.utils import get_column_letter
 from calendar import month_name
@@ -32,6 +35,9 @@ CACHE_KEY = lambda jid: f"sims:job:{jid}"
 LOCK_KEY_ENTEL = "sims:lock:entel"
 LOCK_KEY_TIGO  = "sims:lock:tigo"
 
+logger = logging.getLogger(__name__)
+
+
 @ensure_csrf_cookie
 def sims_home(request):
     return render(request, "sims/home.html")
@@ -39,22 +45,28 @@ def sims_home(request):
 @permission_required("sims.run_entel", raise_exception=True)
 @csrf_exempt
 def start_entel(request):
+    logger.info("Entré a la vista start_entel con el usuario %s", request.user)
     headless = request.POST.get('headless') in ('1', 'true', 'True', 'on', 'yes')
-    job_id = tasks.start_entel(headless=headless, actor="ui" if request.user.is_authenticated else "ui-anon")
-    return JsonResponse({"job_id": job_id})
+    engine = request.POST.get('engine', 'selenium')  # 'selenium' or 'playwright'
+    job_id = tasks.start_entel(headless=headless, engine=engine, actor="ui" if request.user.is_authenticated else "ui-anon")
+    return JsonResponse({"job_id": job_id, "engine": engine})
 @login_required
 @permission_required("sims.run_tigo", raise_exception=True)
 @csrf_exempt
 def start_tigo(request):
+    logger.info("Entré a la vista start_tigo con el usuario %s", request.user)
     headless = request.POST.get('headless') in ('1', 'true', 'True', 'on', 'yes')
-    job_id = tasks.start_tigo(headless=headless, actor="ui" if request.user.is_authenticated else "ui-anon")
-    return JsonResponse({"job_id": job_id})
+    engine = request.POST.get('engine', 'selenium')  # 'selenium' or 'playwright'
+    job_id = tasks.start_tigo(headless=headless, engine=engine, actor="ui" if request.user.is_authenticated else "ui-anon")
+    return JsonResponse({"job_id": job_id, "engine": engine})
 @login_required
 def sims_home(request):
+    logger.info("Entré a la vista sims_home con el usuario %s", request.user)
     return render(request, "sims/home.html")
 # Función para exportar los reportes a Excel
 @login_required
 def export_to_excel(request):
+    logger.info("Entré a la vista export_to_excel con el usuario %s", request.user)
     from datetime import date
     import openpyxl
     from openpyxl.styles import Alignment, Font, Border, Side
@@ -219,6 +231,7 @@ def time_to_seconds(t):
 # Reporte de SIMs con filtros
 @login_required
 def reportes_sims(request):
+    logger.info("Entré a la vista reportes_sims con el usuario %s", request.user)
     sims_qs = Sims.objects.select_related("region").all()
     consumos = Consumos.objects.select_related("id_sims")
 
@@ -392,6 +405,7 @@ def reportes_sims(request):
 # Iniciar scrapers para ENTEL
 
 def sims_start_entel(request):
+    logger.info("Entré a la vista sims_start_entel con el usuario %s", request.user)
     if request.method != "POST":
         return JsonResponse({"error": "Método no permitido"}, status=405)
     if cache.get(LOCK_KEY_ENTEL):
@@ -413,6 +427,7 @@ def sims_start_entel(request):
 
 # Iniciar scrapers para TIGO
 def sims_start_tigo(request):
+    logger.info("Entré a la vista sims_start_tigo con el usuario %s", request.user)
     if request.method != "POST":
         return JsonResponse({"error": "Método no permitido"}, status=405)
     if cache.get(LOCK_KEY_TIGO):

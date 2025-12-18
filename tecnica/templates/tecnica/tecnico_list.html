@@ -1,0 +1,331 @@
+{% extends 'tecnica/base_tecnica.html' %}
+{% load static %}
+{% load tecnica_tags %}
+
+{% block title %}Gestión de Técnicos - SIMS Técnica{% endblock %}
+
+{% block content %}
+<div class="container-fluid mt-4 tecnico-list-page">
+
+    <!-- Contenedor de alertas -->
+    <div id="alerts" style="position:relative; z-index:1050;"></div>
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2><i class="fas fa-users-cog"></i> Gestión de Técnicos</h2>
+        <div class="btn-group">
+            <a href="{% url 'tecnica:jefe_dashboard' %}" class="btn btn-secondary">
+                <i class="fas fa-arrow-left"></i> Volver al Dashboard
+            </a>
+            <a href="{% url 'tecnica:crear_usuario_tecnico' %}" class="btn btn-primary">
+                <i class="fas fa-user-plus"></i> Crear Técnico
+            </a>
+        </div>
+    </div>
+
+    <!-- Filtros -->
+    <div class="card mb-4 filter-card">
+        <div class="card-body">
+            <form method="get" class="row g-3">
+                <div class="col-md-10">
+                    <div class="input-group">
+                        <span class="input-group-text"><i class="fas fa-search"></i></span>
+                        <input type="text" name="q" class="form-control"
+                               placeholder="Buscar por nombre, usuario o email..."
+                               value="{{ q }}">
+                    </div>
+                </div>
+                <div class="col-md-2">
+                    <button type="submit" class="btn btn-primary w-100">Buscar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Tabla -->
+    <div class="card shadow-sm">
+        <div class="card-header bg-white py-3">
+             <span class="text-muted">
+                {% if page_obj %}
+                    Mostrando {{ page_obj.start_index }} - {{ page_obj.end_index }}
+                    de {{ page_obj.paginator.count }} técnicos
+                {% else %}
+                    0 resultados
+                {% endif %}
+            </span>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Usuario</th>
+                        <th>Nombre Completo</th>
+                        <th>Email</th>
+                        <th>Último Acceso</th>
+                        <th class="text-end">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for tecnico in tecnicos %}
+                    <tr data-pk="{{ tecnico.pk }}">
+                        <td class="fw-bold">{{ tecnico.username }}</td>
+                        <td>{{ tecnico.get_full_name }}</td>
+                        <td>{{ tecnico.email|default:"-" }}</td>
+                        <td>
+                            {% if tecnico.last_login %}
+                                {{ tecnico.last_login|date:"d M Y H:i" }}
+                            {% else %}
+                                <span class="text-muted">-</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            <div class="btn-group btn-group-sm">
+                                {% if not tecnico|is_jefe %}
+                                <button type="button"
+                                        class="btn btn-sm btn-primary btn-edit-tecnico"
+                                        data-edit-url="{% url 'tecnica:tecnico_edit' pk=tecnico.pk %}"
+                                        title="Editar">
+                                    <i class="fas fa-edit"></i>
+                                </button>
+                                <button type="button"
+                                        class="btn btn-sm btn-danger btn-delete-tecnico"
+                                        data-delete-url="{% url 'tecnica:tecnico_delete' pk=tecnico.pk %}"
+                                        title="Desactivar">
+                                    <i class="fas fa-trash-alt"></i>
+                                </button>
+                                {% else %}
+                                <span class="badge bg-info text-dark">Jefe</span>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                     <tr>
+                        <td colspan="6" class="text-center py-5">
+                            <div class="text-muted">
+                                <i class="fas fa-users-slash fa-3x mb-3"></i>
+                                <p>No se encontraron técnicos.</p>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Paginación -->
+        {% if page_obj.has_other_pages %}
+        <div class="card-footer bg-white border-top-0 d-flex justify-content-center pt-3">
+            <nav>
+                <ul class="pagination">
+                    {% if page_obj.has_previous %}
+                    <li class="page-item">
+                        <a class="page-link" href="?page={{ page_obj.previous_page_number }}&q={{ q }}">&laquo;</a>
+                    </li>
+                    {% endif %}
+                    
+                    <li class="page-item disabled">
+                        <span class="page-link">
+                            Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}
+                        </span>
+                    </li>
+
+                    {% if page_obj.has_next %}
+                    <li class="page-item">
+                        <a class="page-link" href="?page={{ page_obj.next_page_number }}&q={{ q }}">&raquo;</a>
+                    </li>
+                    {% endif %}
+                </ul>
+            </nav>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Modal Edición Técnico -->
+    <div class="modal fade" id="tecnicoEditModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title">Editar Técnico</h5>
+            <button type="button" class="btn-close"
+                    data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body" id="modal-body-edit">
+            <!-- Aquí se cargará el formulario vía AJAX -->
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Estilos específicos de esta página -->
+    <style>
+        .tecnico-list-page .filter-card {
+            background-color: #f8f9fa;
+            border: 1px solid #dee2e6;
+        }
+
+        .tecnico-list-page .table-hover tbody tr:hover {
+            background-color: #f8fafc;
+        }
+
+        .tecnico-list-page .btn-group .btn {
+            border-radius: 9999px;
+        }
+    </style>
+
+    <!-- JS para modales y acciones AJAX -->
+    <script>
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+
+    function showAlert(message, type='success'){
+        const container = document.getElementById('alerts');
+        if(!container) return;
+        const wrapper = document.createElement('div');
+        wrapper.innerHTML = `
+            <div class="alert alert-${type} alert-dismissible fade show mt-2" role="alert">
+                ${message}
+                <button type="button" class="btn-close"
+                        data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>`;
+        container.appendChild(wrapper);
+        setTimeout(()=>{
+            try{
+                const alertEl = container.querySelector('.alert');
+                if (alertEl) {
+                    const bsAlert = bootstrap.Alert.getOrCreateInstance(alertEl);
+                    bsAlert.close();
+                }
+            }catch(e){}
+        },4000);
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        const editButtons = document.querySelectorAll('.btn-edit-tecnico');
+        const deleteButtons = document.querySelectorAll('.btn-delete-tecnico');
+        const csrftoken = getCookie('csrftoken');
+
+        // EDITAR TÉCNICO (modal)
+        editButtons.forEach(btn => {
+            btn.addEventListener('click', function() {
+                const url = this.getAttribute('data-edit-url');
+                fetch(url, {headers: {'X-Requested-With': 'XMLHttpRequest'}})
+                    .then(resp => {
+                        if (!resp.ok) {
+                            throw new Error('No se pudo cargar el formulario.');
+                        }
+                        return resp.text();
+                    })
+                    .then(html => {
+                        const modalBody = document.getElementById('modal-body-edit');
+                        modalBody.innerHTML = html;
+
+                        const modalElement = document.getElementById('tecnicoEditModal');
+                        // Use getOrCreateInstance to prevent 'Modal is already initialized' error
+                        const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
+                        modal.show();
+
+                        const form = modalBody.querySelector('#form-tecnico-edit');
+                        if (form) {
+                            form.addEventListener('submit', function(e) {
+                                e.preventDefault();
+                                const formData = new FormData(form);
+                                fetch(url, {
+                                    method: 'POST',
+                                    headers: {
+                                        'X-CSRFToken': csrftoken,
+                                        'X-Requested-With': 'XMLHttpRequest'
+                                    },
+                                    body: formData
+                                }).then(r => {
+                                    if (r.ok) {
+                                        return r.json();
+                                    }
+                                    return r.json().then(errData => { throw errData; });
+                                }).then(data => {
+                                    if (data.success) {
+                                        const pk = data.pk;
+                                        const row = document.querySelector('tr[data-pk="' + pk + '"]');
+                                        if (row) {
+                                            const cells = row.querySelectorAll('td');
+                                            if (cells.length >= 5) {
+                                                cells[1].textContent = (data.first_name + ' ' + data.last_name).trim() || '-';
+                                                cells[2].textContent = data.email || '-';
+                                            }
+                                        }
+                                        modal.hide();
+                                        showAlert('Técnico actualizado correctamente.', 'success');
+                                    }
+                                }).catch(err => {
+                                    console.error(err);
+                                    const modalBody = document.getElementById('modal-body-edit');
+                                    if (err && err.errors) {
+                                        let errorHtml = `
+                                            <div class="alert alert-danger" role="alert">
+                                                <strong>Corrige los siguientes errores:</strong>
+                                                <ul class="mb-0">`;
+                                        for (const [field, msgs] of Object.entries(err.errors)) {
+                                            const joined = Array.isArray(msgs) ? msgs.join(' ') : msgs;
+                                            errorHtml += `<li><strong>${field}:</strong> ${joined}</li>`;
+                                        }
+                                        errorHtml += `</ul></div>`;
+                                        modalBody.querySelectorAll('.alert').forEach(a => a.remove());
+                                        modalBody.insertAdjacentHTML('afterbegin', errorHtml);
+                                    } else {
+                                        showAlert('Error al guardar. Revisa los datos.', 'danger');
+                                    }
+                                });
+                            });
+                        }
+                    })
+                    .catch(err => {
+                        console.error(err);
+                        showAlert('No se pudo cargar el formulario de edición.', 'danger');
+                    });
+            });
+        });
+
+        // DESACTIVAR TÉCNICO
+        deleteButtons.forEach(btn => {
+            btn.addEventListener('click', function() {
+                const url = this.getAttribute('data-delete-url');
+                if (!confirm('¿Desactivar este técnico? Los datos no se eliminarán.')) return;
+                const button = this;
+                fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'X-CSRFToken': csrftoken,
+                        'X-Requested-With': 'XMLHttpRequest'
+                    }
+                }).then(r => {
+                    if (r.ok) return r.json();
+                    throw new Error('Error en la petición');
+                }).then(data => {
+                    if (data.success) {
+                        const row = button.closest('tr');
+                        if (row) row.remove();
+                        showAlert('Técnico desactivado correctamente.', 'success');
+                    }
+                }).catch(err => {
+                    console.error(err);
+                    showAlert('No se pudo desactivar el técnico.', 'danger');
+                });
+            });
+        });
+    });
+    </script>
+
+</div>
+{% endblock %}

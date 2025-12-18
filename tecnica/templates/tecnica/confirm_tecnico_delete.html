@@ -1,0 +1,13 @@
+{% extends 'tecnica/base_tecnica.html' %}
+
+{% block content %}
+<div class="container mt-4">
+    <h3>Confirmar eliminación de técnico</h3>
+    <p>¿Desea desactivar al técnico <strong>{{ tecnico.get_full_name }} ({{ tecnico.username }})</strong>? Esto no eliminará los datos, solo marcará la cuenta como inactiva.</p>
+    <form method="post">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-danger">Desactivar</button>
+        <a href="{% url 'tecnica:tecnico_list' %}" class="btn btn-secondary">Cancelar</a>
+    </form>
+</div>
+{% endblock %}
