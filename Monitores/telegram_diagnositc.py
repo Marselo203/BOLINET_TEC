@@ -3,7 +3,9 @@ import requests
 import json
 
 # Tu bot token
-BOT_TOKEN = "8577015564:AAGuXjaXUy2ul8xSpBxzs2_PCDhhp98YHcs"
+# Tu bot token
+import os
+BOT_TOKEN = os.environ.get("TG_BOT_TOKEN", "8577015564:AAGuXjaXUy2ul8xSpBxzs2_PCDhhp98YHcs")
 
 def get_bot_info():
     """Obtiene información del bot"""

@@ -197,18 +197,31 @@ def monitor_stream():
 def verify_ffmpeg():
     """Verifica que FFmpeg esté disponible y actualiza la ruta global"""
     global FFMPEG_PATH
-    ffmpeg_path = shutil.which("ffmpeg")
+    
+    candidates = [
+        shutil.which("ffmpeg"),
+        '/usr/bin/ffmpeg',
+        '/usr/local/bin/ffmpeg',
+        '/bin/ffmpeg'
+    ]
+    
+    ffmpeg_path = None
+    checked_paths = []
+
+    for path in candidates:
+        if not path:
+            continue
+        
+        # Clean path
+        path = str(path).strip()
+        checked_paths.append(path)
+
+        if shutil.which(path):  # Verifica si el archivo existe y es ejecutable
+            ffmpeg_path = path
+            break
     
     if not ffmpeg_path:
-        # Intentar rutas comunes si shutil.which falla
-        common_paths = ['/usr/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/bin/ffmpeg']
-        for path in common_paths:
-            if shutil.which(path):  # Verifica si el archivo existe y es ejecutable
-                ffmpeg_path = path
-                break
-    
-    if not ffmpeg_path:
-        logging.error("❌ FFmpeg no encontrado en el sistema ENV")
+        logging.error(f"❌ FFmpeg no encontrado en el sistema ENV. Rutas verificadas: {checked_paths}")
         return False
         
     FFMPEG_PATH = ffmpeg_path

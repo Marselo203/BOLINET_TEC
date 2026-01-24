@@ -7,12 +7,17 @@ User=adminboli
 WorkingDirectory=/srv/django/BOLINET_TEC
 
 # Environment variables for X11 display access
-Environment="PATH=/srv/django/BOLINET_TEC/.venv/bin"
+Environment="PATH=/srv/django/BOLINET_TEC/.venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin"
+
 Environment="DISPLAY=:0"
 Environment="XAUTHORITY=/home/adminboli/.Xauthority"
+# Snap/Geckodriver requirements
+Environment="HOME=/home/adminboli"
+Environment="TMPDIR=/home/adminboli/tmp"
+Environment="XDG_RUNTIME_DIR=/run/user/1000"
 
 # Allow access to X11
-# EnvironmentFile=/srv/django/BOLINET_TEC/.env
+EnvironmentFile=/srv/django/BOLINET_TEC/.env
 
 ExecStart=/srv/django/BOLINET_TEC/.venv/bin/python manage.py runserver 0.0.0.0:8000
 Restart=always

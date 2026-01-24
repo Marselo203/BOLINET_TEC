@@ -95,6 +95,19 @@
                 </div>
             </div>
         </a>
+
+        <a href="{% url 'qr_generator' %}" class="card card-hover" style="text-decoration: none; color: inherit; display: block;">
+            <div class="card-body">
+                <div style="background-color: #eff6ff; width: 3rem; height: 3rem; border-radius: 0.75rem; display: flex; align-items: center; justify-content: center; margin-bottom: 1rem;">
+                    <i class="fas fa-qrcode" style="font-size: 1.5rem; color: var(--primary);"></i>
+                </div>
+                <h2 class="card-title">Generador QR</h2>
+                <p class="text-muted" style="font-size: 0.875rem;">Crear QRs con logo y plantillas.</p>
+                <div class="mt-4" style="color: var(--primary); font-size: 0.875rem; font-weight: 500;">
+                    Abrir <i class="fas fa-arrow-right" style="font-size: 0.75rem;"></i>
+                </div>
+            </div>
+        </a>
         {% endif %}
     </div>
 

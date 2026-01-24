@@ -24,6 +24,7 @@ class EquipoTecnica(models.Model):
     descripcion = models.TextField(blank=True, null=True)
     estado_equipo = models.CharField(max_length=100, blank=True, null=True)
     responsable = models.ForeignKey('core.Responsables', on_delete=models.SET_NULL, null=True, blank=True)
+    activo = models.BooleanField(default=True, verbose_name="Activo")
 
     def __str__(self):
         return f"{self.nombre} - {self.marca} {self.modelo}"

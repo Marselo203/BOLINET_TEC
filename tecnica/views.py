@@ -14,6 +14,40 @@ from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from .models import Mantenimiento, MantenimientoTecnicos
 from .forms import MantenimientoForm, MantenimientoTecnicoForm, TecnicoCreationForm, MantenimientoTecnicosForm
 
+EQUIPO_SEARCH_FIELDS = [
+    "nombre",
+    "codigo",
+    "serie",
+    "modelo",
+    "marca",
+    "categoria",
+    "estado_equipo",
+    "ubicacion__nombre",
+    "region__nombre",
+    "responsable__nombre",
+    # Si tienes más campos útiles, agrégalos aquí:
+    # "area__nombre",
+]
+
+def build_multi_term_search(q: str, fields: list[str]) -> Q:
+    """
+    - Divide q por espacios
+    - Para cada término: OR entre campos
+    - Para todos los términos: AND
+    Resultado: cada palabra debe aparecer en alguna columna.
+    """
+    terms = [t.strip() for t in (q or "").split() if t.strip()]
+    if not terms:
+        return Q()
+
+    final_q = Q()
+    for term in terms:
+        term_q = Q()
+        for f in fields:
+            term_q |= Q(**{f"{f}__icontains": term})
+        final_q &= term_q
+    return final_q
+
 logger = logging.getLogger(__name__)
 
 def is_sistemas(user):
@@ -337,56 +371,46 @@ from .forms import EquipoForm
 @user_passes_test(is_jefe)
 def inventario_list(request):
     logger.info("Entré a la vista inventario_list con el usuario %s", request.user)
-    """List all equipos with search, filters, and pagination"""
-    equipos = EquipoTecnica.objects.select_related(
+    """List all equipos - Server Side Filtering enabled"""
+    equipos = EquipoTecnica.objects.filter(activo=True).select_related(
         'ubicacion', 'region', 'area', 'responsable'
-    )
+    ).order_by('nombre', 'id')
     
-    # Search filter
+    # --- Server-Side Filtering ---
+    
+    # Search (q)
+    # Search (q) - busca en TODAS las columnas definidas en EQUIPO_SEARCH_FIELDS
     q = request.GET.get('q', '').strip()
     if q:
-        equipos = equipos.filter(
-            Q(nombre__icontains=q) |
-            Q(codigo__icontains=q) |
-            Q(serie__icontains=q) |
-            Q(marca__icontains=q) |
-            Q(modelo__icontains=q)
-        )
-    
-    # Category filter
+        equipos = equipos.filter(build_multi_term_search(q, EQUIPO_SEARCH_FIELDS)).distinct()
+
+    # Category
     categoria = request.GET.get('categoria', '').strip()
     if categoria:
         equipos = equipos.filter(categoria=categoria)
-    
-    # Location filter
+
+    # Location (Ubicacion ID)
     ubicacion_id = request.GET.get('ubicacion', '').strip()
     if ubicacion_id:
         equipos = equipos.filter(ubicacion_id=ubicacion_id)
-    
-    # Region filter
+
+    # City (Region ID)
     region_id = request.GET.get('region', '').strip()
     if region_id:
         equipos = equipos.filter(region_id=region_id)
-    
-    # Status filter
+
+    # Status
     estado = request.GET.get('estado', '').strip()
     if estado:
         equipos = equipos.filter(estado_equipo=estado)
-    
-    # Sorting
-    order_by = request.GET.get('order_by', 'nombre')
-    valid_order_fields = ['nombre', 'categoria', '-id', 'marca', 'modelo']
-    if order_by in valid_order_fields:
-        equipos = equipos.order_by(order_by)
-    else:
-        equipos = equipos.order_by('nombre')
-    
-    # Pagination
-    paginator = Paginator(equipos, 20)  # 20 items per page
+
+
+    # --- Pagination ---
+    paginator = Paginator(equipos, 20) 
     page_number = request.GET.get('page', 1)
     page_obj = paginator.get_page(page_number)
     
-    # Get filter options
+    # Get filter options for dropdowns
     categorias = EquipoTecnica.objects.values_list(
         'categoria', flat=True
     ).distinct().order_by('categoria')
@@ -408,6 +432,12 @@ def inventario_list(request):
         'regiones': regiones,
         'estados': estados,
         'is_tecnico': False,
+        # Pass current filters back to template to keep inputs populated
+        'current_q': q,
+        'current_categoria': categoria,
+        'current_ubicacion': int(ubicacion_id) if ubicacion_id and ubicacion_id.isdigit() else '',
+        'current_region': int(region_id) if region_id and region_id.isdigit() else '',
+        'current_estado': estado,
     }
     
     return render(request, 'tecnica/inventario_list.html', context)
@@ -445,7 +475,8 @@ def eliminar_equipo(request, pk):
     logger.info("Entré a la vista eliminar_equipo con el usuario %s", request.user)
     equipo = get_object_or_404(EquipoTecnica, pk=pk)
     if request.method == 'POST':
-        equipo.delete()
+        equipo.activo = False
+        equipo.save()
         return redirect('tecnica:inventario_list')
     return render(request, 'tecnica/eliminar_equipo.html', {'equipo': equipo})
 
@@ -455,49 +486,38 @@ def eliminar_equipo(request, pk):
 @user_passes_test(is_tecnico)
 def tecnico_inventario_list(request):
     logger.info("Entré a la vista tecnico_inventario_list con el usuario %s", request.user)
-    """List all equipos with search, filters, and pagination (Technician view)"""
-    equipos = EquipoTecnica.objects.select_related(
+    """List all equipos (Technician view) - Server Side Filtering"""
+    equipos = EquipoTecnica.objects.filter(activo=True).select_related(
         'ubicacion', 'region', 'area', 'responsable'
-    )
+    ).order_by('nombre', 'id')
     
-    # Search filter
+    # --- Server-Side Filtering ---
+    
+    # Search (q)
+    # Search (q) - busca en TODAS las columnas definidas en EQUIPO_SEARCH_FIELDS
     q = request.GET.get('q', '').strip()
     if q:
-        equipos = equipos.filter(
-            Q(nombre__icontains=q) |
-            Q(codigo__icontains=q) |
-            Q(serie__icontains=q) |
-            Q(marca__icontains=q) |
-            Q(modelo__icontains=q)
-        )
-    
-    # Category filter
+        equipos = equipos.filter(build_multi_term_search(q, EQUIPO_SEARCH_FIELDS)).distinct()
+
+    # Category
     categoria = request.GET.get('categoria', '').strip()
     if categoria:
         equipos = equipos.filter(categoria=categoria)
-    
-    # Location filter
+
+    # Location (Ubicacion ID)
     ubicacion_id = request.GET.get('ubicacion', '').strip()
     if ubicacion_id:
         equipos = equipos.filter(ubicacion_id=ubicacion_id)
-    
-    # Region filter
+
+    # City (Region ID)
     region_id = request.GET.get('region', '').strip()
     if region_id:
         equipos = equipos.filter(region_id=region_id)
-    
-    # Status filter
+
+    # Status
     estado = request.GET.get('estado', '').strip()
     if estado:
         equipos = equipos.filter(estado_equipo=estado)
-    
-    # Sorting
-    order_by = request.GET.get('order_by', 'nombre')
-    valid_order_fields = ['nombre', 'categoria', '-id', 'marca', 'modelo']
-    if order_by in valid_order_fields:
-        equipos = equipos.order_by(order_by)
-    else:
-        equipos = equipos.order_by('nombre')
     
     # Pagination
     paginator = Paginator(equipos, 20)  # 20 items per page
@@ -526,6 +546,12 @@ def tecnico_inventario_list(request):
         'regiones': regiones,
         'estados': estados,
         'is_tecnico': True,
+        # Pass current filters back
+        'current_q': q,
+        'current_categoria': categoria,
+        'current_ubicacion': int(ubicacion_id) if ubicacion_id and ubicacion_id.isdigit() else '',
+        'current_region': int(region_id) if region_id and region_id.isdigit() else '',
+        'current_estado': estado,
     }
     
     return render(request, 'tecnica/inventario_list.html', context)
@@ -563,7 +589,8 @@ def tecnico_eliminar_equipo(request, pk):
     logger.info("Entré a la vista tecnico_eliminar_equipo con el usuario %s", request.user)
     equipo = get_object_or_404(EquipoTecnica, pk=pk)
     if request.method == 'POST':
-        equipo.delete()
+        equipo.activo = False
+        equipo.save()
         return redirect('tecnica:tecnico_inventario_list')
     return render(request, 'tecnica/eliminar_equipo.html', {'equipo': equipo, 'is_tecnico': True})
 

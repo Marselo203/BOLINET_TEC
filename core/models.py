@@ -112,7 +112,8 @@ class Regiones(AuditFieldsMixin, models.Model):
     region_id = models.AutoField(primary_key=True)
     nombre = models.TextField()
     codigo = models.TextField(unique=True)
-    activo = models.BooleanField()
+    activo = models.BooleanField(default=True)
+
 
     class Meta:
         db_table = "regiones"
@@ -646,16 +647,4 @@ class Impresora(TimeStampedSoftDelete):
 
 
 
-class TelegramRecipient(AuditFieldsMixin, models.Model):
-    id = models.BigAutoField(primary_key=True)
-    nombre = models.CharField(max_length=100, help_text="Nombre del destinatario")
-    chat_id = models.CharField(max_length=50, help_text="ID del chat de Telegram")
-    activo = models.BooleanField(default=True, help_text="Si está activo recibirá notificaciones")
 
-    class Meta:
-        db_table = 'telegram_recipients'
-        verbose_name = 'Destinatario Telegram'
-        verbose_name_plural = 'Destinatarios Telegram'
-
-    def __str__(self):
-        return f"{self.nombre} ({self.chat_id})"

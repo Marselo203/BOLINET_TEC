@@ -18,3 +18,20 @@ class StreamStatus(models.Model):
 
     def __str__(self):
         return f"{self.name} ({'OK' if self.is_healthy else 'DOWN'})"
+
+class TelegramRecipient(models.Model):
+    name = models.CharField(max_length=120)
+    chat_id = models.CharField(max_length=40, unique=True)  # soporta -100... (grupos)
+    enabled = models.BooleanField(default=True)
+
+    # horario permitido (hora local del servidor / timezone)
+    start_time = models.TimeField(default="08:00")
+    end_time = models.TimeField(default="22:00")
+
+    # días permitidos 0=lun ... 6=dom
+    days = models.CharField(max_length=20, default="0,1,2,3,4,5,6")
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.name} ({self.chat_id})"

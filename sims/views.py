@@ -35,7 +35,12 @@ CACHE_KEY = lambda jid: f"sims:job:{jid}"
 LOCK_KEY_ENTEL = "sims:lock:entel"
 LOCK_KEY_TIGO  = "sims:lock:tigo"
 
-logger = logging.getLogger(__name__)
+from sims.logging_config import get_logger
+
+# Loggers
+logger = logging.getLogger(__name__) # Keep standard logger for debugging
+security_logger = get_logger("sims_security", "sims_security.log")
+
 
 
 @ensure_csrf_cookie
@@ -46,6 +51,8 @@ def sims_home(request):
 @csrf_exempt
 def start_entel(request):
     logger.info("Entré a la vista start_entel con el usuario %s", request.user)
+    security_logger.info(f"User {request.user} started ENTEL task (engine: {request.POST.get('engine', 'selenium')})")
+
     headless = request.POST.get('headless') in ('1', 'true', 'True', 'on', 'yes')
     engine = request.POST.get('engine', 'selenium')  # 'selenium' or 'playwright'
     job_id = tasks.start_entel(headless=headless, engine=engine, actor="ui" if request.user.is_authenticated else "ui-anon")
@@ -55,6 +62,8 @@ def start_entel(request):
 @csrf_exempt
 def start_tigo(request):
     logger.info("Entré a la vista start_tigo con el usuario %s", request.user)
+    security_logger.info(f"User {request.user} started TIGO task (engine: {request.POST.get('engine', 'selenium')})")
+
     headless = request.POST.get('headless') in ('1', 'true', 'True', 'on', 'yes')
     engine = request.POST.get('engine', 'selenium')  # 'selenium' or 'playwright'
     job_id = tasks.start_tigo(headless=headless, engine=engine, actor="ui" if request.user.is_authenticated else "ui-anon")
@@ -62,11 +71,15 @@ def start_tigo(request):
 @login_required
 def sims_home(request):
     logger.info("Entré a la vista sims_home con el usuario %s", request.user)
+    security_logger.info(f"User {request.user} accessed SIMs Home")
+
     return render(request, "sims/home.html")
 # Función para exportar los reportes a Excel
 @login_required
 def export_to_excel(request):
     logger.info("Entré a la vista export_to_excel con el usuario %s", request.user)
+    security_logger.info(f"User {request.user} exported SIM report (Region: {request.GET.get('region')})")
+
     from datetime import date
     import openpyxl
     from openpyxl.styles import Alignment, Font, Border, Side
@@ -232,6 +245,8 @@ def time_to_seconds(t):
 @login_required
 def reportes_sims(request):
     logger.info("Entré a la vista reportes_sims con el usuario %s", request.user)
+    security_logger.info(f"User {request.user} accessed SIM Reports")
+
     sims_qs = Sims.objects.select_related("region").all()
     consumos = Consumos.objects.select_related("id_sims")
 

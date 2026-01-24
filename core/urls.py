@@ -6,6 +6,8 @@ from django.contrib import admin
 from django.urls import path, include
 from django.contrib.auth import views as auth_views
 from pages import views as pages_views  # usarás pages/views.py
+from django.conf import settings
+from django.conf.urls.static import static
 
 handler403 = "pages.views.permission_denied"
 api_router = build_router("sims")
@@ -33,5 +35,5 @@ urlpatterns = [
     #path("mantenimientos/",include("manteniemiento.urls")),
     path("tecnica/", include("tecnica.urls")),
     path("monitor/", include("Monitores.urls")),
-]
+] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
 

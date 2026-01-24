@@ -100,6 +100,10 @@ class ScraperLogger:
         
         # Store detailed error info
         self.steps[-1]["error_details"] = error_details
+
+    def log_exception(self, message: str, error: Exception):
+        """Log a generic exception that might not be tied to a specific item."""
+        self.log_item_error(message, error)
     
     def log_warning(self, message: str, details: Optional[str] = None):
         """Log a warning"""

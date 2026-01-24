@@ -1,7 +1,13 @@
 from django import template
-from django.contrib.auth.models import Group
 
 register = template.Library()
+
+@register.simple_tag(takes_context=True)
+def url_replace(context, **kwargs):
+    query = context['request'].GET.copy()
+    for key, value in kwargs.items():
+        query[key] = value
+    return query.urlencode()
 
 @register.filter
 def is_jefe(user):
@@ -10,6 +16,4 @@ def is_jefe(user):
     """
     if not user or not user.is_authenticated:
         return False
-    if user.is_superuser:
-        return True
-    return user.groups.filter(name__in=['Jefe de Técnica', 'Sistemas', 'Admin']).exists()
+    return user.groups.filter(name__in=['Jefe de Técnica', 'Sistemas']).exists()

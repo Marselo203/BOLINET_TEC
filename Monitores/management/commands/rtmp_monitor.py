@@ -62,14 +62,32 @@ class Command(BaseCommand):
                 status_obj.save()
 
                 # caída (solo primera falla)
-                if (previous is not True and not is_healthy and status_obj.consecutive_failures == 1):
+                # Si estaba OK (previous=True) o previous=None, y ahora falla.
+                # Validamos que 'previous' no fuera False (ya estaba caído)
+                # O confiamos en consecutive_failures == 1 que se resetea al subir.
+                if (not is_healthy and status_obj.consecutive_failures == 1):
                     if send_telegram_message(format_alert(stream_name, rtmp_url, message)):
                         status_obj.last_notification = timezone.now()
                         status_obj.save(update_fields=["last_notification"])
 
                 # recuperación
                 if (previous is False and is_healthy and status_obj.consecutive_failures == 0):
-                    if send_telegram_message(format_recovery(stream_name, rtmp_url)):
+                    duration_str = ""
+                    if status_obj.last_notification:
+                        diff = timezone.now() - status_obj.last_notification
+                        # Formato simple: "X h Y min"
+                        total_seconds = int(diff.total_seconds())
+                        hours = total_seconds // 3600
+                        minutes = (total_seconds % 3600) // 60
+                        seconds = total_seconds % 60
+                        
+                        parts = []
+                        if hours > 0: parts.append(f"{hours}h")
+                        if minutes > 0: parts.append(f"{minutes}m")
+                        if seconds > 0 or not parts: parts.append(f"{seconds}s")
+                        duration_str = " ".join(parts)
+
+                    if send_telegram_message(format_recovery(stream_name, rtmp_url, duration_str)):
                         status_obj.last_notification = timezone.now()
                         status_obj.save(update_fields=["last_notification"])
 

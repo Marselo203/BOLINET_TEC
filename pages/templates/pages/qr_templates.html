@@ -1,0 +1,99 @@
+{% extends "base_unified.html" %}
+{% block title %}Plantillas QR – BOLINET{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-between align-center mb-4">
+    <div>
+        <h1 class="h3 fw-bold mb-1">Mis Plantillas</h1>
+        <p class="text-muted m-0">Gestiona las plantillas de configuración.</p>
+    </div>
+    <a href="{% url 'dashboard' %}" class="btn btn-secondary">
+        <i class="fas fa-arrow-left"></i> Volver
+    </a>
+</div>
+
+{% include "pages/includes/qr_nav.html" %}
+
+<div class="row">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">Plantillas Guardadas</h5>
+            </div>
+            <div class="card-body p-0">
+                <div class="list-group list-group-flush" id="tplList">
+                    <div class="text-center py-4 text-muted">Cargando...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <div class="card bg-light border-0">
+            <div class="card-body">
+                <h6><i class="fas fa-info-circle me-1"></i> Información</h6>
+                <p class="small text-muted">
+                    Las plantillas guardan la estructura de campos (Nombre, IP, etc.) para que no tengas que reescribirlos cada vez.
+                </p>
+                <p class="small text-muted">
+                    Puedes crear nuevas plantillas desde la pestaña <strong>Generador</strong> al guardar una configuración.
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', loadTemplates);
+
+function loadTemplates() {
+    fetch('{% url "qr_template_api" %}')
+    .then(r=>r.json())
+    .then(d => {
+        const cont = document.getElementById('tplList');
+        if(!d.templates || !d.templates.length) {
+            cont.innerHTML = '<div class="text-center py-4 text-muted">No tienes plantillas guardadas.</div>';
+            return;
+        }
+        
+        let html = '';
+        d.templates.forEach(t => {
+            const fieldNames = t.data.map(i => (i.name||i[0])).join(', ');
+            html += `
+            <div class="list-group-item d-flex justify-content-between align-items-center p-3" id="tpl-${t.id}">
+                <div>
+                    <h6 class="mb-1 fw-bold">${t.name}</h6>
+                    <small class="text-muted"><i class="fas fa-tags me-1"></i> ${fieldNames}</small>
+                </div>
+                <button class="btn btn-sm btn-outline-danger" onclick="deleteTemplate(${t.id})">
+                    <i class="fas fa-trash"></i>
+                </button>
+            </div>
+            `;
+        });
+        cont.innerHTML = html;
+    });
+}
+
+function deleteTemplate(id) {
+    if(!confirm('¿Borrar esta plantilla?')) return;
+    
+    fetch(`/qr/template/${id}/delete/`, {
+        method: 'POST',
+        headers: {'X-CSRFToken': '{{ csrf_token }}'}
+    })
+    .then(r=>r.json())
+    .then(d => {
+        if(d.success) {
+            const el = document.getElementById(`tpl-${id}`);
+            el.remove();
+            if(document.getElementById('tplList').children.length === 0) {
+                 document.getElementById('tplList').innerHTML = '<div class="text-center py-4 text-muted">No tienes plantillas guardadas.</div>';
+            }
+        } else {
+            alert('Error: ' + d.error);
+        }
+    });
+}
+</script>
+{% endblock %}

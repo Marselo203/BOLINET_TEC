@@ -20,7 +20,10 @@ from sims import progress
 from sims.scraper_logger import ScraperLogger
 from sims.playwright_adapter import PlaywrightAdapter
 
-logger = logging.getLogger(__name__)
+from sims.logging_config import get_logger
+
+logger = get_logger("scraper_entel", "scraper_entel.log")
+
 pytesseract.pytesseract.tesseract_cmd = "/usr/bin/tesseract"
 
 

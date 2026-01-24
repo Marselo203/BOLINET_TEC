@@ -5,8 +5,9 @@ import time
 import re
 from pathlib import Path
 import os
-from selenium.webdriver.chrome.options import Options
-from selenium.webdriver.chrome.service import Service
+import base64
+from selenium.webdriver.firefox.options import Options
+from selenium.webdriver.firefox.service import Service
 
 from typing import Optional, Tuple, List
 from selenium.common.exceptions import (
@@ -24,8 +25,8 @@ import traceback
 import json
 import copy
 from dateutil import parser as dtparser
-from selenium.webdriver.chrome.service import Service
-from selenium.webdriver.chrome.options import Options
+from selenium.webdriver.firefox.service import Service
+from selenium.webdriver.firefox.options import Options
 from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.remote.webdriver import WebDriver
@@ -42,7 +43,7 @@ from selenium.webdriver.remote.webdriver import WebDriver
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium import webdriver
 from selenium.webdriver.common.by import By
-from selenium.webdriver.chrome.options import Options as ChromeOptions
+from selenium.webdriver.firefox.options import Options as FirefoxOptions
 from selenium.webdriver.support.ui import WebDriverWait, Select
 from selenium.webdriver.support import expected_conditions as EC
 import math
@@ -53,6 +54,16 @@ from datetime import datetime, timedelta
 from urllib.parse import urlparse  # <= nuevo
 from django.conf import settings
 
+# Xvfb support for visual mode
+try:
+    from pyvirtualdisplay import Display
+    XVFB_AVAILABLE = True
+except ImportError:
+    Display = None
+    XVFB_AVAILABLE = False
+    logger = logging.getLogger(__name__)
+    logger.warning("pyvirtualdisplay not available. Visual mode will be disabled.")
+
 pytesseract.pytesseract.tesseract_cmd = "/usr/bin/tesseract"
 DEFAULT_ENTEL_URL = "https://micuenta.entel.bo/"
 ENTEL_ALLOWED_HOSTS = {"micuenta.entel.bo", "www.micuenta.entel.bo"}
@@ -60,13 +71,15 @@ ENTEL_ALLOWED_HOSTS = {"micuenta.entel.bo", "www.micuenta.entel.bo"}
 ENTEL_URL_DEFAULT = os.getenv("ENTEL_URL", "https://micuenta.entel.bo/")
 SELENIUM_REMOTE_URL = os.getenv("SELENIUM_REMOTE_URL", "http://selenium-hub:4444/wd/hub")
 
+from sims.logging_config import get_logger
+
 MEDIA_DIR = Path(settings.MEDIA_ROOT) / "sims"
 MEDIA_DIR.mkdir(parents=True, exist_ok=True)
-logging.basicConfig(
-    level=logging.INFO,                     # Nivel: INFO, DEBUG, etc.
-    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s"
-)
-logger = logging.getLogger(__name__)
+
+# Use centralized logger for ENTEL
+logger = get_logger("scraper_entel", "scraper_entel.log")
+
+
 def _resolve_entel_url(raw: Optional[str]) -> str:
     """
     Devuelve una URL válida de ENTEL. Prioridad:
@@ -86,43 +99,77 @@ def _resolve_entel_url(raw: Optional[str]) -> str:
     except Exception:
         return DEFAULT_ENTEL_URL
 
-def _insert_consumo(id_sims: int, unidad: str, consumo: str, fecha_exp: Optional[datetime]):
+# ========== VISUAL MODE: Screenshot Helpers ==========
+_last_screenshot_time = 0.0  # Throttle screenshots
+
+def _capture_and_send_screenshot(driver: WebDriver, job_id: Optional[str], step_name: str, force: bool = False):
     """
-    Inserta un registro en la tabla consumos:
-      - fecha:    DATE (hoy, hora local aware -> naive date)
-      - hora:     TIME (ahora - 4 horas)
-      - id_sims:  BIGINT (FK a sims.id_sims)
-      - unidad:   unidad_enum ('MB' o 'BS') -> aquí usamos 'MB'
-      - consumo:  TEXT ('ILIMITADO' o número como texto)
-      - activo:   TRUE
-      - Fecha_Exp: DATE (si aplica)
+    Capture screenshot from driver, compress, and send to frontend via progress.
+    
+    Args:
+        driver: Selenium WebDriver instance
+        job_id: Job ID for progress tracking
+        step_name: Descriptive name of current step
+        force: If True, bypass throttling
     """
+    global _last_screenshot_time
+    
+    if not job_id:
+        return
+    
+    # Throttle: max 1 screenshot per second (unless forced)
+    now = time.time()
+    if not force and (now - _last_screenshot_time) < 1.0:
+        return
+    
+    try:
+        # Capture screenshot as PNG bytes
+        png_bytes = driver.get_screenshot_as_png()
+        
+        # Compress and resize using PIL
+        img = Image.open(io.BytesIO(png_bytes))
+        
+        # Resize to max 1280x720 (preserve aspect ratio)
+        img.thumbnail((1280, 720), Image.Resampling.LANCZOS)
+        
+        # Convert to JPEG with compression
+        buffer = io.BytesIO()
+        img.convert('RGB').save(buffer, format='JPEG', quality=75, optimize=True)
+        jpeg_bytes = buffer.getvalue()
+        
+        # Encode to base64
+        screenshot_b64 = base64.b64encode(jpeg_bytes).decode('utf-8')
+        
+        # Send via progress WebSocket
+        progress.update(job_id, {
+            "screenshot": screenshot_b64,
+            "screenshot_step": step_name,
+            "screenshot_size": len(jpeg_bytes)
+        })
+        
+        _last_screenshot_time = now
+        logger.debug(f"Screenshot captured for step '{step_name}' ({len(jpeg_bytes)} bytes)")
+        
+    except Exception as e:
+        logger.warning(f"Failed to capture/send screenshot for '{step_name}': {e}")
+
+
+def _insert_consumo(id_sims: int, unidad: str, consumo: str, fecha_exp=None):
     now = datetime.now()
     fecha = now.date()
-    hora = now.time()  # Reduce la hora en 4 horas
+    hora = now.time()
 
-    # Normaliza parámetros
-    unidad = (unidad or 'MB').upper()
-    if unidad not in ('MB', 'BS'):
-        unidad = 'MB'
+    unidad = (unidad or "MB").upper()
+    if unidad not in ("MB", "BS"):
+        unidad = "MB"
 
-    # consumo siempre texto
-    consumo_txt = str(consumo) if consumo is not None else ''
-
-    # Fecha_Exp a date (o None)
-    if isinstance(fecha_exp, str):
-        dt = parse_date_any(fecha_exp)
-        fecha_exp_date = dt.date() if dt else None
-    elif isinstance(fecha_exp, datetime):
-        fecha_exp_date = fecha_exp.date()
-    else:
-        fecha_exp_date = None
+    consumo_txt = str(consumo) if consumo is not None else ""
 
     sql = """
-        INSERT INTO consumos (fecha, hora, id_sims, unidad, consumo, activo, Fecha_Exp)
-        VALUES (%s, %s, %s, %s, %s, TRUE, %s)
+        INSERT INTO consumos (fecha, hora, id_sims, unidad, consumo, activo, created_at, updated_at)
+        VALUES (%s, %s, %s, %s, %s, TRUE, %s, %s)
     """
-    params = [fecha, hora, int(id_sims), unidad, consumo_txt, fecha_exp_date]
+    params = [fecha, hora, int(id_sims), unidad, consumo_txt, now, now]
     logger.info("INSERT consumos params=%s", params)
 
     try:
@@ -362,7 +409,7 @@ def read_plan_text_hybrid(driver: WebDriver, instancia: str, timeout: int = 12) 
         pass
 
     return ''
-def safe_click_xpath(driver: WebDriver, xpath: str, timeout: int = 20, retries: int = 3, pause_after: float = 0.5):
+def safe_click_xpath(driver: WebDriver, xpath: str, timeout: int = 20, retries: int = 3, pause_after: float = 2.0):
     last_err = None
     for _ in range(retries):
         try:
@@ -386,7 +433,7 @@ def safe_click_xpath(driver: WebDriver, xpath: str, timeout: int = 20, retries: 
             last_err = e
             
     raise last_err or RuntimeError(f"safe_click_xpath: no se pudo clickear {xpath}")
-def safe_click_element(driver: WebDriver, el, retries: int = 3, pause_after: float = 0.4):
+def safe_click_element(driver: WebDriver, el, retries: int = 3, pause_after: float = 2.0):
     last_err = None
     for _ in range(retries):
         try:
@@ -433,47 +480,137 @@ def _row_dict(**kwargs):
         d["expired"] = True
     return d
 # ---------------- Selenium REMOTO ----------------
-def _setup_driver(headless: bool = True):
+def _setup_driver(headless: bool = True, visual_mode: bool = False):
+    """
+    Setup Firefox WebDriver with optional Xvfb virtual display for visual mode.
+    
+    Args:
+        headless: If True, run in headless mode (no display needed)
+        visual_mode: If True, use Xvfb virtual display for screenshots (overrides headless)
+    
+    Returns:
+        tuple: (driver, display) where display is Display object or None
+    """
+    logger.info(f"Setting up Firefox driver. Headless={headless}, VisualMode={visual_mode}")
+    
+    display = None
+    
+    # Visual mode: start Xvfb virtual display
+    if visual_mode:
+        if not XVFB_AVAILABLE:
+            logger.error("Visual mode requested but pyvirtualdisplay not available. Falling back to headless.")
+            visual_mode = False
+        else:
+            try:
+                logger.info("Starting Xvfb virtual display for visual mode...")
+                display = Display(visible=False, size=(1920, 1080))
+                display.start()
+                logger.info(f"Xvfb started on DISPLAY={display.display}")
+                # Force non-headless mode when using visual mode
+                headless = False
+            except Exception as e:
+                logger.error(f"Failed to start Xvfb: {e}. Falling back to headless mode.")
+                visual_mode = False
+                headless = True
+    
     opts = Options()
 
-    # Use Google Chrome installed by .deb
-    opts.binary_location = "/usr/bin/google-chrome"
-
     if headless:
-        opts.add_argument("--headless=new")
-        opts.add_argument("--window-size=1920,1080")
+        opts.add_argument("--headless")
+    
+    candidatos = [
+        "/snap/firefox/current/usr/lib/firefox/firefox",
+        "/usr/lib/firefox/firefox",
+    ]
+
+    for p in candidatos:
+        if os.path.isfile(p) and os.access(p, os.X_OK):
+            logger.info(f"Found Firefox binary at: {p}")
+            opts.binary_location = p
+            break
     else:
-        opts.add_argument("--start-maximized")
+        logger.error("No valid Firefox binary found in candidate paths.")
+        if display:
+            display.stop()
+        raise RuntimeError("No encuentro el binario REAL de Firefox. Revisa rutas de Firefox.")
 
-    opts.add_argument("--lang=es-419")
-    opts.add_argument("--no-sandbox")
-    opts.add_argument("--disable-dev-shm-usage")
-    opts.add_argument("--disable-gpu")
-    opts.add_argument("--disable-extensions")
-    # Remove conflicting flags
-    # opts.add_argument("--remote-debugging-port=9222")
-    # opts.add_argument("--disable-features=VizDisplayCompositor")
-
-    # ChromeDriver path
-    service = Service("/usr/bin/chromedriver")
+    # Fuerza geckodriver del snap (el que tienes en tu sistema)
+    gecko_path = "/snap/bin/geckodriver"
+    if not os.path.exists(gecko_path):
+        logger.error(f"Geckodriver not found at {gecko_path}")
+    
+    log_path = "/srv/django/BOLINET_TEC/logs/geckodriver_entel.log"
+    
+    # Define local TMPDIR in HOME to allow Snap Firefox access (it cannot read /srv/...)
+    local_tmp = os.path.join(os.path.expanduser("~"), 'scraper_tmp')
+    os.makedirs(local_tmp, exist_ok=True)
+    
+    # IMPORTANTE: Selenium usa tempfile.mkdtemp(), que lee os.environ['TMPDIR'].
+    # Debemos setearlo en el proceso ACTUAL para que Selenium cree el perfil ahí.
+    # Además, forzamos tempfile.tempdir por si ya estaba cacheado.
+    import tempfile
+    old_tmpdir = os.environ.get("TMPDIR")
+    os.environ["TMPDIR"] = local_tmp
+    tempfile.tempdir = local_tmp
 
     try:
-        driver = webdriver.Chrome(service=service, options=opts)
-        driver.set_page_load_timeout(45)
-        return driver
-    except Exception as e:
-        logger.error(f"Failed to create Chrome driver: {e}")
-        logger.error("Trying with minimal options...")
-        # Fallback with minimal options
-        opts_minimal = Options()
-        opts_minimal.binary_location = "/usr/bin/google-chrome"
-        opts_minimal.add_argument("--no-sandbox")
-        opts_minimal.add_argument("--disable-dev-shm-usage")
+        # Prepare environment for the subprocess (geckodriver/firefox)
+        env = os.environ.copy()
+        env["TMPDIR"] = local_tmp
+        env["HOME"] = os.environ.get("HOME", "/tmp") # Ensure HOME is set
+        
+        # CRITICAL: Set MOZ_HEADLESS explicitly for both modes
         if headless:
-            opts_minimal.add_argument("--headless=new")
-        driver = webdriver.Chrome(service=service, options=opts_minimal)
+            env["MOZ_HEADLESS"] = "1"
+            # Remove display-related env vars in headless mode
+            env.pop("DISPLAY", None)
+            env.pop("XAUTHORITY", None)
+            logger.info("Running in HEADLESS mode (no X11/Wayland display required)")
+        else:
+            # Explicitly disable MOZ_HEADLESS in non-headless mode
+            env.pop("MOZ_HEADLESS", None)
+            if visual_mode:
+                # Use Xvfb display
+                logger.info(f"Running in VISUAL mode with Xvfb (DISPLAY={display.display})")
+            else:
+                logger.warning("Running in NON-HEADLESS mode (requires X11/Wayland display)")
+                if not env.get("DISPLAY"):
+                    logger.error("DISPLAY environment variable not set. Firefox will likely fail.")
+
+        # Enable verbose logging for geckodriver
+        service_args = ["--log", "debug", "--log-no-truncate"]
+
+        service = Service(
+            executable_path=gecko_path, 
+            log_output=log_path, 
+            env=env,
+            service_args=service_args
+        )
+        
+        logger.info(f"Initializing WebDriver with TMPDIR={local_tmp}, Headless={headless}, Visual={visual_mode}")
+        driver = webdriver.Firefox(service=service, options=opts)
         driver.set_page_load_timeout(45)
-        return driver
+        logger.info("WebDriver initialized successfully.")
+        return driver, display
+    except Exception as e:
+        logger.error(f"Failed to create Firefox driver: {e}")
+        if display:
+            try:
+                display.stop()
+                logger.info("Xvfb display stopped after driver failure.")
+            except Exception:
+                pass
+        if not headless:
+            logger.error("NOTE: Failed in non-headless mode. Ensure a display server (X11/Wayland) is available.")
+        else:
+            logger.error("NOTE: Failed in headless mode. Check Firefox and geckodriver installation.")
+        raise
+    finally:
+        # Restore original TMPDIR to avoid side effects on other parts of the app
+        if old_tmpdir:
+            os.environ["TMPDIR"] = old_tmpdir
+        else:
+            os.environ.pop("TMPDIR", None)
 
 
 def parse_date_any(s: str) -> Optional[datetime]:
@@ -686,7 +823,8 @@ def _ocr_image(img_bin: np.ndarray) -> str:
 
 # ---------------- Flujo principal ----------------
 def run_scraper(url: Optional[str] = None,   # <= ahora opcional
-                headless: bool = False,
+                headless: bool = True,  # FIXED: Changed default to True for server environment
+                visual_mode: bool = False,  # Enable Xvfb visual mode for frontend screenshots
                 max_attempts: int = 20,
                 refresh_after: int = 3,
                 job_id: Optional[str] = None) -> str:
@@ -700,7 +838,7 @@ def run_scraper(url: Optional[str] = None,   # <= ahora opcional
        - Si aparece startBTN (post-login) ⇒ ÉXITO (NO se clickea, solo se detecta).
        - Si no aparece nada en el timeout ⇒ refresh periódico y reintento.
     """
-    logger.info("Starting ENTEL Scraper with URL=%s", url)
+    logger.info("Starting ENTEL Scraper with URL=%s, headless=%s, visual_mode=%s", url, headless, visual_mode)
 
     # XPaths
     X_LOGIN_TYPE = '//*[@id="loginType"]'
@@ -716,19 +854,29 @@ def run_scraper(url: Optional[str] = None,   # <= ahora opcional
 
       # error de captcha
 
-    driver = _setup_driver(headless=headless)
-    
-    # Initialize logger for login process
-    login_log = ScraperLogger(job_id or "unknown", "ENTEL-LOGIN", total_items=max_attempts)
-    login_log.log_step("Starting login", f"URL: {url or 'default'}")
-    
+    driver = None
+    display = None
     try:
+        driver, display = _setup_driver(headless=headless, visual_mode=visual_mode)
+        
+        # Capture initial screenshot if visual mode enabled
+        if visual_mode:
+            _capture_and_send_screenshot(driver, job_id, "Driver initialized", force=True)
+        
+        # Initialize logger for login process
+        login_log = ScraperLogger(job_id or "unknown", "ENTEL-LOGIN", total_items=max_attempts)
+        login_log.log_step("Starting login", f"URL: {url or 'default'}")
+        
         url = _resolve_entel_url(url)  # <= nuevo
         login_log.log_step("Opening ENTEL portal", url)
         _report(job_id, step="Cargando login…", progress=2)
 
         driver.get(url)
         WebDriverWait(driver, 25).until(EC.presence_of_element_located((By.XPATH, '//*[@id="loginType"]')))
+        
+        # Capture login page if visual mode
+        if visual_mode:
+            _capture_and_send_screenshot(driver, job_id, "Login page loaded", force=True)
 
 
         # 1) Tipo de login = cliente (índice 0)
@@ -742,6 +890,10 @@ def run_scraper(url: Optional[str] = None,   # <= ahora opcional
         _wait_visible(driver, X_CUST_CODE, timeout=10).send_keys("40911979")
         _wait_visible(driver, X_CUST_PWD, timeout=10).clear()
         _wait_visible(driver, X_CUST_PWD, timeout=10).send_keys("7453")
+        
+        # Capture credentials entered if visual mode
+        if visual_mode:
+            _capture_and_send_screenshot(driver, job_id, "Credentials entered")
 
         # 3) Intentos de captcha
         attempts = 0
@@ -754,6 +906,10 @@ def run_scraper(url: Optional[str] = None,   # <= ahora opcional
             # Captura del captcha
             out_png = MEDIA_DIR / f"captcha_{attempts:02d}.png"
             _shot_captcha_gray(driver, X_IMG, out_png)
+            
+            # Capture CAPTCHA page if visual mode (throttled by helper)
+            if visual_mode:
+                _capture_and_send_screenshot(driver, job_id, f"CAPTCHA attempt {attempts}")
 
             # OCR (pipeline principal)
             img_bin = _preprocess_for_ocr(out_png)
@@ -782,7 +938,7 @@ def run_scraper(url: Optional[str] = None,   # <= ahora opcional
             inp = _wait_visible(driver, X_CAPTCHA_IN, timeout=10)
             inp.clear()
             inp.send_keys(ocr_txt)
-            _wait_clickable(driver, X_START_BTN, timeout=10).click()
+            click_xpath(driver, X_START_BTN, timeout=10, pause_after=2.0)
 
             # Esperar **visibilidad** de ERROR o POST-LOGIN (prioridad al ERROR)
             appeared = _wait_any_visible(
@@ -814,7 +970,7 @@ def run_scraper(url: Optional[str] = None,   # <= ahora opcional
             if appeared == X_POST_LOGIN:
                 login_log.log_step("Login successful", "CAPTCHA accepted, starting data extraction")
                 _report(job_id, step="Logueo completo. Iniciando scraping…", progress=6)                # ¡ÉXITO! Se detectó el botón que aparece solo tras login.
-                _wait_clickable(driver, X_POST_LOGIN, timeout=10).click()
+                click_xpath(driver, X_POST_LOGIN, timeout=10, pause_after=2.0)
 
                 # >>> Ejecuta el flujo principal para TODAS las instancias ENTEL
                 resultados = Obtain_Data(driver, job_id=job_id)
@@ -841,19 +997,49 @@ def run_scraper(url: Optional[str] = None,   # <= ahora opcional
         # agotamos intentos
         raise RuntimeError(f"No se pudo iniciar sesión tras {max_attempts} intentos.")
 
-    finally:
+
+
+    except Exception as e:
+        logger.exception("Error in run_scraper execution: %s", e)
+        # Attempt to log to login_log if it exists and wasn't the cause
         try:
-            driver.quit()
-        except Exception:
+            if 'login_log' in locals():
+                login_log.log_exception("Fatal error in run_scraper", e)
+        except:
             pass
+        raise
+
+    finally:
+        if driver:
+            try:
+                driver.quit()
+                logger.info("WebDriver closed successfully.")
+            except Exception as e:
+                logger.warning(f"Error closing driver: {e}")
+        
+        # Stop Xvfb display if it was started
+        if display:
+            try:
+                display.stop()
+                logger.info("Xvfb virtual display stopped successfully.")
+            except Exception as e:
+                logger.warning(f"Error stopping Xvfb display: {e}")
 # ======== Helpers de interacción (añadir debajo de tus _wait_* ) ========
-def click_xpath(driver: WebDriver, xpath: str, timeout: int = 20, pause_after: float = 1.0):
-    el = _wait_clickable(driver, xpath, timeout=timeout)
-    el.click()
+def click_xpath(driver: WebDriver, xpath: str, timeout: int = 20, pause_after: float = 2.0):
+    try:
+        el = _wait_clickable(driver, xpath, timeout=timeout)
+        driver.execute_script("arguments[0].scrollIntoView({block:'center'});", el)
+        time.sleep(0.5)
+        el.click()
+    except Exception:
+        # Fallback JS
+        el = _wait_present(driver, xpath, timeout=timeout)
+        driver.execute_script("arguments[0].click();", el)
+           
     if pause_after > 0:
         time.sleep(pause_after)
 
-def type_xpath(driver: WebDriver, xpath: str, text: str, timeout: int = 20, clear_first: bool = True, pause_after: float = 0.3):
+def type_xpath(driver: WebDriver, xpath: str, text: str, timeout: int = 20, clear_first: bool = True, pause_after: float = 2.0):
     el = _wait_present(driver, xpath, timeout=timeout)
     if clear_first:
         try:
@@ -875,7 +1061,7 @@ def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None) -> list:
     X_TABLA_ROWS        = '//*[@id="ntl-section-wrapper"]/table//tbody/tr'
 
     resultados = []
-    qs = Sims.objects.filter(proveedor=2).order_by('id_sims')
+    qs = Sims.objects.filter(proveedor=1).order_by('id_sims')
     total = qs.count() or 1
     
     # Initialize enhanced logger
@@ -907,13 +1093,13 @@ def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None) -> list:
         try:
             # 1) Menú -> 2) Búsqueda
             scraper_log.log_step(f"Opening menu for {instancia}", "Navigating to search")
-            click_xpath(driver, X_MENU, pause_after=0.05)
-            click_xpath(driver, X_MENU_SEARCH, pause_after=0.05)
+            click_xpath(driver, X_MENU, pause_after=2.0)
+            click_xpath(driver, X_MENU_SEARCH, pause_after=2.0)
 
             # 3) Buscar
             scraper_log.log_step(f"Searching for {instancia}", "Entering instance number")
-            type_xpath(driver, X_INPUT_BUSQUEDA, instancia, pause_after=0.05)
-            safe_click_xpath(driver, X_BTN_BUSCAR, pause_after=0.05)
+            type_xpath(driver, X_INPUT_BUSQUEDA, instancia, pause_after=2.0)
+            safe_click_xpath(driver, X_BTN_BUSCAR, pause_after=2.0)
             wait_loader_gone(driver)
             try:
                 wait_rows_stable(driver, '//*[@id="subTable"]/tr', timeout=10, stable_ms=400)
@@ -1414,11 +1600,11 @@ def reset_after_instance(driver: WebDriver,
         pass
     # re-entra al menú y al panel de búsqueda
     try:
-        click_xpath(driver, x_menu, pause_after=0.2)
+        click_xpath(driver, x_menu, pause_after=2.0)
     except Exception:
         pass
     try:
-        click_xpath(driver, x_menu_search, pause_after=0.2)
+        click_xpath(driver, x_menu_search, pause_after=2.0)
     except Exception:
         pass
 

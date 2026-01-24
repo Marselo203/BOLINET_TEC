@@ -2,6 +2,7 @@
 import logging
 import threading
 import uuid
+import os
 from datetime import timedelta
 
 import requests
@@ -12,11 +13,17 @@ from django.db.models import Prefetch
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.views.decorators.http import require_POST
+from django.core.files.base import ContentFile
+from django.views.decorators.csrf import csrf_exempt
+import json
+import io
+from .models import QRTemplate, QRGenerated
+from .utils import generar_qr_imagen
 
 from core.models import PC, Accesorio
 from sims import progress
 from sims.scraperENTEL import run_scraper
-
+from django.utils import timezone
 logger = logging.getLogger(__name__)
 
 
@@ -425,30 +432,44 @@ def start(request):
 #  TELEGRAM MONITOR
 # =========================
 
-from core.models import TelegramRecipient
+from Monitores.models import TelegramRecipient
 from django import forms
 from django.shortcuts import redirect
 
 class TelegramRecipientForm(forms.ModelForm):
     class Meta:
         model = TelegramRecipient
-        fields = ['nombre', 'chat_id', 'activo']
+        fields = ['name', 'chat_id', 'enabled', 'start_time', 'end_time', 'days']
         widgets = {
-            'nombre': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Ej: Juan Pérez'}),
+            'name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Ej: Juan Pérez'}),
             'chat_id': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Ej: 123456789'}),
-            'activo': forms.CheckboxInput(attrs={'class': 'form-check-input'})
+            'enabled': forms.CheckboxInput(attrs={'class': 'form-check-input', 'style': 'margin-left: 10px;'}),
+            'start_time': forms.TimeInput(attrs={'class': 'form-control', 'type': 'time'}),
+            'end_time': forms.TimeInput(attrs={'class': 'form-control', 'type': 'time'}),
+            'days': forms.TextInput(attrs={'class': 'form-control', 'placeholder': '0,1,2,3,4,5,6'}),
+        }
+        labels = {
+            'name': 'Nombre',
+            'chat_id': 'Chat ID',
+            'enabled': 'Habilitado',
+            'start_time': 'Hora Inicio',
+            'end_time': 'Hora Fin',
+            'days': 'Días Permitidos (0=Lun, 6=Dom)',
         }
 
 @login_required
 def recipients_list(request):
     logger.info("Entré a la vista recipients_list con el usuario %s", request.user)
-    recipients = TelegramRecipient.objects.all().order_by('-activo', 'nombre')
+    recipients = TelegramRecipient.objects.all().order_by('-enabled', 'name')
     
     if request.method == 'POST':
         form = TelegramRecipientForm(request.POST)
         if form.is_valid():
-            form.save()
+            recipient = form.save()
+            logger.info("Usuario %s creó destinatario: %s (%s)", request.user, recipient.name, recipient.chat_id)
             return redirect('recipients_list')
+        else:
+            logger.warning("Error al crear destinatario por usuario %s: %s", request.user, form.errors)
     else:
         form = TelegramRecipientForm()
         
@@ -456,8 +477,276 @@ def recipients_list(request):
 
 @login_required
 def recipient_delete(request, pk):
-    logger.info("Entré a la vista recipient_delete con el usuario %s", request.user)
-    recipient = TelegramRecipient.objects.get(pk=pk)
-    if request.method == 'POST':
-        recipient.delete()
-    return redirect('recipients_list')
+    logger.info("Intento de eliminar destinatario ID %s por usuario %s", pk, request.user)
+    try:
+        recipient = TelegramRecipient.objects.get(pk=pk)
+        if request.method == 'POST':
+            name = recipient.name
+            recipient.delete()
+            logger.info("Destinatario %s eliminado correctamente por %s", name, request.user)
+        return redirect('recipients_list')
+    except TelegramRecipient.DoesNotExist:
+        logger.error("Intento de eliminar destinatario inexistente ID %s por %s", pk, request.user)
+        return redirect('recipients_list')
+
+@login_required
+def recipient_ping(request, pk):
+    """Envía un mensaje de prueba al destinatario especificado"""
+    logger.info("Intento de ping a destinatario ID %s por usuario %s", pk, request.user)
+    try:
+        recipient = TelegramRecipient.objects.get(pk=pk)
+        
+        # Token harcodeado (temporal, idealmente mover a settings/env)
+        BOT_TOKEN = "8577015564:AAGuXjaXUy2ul8xSpBxzs2_PCDhhp98YHcs"
+        
+        message = (
+            f"🔔 <b>PRUEBA DE CONEXIÓN</b>\n\n"
+            f"Hola {recipient.name},\n"
+            f"Este es un mensaje de prueba enviado desde el Dashboard de Admin.\n\n"
+            f"⏰ <b>Hora:</b> {timezone.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
+            f"✅ Si recibes esto, tu configuración es correcta."
+        )
+        
+        url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
+        payload = {
+            "chat_id": recipient.chat_id,
+            "text": message,
+            "parse_mode": "HTML"
+        }
+        
+        try:
+            resp = requests.post(url, json=payload, timeout=5)
+            if resp.status_code == 200:
+                logger.info("Ping enviado correctamente a %s (%s)", recipient.name, recipient.chat_id)
+            else:
+                logger.error("Error al enviar ping a %s: %s %s", recipient.name, resp.status_code, resp.text)
+        except Exception as e:
+            logger.exception("Excepción al enviar ping a %s", recipient.name)
+            
+        return redirect('recipients_list')
+        
+    except TelegramRecipient.DoesNotExist:
+        logger.error("Intento de ping a destinatario inexistente ID %s", pk)
+        return redirect('recipients_list')
+
+# =========================
+#  QR GENERATOR
+# =========================
+
+@login_required
+def qr_generator_view(request):
+    logger.info("Entré a la vista qr_generator_view con el usuario %s", request.user)
+    templates = QRTemplate.objects.all().order_by('-created_at')
+    return render(request, "pages/qr_generator.html", {"templates": templates})
+
+@login_required
+@require_POST
+def generate_qr_api(request):
+    try:
+        data = json.loads(request.body)
+        campos = data.get("campos", []) # List of {name, value}
+        
+        # Use absolute path for logo
+        logo_path = os.path.join(settings.BASE_DIR, "Bolivisión2025.png")
+        if not os.path.exists(logo_path):
+             # Fallback or try utilitades if needed, but user said root
+             # Try old path just in case
+             possible_paths = [
+                 logo_path,
+                 os.path.join(settings.BASE_DIR, "UTILITADES", "Bolivisión2025.png")
+             ]
+             for p in possible_paths:
+                 if os.path.exists(p):
+                     logo_path = p
+                     break
+        
+        # Build payload
+        from .utils import construir_payload
+        payload = construir_payload(campos)
+        
+        # Generate Image
+        img = generar_qr_imagen(payload, logo_path=logo_path)
+        
+        if not img:
+             return JsonResponse({"success": False, "error": "Error generando imagen"}, status=500)
+
+        # Save to DB
+        blob = io.BytesIO()
+        img.save(blob, format="PNG")
+        
+        # Extract name for file if possible
+        name_val = "QR"
+        for c in campos:
+            if c.get("name", "").lower() == "nombre":
+                name_val = c.get("value", "QR")
+                break
+        
+        
+        file_name = f"{name_val}_{uuid.uuid4().hex[:8]}.png"
+        
+        # Check if updating (ID provided?) - actually user asked for regeneration in edit form
+        # But this is "generate_api" which creates new usually. 
+        # I'll let update_api handle updates, and this one handles new.
+        # WAIT, user wants "change data and regenerate".
+        
+        qr_obj = QRGenerated(name=name_val, data=campos)
+        qr_obj.image.save(file_name, ContentFile(blob.getvalue()))
+        qr_obj.save()
+        
+        return JsonResponse({
+            "success": True, 
+            "image_url": qr_obj.image.url,
+            "id": qr_obj.id
+        })
+        
+    except Exception as e:
+        logger.exception("Error generating QR")
+        return JsonResponse({"success": False, "error": str(e)}, status=500)
+
+@login_required
+def qr_template_api(request):
+    if request.method == "POST":
+        try:
+            data = json.loads(request.body)
+            name = data.get("name")
+            campos = data.get("campos")
+            
+            if not name or not campos:
+                return JsonResponse({"success": False, "error": "Faltan datos"}, status=400)
+                
+            tpl = QRTemplate.objects.create(name=name, data=campos)
+            return JsonResponse({"success": True, "id": tpl.id})
+        except Exception as e:
+            return JsonResponse({"success": False, "error": str(e)}, status=500)
+            
+    elif request.method == "GET":
+        templates = QRTemplate.objects.all().order_by('-created_at')
+        data = [{"id": t.id, "name": t.name, "data": t.data} for t in templates]
+        return JsonResponse({"templates": data})
+        
+    return JsonResponse({"error": "Method not allowed"}, status=405)
+
+@login_required
+def delete_qr_template_api(request, pk):
+    if request.method == "POST":
+        try:
+            QRTemplate.objects.get(pk=pk).delete()
+            return JsonResponse({"success": True})
+        except QRTemplate.DoesNotExist:
+            return JsonResponse({"success": False, "error": "Template not found"}, status=404)
+    return JsonResponse({"error": "Method not allowed"}, status=405)
+
+# === QR CRUD APIs ===
+
+@login_required
+def qr_generator_view(request):
+    """Main Generator Page"""
+    # Fetch templates for initial dropdown
+    templates = QRTemplate.objects.all().order_by('-created_at')
+    
+    context = {
+        # Only simple serialized data if really needed, but API fetching is preferred for dynamic stuff
+        "templates": templates, 
+    }
+    return render(request, "pages/qr_generator.html", context)
+
+@login_required
+def qr_list_view(request):
+    """List Page"""
+    return render(request, "pages/qr_list.html")
+
+@login_required
+def qr_template_view(request):
+    """Templates Management Page"""
+    return render(request, "pages/qr_templates.html")
+
+@login_required
+def qr_edit_view(request, pk):
+    """Edit Page"""
+    try:
+        qr = QRGenerated.objects.get(pk=pk)
+    except QRGenerated.DoesNotExist:
+        # Redirect or show 404
+        return render(request, "404.html", status=404) # Assuming 404 template or generic logic
+    
+    return render(request, "pages/qr_edit.html", {"qr": qr})
+
+@login_required
+def qr_list_api(request):
+    """List generated QRs"""
+    qrs = QRGenerated.objects.all().order_by('-created_at')
+    data = []
+    for q in qrs:
+        data.append({
+            "id": q.id,
+            "name": q.name,
+            "url": q.image.url if q.image else "",
+            "data": q.data,
+            "created": q.created_at.strftime("%Y-%m-%d %H:%M")
+        })
+    return JsonResponse({"qrs": data})
+
+@login_required
+@require_POST
+def qr_delete_api(request, pk):
+    try:
+        qr = QRGenerated.objects.get(pk=pk)
+        qr.delete()
+        return JsonResponse({"success": True})
+    except QRGenerated.DoesNotExist:
+        return JsonResponse({"success": False, "error": "QR not found"}, status=404)
+
+@login_required
+@require_POST
+def qr_update_api(request, pk):
+    """Regenerates QR with new data"""
+    try:
+        qr = QRGenerated.objects.get(pk=pk)
+        data = json.loads(request.body)
+        campos = data.get("campos", [])
+        
+        # 1. Regenerate Image
+        from .utils import construir_payload, generar_qr_imagen
+        
+        # Resolve logo path
+        logo_path = os.path.join(settings.BASE_DIR, "Bolivisión2025.png")
+        if not os.path.exists(logo_path):
+             path2 = os.path.join(settings.BASE_DIR, "UTILITADES", "Bolivisión2025.png")
+             if os.path.exists(path2):
+                 logo_path = path2
+        
+        payload = construir_payload(campos)
+        img = generar_qr_imagen(payload, logo_path=logo_path)
+        
+        if not img:
+             return JsonResponse({"success": False, "error": "Error generando imagen"}, status=500)
+
+        # 2. Extract new name
+        name_val = "QR"
+        for c in campos:
+             if c.get("name", "").lower() == "nombre":
+                 name_val = c.get("value", "QR")
+                 break
+
+        # 3. Save new image content
+        blob = io.BytesIO()
+        img.save(blob, format="PNG")
+        
+        file_name = f"{name_val}_{uuid.uuid4().hex[:8]}.png"
+        
+        # Replace image and update data
+        qr.image.save(file_name, ContentFile(blob.getvalue()), save=False)
+        qr.name = name_val
+        qr.data = campos
+        qr.save()
+        
+        return JsonResponse({
+            "success": True, 
+            "image_url": qr.image.url
+        })
+
+    except QRGenerated.DoesNotExist:
+        return JsonResponse({"success": False, "error": "QR Not Found"}, status=404)
+    except Exception as e:
+        logger.exception("Error updating QR")
+        return JsonResponse({"success": False, "error": str(e)}, status=500)
