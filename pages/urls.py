@@ -11,6 +11,8 @@ urlpatterns = [
     path("inventario/", views.inventario, name="inventario"),  # ✅ nueva ruta
     path("telegram/", views.recipients_list, name="recipients_list"),
     path("telegram/delete/<int:pk>/", views.recipient_delete, name="recipient_delete"),
+    path("telegram/edit/<int:pk>/", views.recipient_edit, name="recipient_edit"),
+    path("telegram/toggle/<int:pk>/", views.recipient_toggle, name="recipient_toggle"),
     path("telegram/ping/<int:pk>/", views.recipient_ping, name="recipient_ping"),
     
     # QR Pages

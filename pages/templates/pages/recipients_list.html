@@ -19,7 +19,7 @@
                 <h5 class="card-title mb-0" style="font-size: 1rem;"><i class="fas fa-plus-circle"></i> Agregar Destinatario</h5>
             </div>
             <div class="card-body">
-                <form method="post">
+                <form method="post" id="createForm">
                     {% csrf_token %}
                     <div class="form-group">
                         <label class="form-label">Nombre</label>
@@ -43,9 +43,17 @@
                     </div>
 
                     <div class="form-group">
-                        <label class="form-label">Días (0=Lun ... 6=Dom)</label>
-                        {{ form.days }}
-                        <div class="helptext" style="font-size: 0.75rem; color: var(--text-light); margin-top: 0.25rem;">Ej: 0,1,2,3,4 (Lunes a Viernes)</div>
+                        <label class="form-label">Días de la Semana</label>
+                        <div class="day-selector" id="createDaySelector">
+                            <button type="button" class="day-btn" data-day="0">Lun</button>
+                            <button type="button" class="day-btn" data-day="1">Mar</button>
+                            <button type="button" class="day-btn" data-day="2">Mié</button>
+                            <button type="button" class="day-btn" data-day="3">Jue</button>
+                            <button type="button" class="day-btn" data-day="4">Vie</button>
+                            <button type="button" class="day-btn" data-day="5">Sáb</button>
+                            <button type="button" class="day-btn" data-day="6">Dom</button>
+                        </div>
+                        <input type="hidden" name="days" id="createDaysInput" value="0,1,2,3,4,5,6">
                     </div>
 
                     <div class="form-group d-flex align-center">
@@ -89,26 +97,35 @@
                     </thead>
                     <tbody>
                         {% for recipient in recipients %}
-                        <tr>
+                        <tr id="recipient-{{ recipient.pk }}">
                             <td><strong>{{ recipient.name }}</strong></td>
                             <td class="text-muted" style="font-family: monospace;">{{ recipient.chat_id }}</td>
                             <td class="small">{{ recipient.start_time|time:"H:i" }} - {{ recipient.end_time|time:"H:i" }}</td>
                             <td class="small">{{ recipient.days }}</td>
                             <td>
                                 {% if recipient.enabled %}
-                                <span class="badge badge-success">Activo</span>
+                                <span class="badge badge-success" id="badge-{{ recipient.pk }}">
+                                    Activo
+                                </span>
                                 {% else %}
-                                <span class="badge badge-secondary">Inactivo</span>
+                                <span class="badge badge-secondary" id="badge-{{ recipient.pk }}">
+                                    Inactivo
+                                </span>
                                 {% endif %}
                             </td>
                             <td class="text-end">
-                                <a href="{% url 'recipient_ping' recipient.pk %}" class="btn btn-sm btn-info" title="Enviar Ping" style="color: white; margin-right: 5px;">
-                                    <i class="fas fa-paper-plane"></i> Ping
+                                <button class="btn btn-sm btn-primary" onclick="openEditModal({{ recipient.pk }}, '{{ recipient.name|escapejs }}', '{{ recipient.chat_id }}', '{{ recipient.start_time|time:'H:i' }}', '{{ recipient.end_time|time:'H:i' }}', '{{ recipient.days }}', {{ recipient.enabled|lower }})" title="Editar">
+                                    <i class="fas fa-edit"></i>
+                                </button>
+                                <button class="btn btn-sm btn-{% if recipient.enabled %}warning{% else %}success{% endif %}" onclick="toggleRecipient({{ recipient.pk }})" id="toggle-{{ recipient.pk }}" title="{% if recipient.enabled %}Deshabilitar{% else %}Habilitar{% endif %}" style="color: white; margin-left: 3px;">
+                                    <i class="fas fa-power-off"></i>
+                                </button>
+                                <a href="{% url 'recipient_ping' recipient.pk %}" class="btn btn-sm btn-info" title="Enviar Ping" style="color: white; margin-left: 3px;">
+                                    <i class="fas fa-paper-plane"></i>
                                 </a>
-                                <form action="{% url 'recipient_delete' recipient.pk %}" method="post" style="display:inline;"
-                                      onsubmit="return confirm('¿Eliminar a {{ recipient.name }}?');">
+                                <form action="{% url 'recipient_delete' recipient.pk %}" method="post" style="display:inline;" onsubmit="return confirm('¿Eliminar a {{ recipient.name }}?');">
                                     {% csrf_token %}
-                                    <button type="submit" class="btn btn-sm btn-danger" title="Eliminar">
+                                    <button type="submit" class="btn btn-sm btn-danger" title="Eliminar" style="margin-left: 3px;">
                                         <i class="fas fa-trash"></i>
                                     </button>
                                 </form>
@@ -129,6 +146,69 @@
     </div>
 </div>
 
+<!-- Modal de Edición -->
+<div class="modal fade" id="editModal" tabindex="-1" role="dialog" aria-labelledby="editModalLabel" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="editModalLabel"><i class="fas fa-edit"></i> Editar Destinatario</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <form id="editForm">
+                    {% csrf_token %}
+                    <input type="hidden" id="editId">
+                    <div class="form-group">
+                        <label class="form-label">Nombre</label>
+                        <input type="text" class="form-control" id="editName" name="name" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Chat ID</label>
+                        <input type="text" class="form-control" id="editChatId" name="chat_id" required>
+                        <div class="helptext" style="font-size: 0.75rem; color: var(--text-light); margin-top: 0.25rem;">ID numérico de usuario o grupo</div>
+                    </div>
+                    
+                    <div class="form-row" style="display: flex; gap: 1rem;">
+                        <div class="form-group" style="flex: 1;">
+                            <label class="form-label">Hora Inicio</label>
+                            <input type="time" class="form-control" id="editStartTime" name="start_time" required>
+                        </div>
+                        <div class="form-group" style="flex: 1;">
+                            <label class="form-label">Hora Fin</label>
+                            <input type="time" class="form-control" id="editEndTime" name="end_time" required>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Días de la Semana</label>
+                        <div class="day-selector" id="editDaySelector">
+                            <button type="button" class="day-btn" data-day="0">Lun</button>
+                            <button type="button" class="day-btn" data-day="1">Mar</button>
+                            <button type="button" class="day-btn" data-day="2">Mié</button>
+                            <button type="button" class="day-btn" data-day="3">Jue</button>
+                            <button type="button" class="day-btn" data-day="4">Vie</button>
+                            <button type="button" class="day-btn" data-day="5">Sáb</button>
+                            <button type="button" class="day-btn" data-day="6">Dom</button>
+                        </div>
+                        <input type="hidden" name="days" id="editDaysInput">
+                    </div>
+
+                    <div class="form-group d-flex align-center">
+                        <input type="checkbox" class="form-check-input" id="editEnabled" name="enabled" style="margin-left: 10px;">
+                        <label class="mb-0 ml-2" style="margin-left: 0.5rem; margin-bottom: 0;">Habilitado</label>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-primary" onclick="saveEdit()">Guardar Cambios</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <style>
     .recipients-grid {
         display: grid;
@@ -140,5 +220,176 @@
             grid-template-columns: 1fr;
         }
     }
+    
+    /* Day Selector Styles */
+    .day-selector {
+        display: flex;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+    }
+    
+    .day-btn {
+        padding: 0.5rem 0.75rem;
+        border: 2px solid #cbd5e1;
+        background-color: #f8fafc;
+        color: #64748b;
+        border-radius: 0.375rem;
+        cursor: pointer;
+        font-weight: 500;
+        font-size: 0.875rem;
+        transition: all 0.2s ease;
+        flex: 1;
+        min-width: 50px;
+    }
+    
+    .day-btn:hover {
+        border-color: var(--primary);
+        background-color: #e0e7ff;
+    }
+    
+    .day-btn.active {
+        background-color: var(--primary);
+        color: white;
+        border-color: var(--primary);
+    }
+    
+    .modal-dialog {
+        max-width: 600px;
+    }
+    
+    .modal-header {
+        background-color: var(--primary);
+        color: white;
+    }
+    
+    .modal-header .close {
+        color: white;
+        opacity: 0.8;
+    }
+    
+    .modal-header .close:hover {
+        opacity: 1;
+    }
 </style>
+
+<script>
+    // Manejo del selector de días para el formulario de creación
+    function initDaySelector(selectorId, inputId, initialDays = '0,1,2,3,4,5,6') {
+        const selector = document.getElementById(selectorId);
+        const input = document.getElementById(inputId);
+        
+        // Inicializar días activos
+        const activeDays = initialDays.split(',').map(d => d.trim());
+        selector.querySelectorAll('.day-btn').forEach(btn => {
+            const day = btn.dataset.day;
+            if (activeDays.includes(day)) {
+                btn.classList.add('active');
+            }
+            
+            btn.addEventListener('click', function(e) {
+                e.preventDefault();
+                this.classList.toggle('active');
+                updateDaysInput(selectorId, inputId);
+            });
+        });
+    }
+    
+    function updateDaysInput(selectorId, inputId) {
+        const selector = document.getElementById(selectorId);
+        const input = document.getElementById(inputId);
+        const activeDays = Array.from(selector.querySelectorAll('.day-btn.active'))
+            .map(btn => btn.dataset.day)
+            .sort((a, b) => parseInt(a) - parseInt(b))
+            .join(',');
+        input.value = activeDays || '0,1,2,3,4,5,6';
+    }
+    
+    // Inicializar selector de creación al cargar la página
+    document.addEventListener('DOMContentLoaded', function() {
+        initDaySelector('createDaySelector', 'createDaysInput', '0,1,2,3,4,5,6');
+    });
+    
+    // Abrir modal de edición
+    function openEditModal(id, name, chatId, startTime, endTime, days, enabled) {
+        document.getElementById('editId').value = id;
+        document.getElementById('editName').value = name;
+        document.getElementById('editChatId').value = chatId;
+        document.getElementById('editStartTime').value = startTime;
+        document.getElementById('editEndTime').value = endTime;
+        document.getElementById('editEnabled').checked = enabled;
+        
+        // Resetear selector de días
+        const editSelector = document.getElementById('editDaySelector');
+        editSelector.querySelectorAll('.day-btn').forEach(btn => {
+            btn.classList.remove('active');
+        });
+        
+        // Inicializar selector de días con los días del recipient
+        initDaySelector('editDaySelector', 'editDaysInput', days);
+        
+        $('#editModal').modal('show');
+    }
+    
+    // Guardar edición
+    function saveEdit() {
+        const id = document.getElementById('editId').value;
+        const form = document.getElementById('editForm');
+        const formData = new FormData(form);
+        
+        fetch(`/telegram/edit/${id}/`, {
+            method: 'POST',
+            body: formData,
+            headers: {
+                'X-CSRFToken': formData.get('csrfmiddlewaretoken')
+            }
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                $('#editModal').modal('hide');
+                location.reload();
+            } else {
+                alert('Error al guardar: ' + JSON.stringify(data.errors || data.error));
+            }
+        })
+        .catch(error => {
+            alert('Error de conexión: ' + error);
+        });
+    }
+    
+    // Toggle habilitado/deshabilitado
+    function toggleRecipient(id) {
+        fetch(`/telegram/toggle/${id}/`, {
+            method: 'POST',
+            headers: {
+                'X-CSRFToken': '{{ csrf_token }}',
+                'Content-Type': 'application/json'
+            }
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                const badge = document.getElementById(`badge-${id}`);
+                const toggleBtn = document.getElementById(`toggle-${id}`);
+                
+                if (data.enabled) {
+                    badge.className = 'badge badge-success';
+                    badge.textContent = 'Activo';
+                    toggleBtn.className = 'btn btn-sm btn-warning';
+                    toggleBtn.title = 'Deshabilitar';
+                } else {
+                    badge.className = 'badge badge-secondary';
+                    badge.textContent = 'Inactivo';
+                    toggleBtn.className = 'btn btn-sm btn-success';
+                    toggleBtn.title = 'Habilitar';
+                }
+            } else {
+                alert('Error al cambiar estado: ' + (data.error || 'Error desconocido'));
+            }
+        })
+        .catch(error => {
+            alert('Error de conexión: ' + error);
+        });
+    }
+</script>
 {% endblock %}

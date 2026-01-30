@@ -5,7 +5,8 @@ from django.core.management.base import BaseCommand
 from django.utils import timezone
 from Monitores.models import StreamStatus
 from Monitores.rtmp_service import (
-    check_rtmp_stream,
+    
+    monitor_rtmp_audio,
     send_telegram_message,
     format_alert,
     format_recovery,
@@ -42,15 +43,22 @@ class Command(BaseCommand):
 
         while True:
             try:
-                is_healthy, message = check_rtmp_stream(rtmp_url)
+                # Usa la nueva lógica con cache (Redis) para evitar microcortes
+                # monitor_rtmp_audio maneja alertas y recuperación internamente
+                is_healthy, message, state = monitor_rtmp_audio(
+                    stream_name, 
+                    rtmp_url, 
+                    cache_key=f"rtmp_monitor:{stream_name}"
+                )
 
-                previous = status_obj.is_healthy
-
+                # Actualizamos BD para el dashboard (solo reflejo del estado actual)
                 status_obj.total_checks += 1
                 status_obj.last_check = timezone.now()
-                status_obj.is_healthy = is_healthy
+                status_obj.is_healthy = is_healthy 
                 status_obj.last_message = message
-
+                
+                # Opcional: guardar estadísticas de fallas consecutivas si se quiere mantener en BD
+                # aunque la lógica real ahora vive en Redis/Cache.
                 if is_healthy:
                     status_obj.successful_checks += 1
                     status_obj.consecutive_failures = 0
@@ -59,37 +67,12 @@ class Command(BaseCommand):
                     status_obj.consecutive_failures += 1
                     logger.warning("❌ Stream INACTIVO - %s", message)
 
+                # Actualizamos timestamps de notificación si el monitor envió algo
+                # (Esto es aproximado, ya que monitor_rtmp_audio no devuelve si envió alerta,
+                # pero podemos inferirlo o simplemente actualizar last_notification si cambió el estado)
+                # O mejor: confiamos en que monitor_rtmp_audio mandó la alerta.
+                
                 status_obj.save()
-
-                # caída (solo primera falla)
-                # Si estaba OK (previous=True) o previous=None, y ahora falla.
-                # Validamos que 'previous' no fuera False (ya estaba caído)
-                # O confiamos en consecutive_failures == 1 que se resetea al subir.
-                if (not is_healthy and status_obj.consecutive_failures == 1):
-                    if send_telegram_message(format_alert(stream_name, rtmp_url, message)):
-                        status_obj.last_notification = timezone.now()
-                        status_obj.save(update_fields=["last_notification"])
-
-                # recuperación
-                if (previous is False and is_healthy and status_obj.consecutive_failures == 0):
-                    duration_str = ""
-                    if status_obj.last_notification:
-                        diff = timezone.now() - status_obj.last_notification
-                        # Formato simple: "X h Y min"
-                        total_seconds = int(diff.total_seconds())
-                        hours = total_seconds // 3600
-                        minutes = (total_seconds % 3600) // 60
-                        seconds = total_seconds % 60
-                        
-                        parts = []
-                        if hours > 0: parts.append(f"{hours}h")
-                        if minutes > 0: parts.append(f"{minutes}m")
-                        if seconds > 0 or not parts: parts.append(f"{seconds}s")
-                        duration_str = " ".join(parts)
-
-                    if send_telegram_message(format_recovery(stream_name, rtmp_url, duration_str)):
-                        status_obj.last_notification = timezone.now()
-                        status_obj.save(update_fields=["last_notification"])
 
             except Exception as e:
                 logger.exception("💥 Error en rtmp_monitor: %s", str(e))

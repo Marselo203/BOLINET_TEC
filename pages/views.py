@@ -460,7 +460,8 @@ class TelegramRecipientForm(forms.ModelForm):
 @login_required
 def recipients_list(request):
     logger.info("Entré a la vista recipients_list con el usuario %s", request.user)
-    recipients = TelegramRecipient.objects.all().order_by('-enabled', 'name')
+    # Filtrar recipients no eliminados
+    recipients = TelegramRecipient.objects.filter(is_deleted=False).order_by('-enabled', 'name')
     
     if request.method == 'POST':
         form = TelegramRecipientForm(request.POST)
@@ -477,17 +478,56 @@ def recipients_list(request):
 
 @login_required
 def recipient_delete(request, pk):
+    """Soft delete - marca el recipient como eliminado sin borrarlo de la BD"""
     logger.info("Intento de eliminar destinatario ID %s por usuario %s", pk, request.user)
     try:
-        recipient = TelegramRecipient.objects.get(pk=pk)
+        recipient = TelegramRecipient.objects.get(pk=pk, is_deleted=False)
         if request.method == 'POST':
             name = recipient.name
-            recipient.delete()
-            logger.info("Destinatario %s eliminado correctamente por %s", name, request.user)
+            recipient.is_deleted = True
+            recipient.save()
+            logger.info("Destinatario %s eliminado lógicamente por %s", name, request.user)
         return redirect('recipients_list')
     except TelegramRecipient.DoesNotExist:
         logger.error("Intento de eliminar destinatario inexistente ID %s por %s", pk, request.user)
         return redirect('recipients_list')
+
+@login_required
+def recipient_edit(request, pk):
+    """Editar un recipient existente"""
+    logger.info("Intento de editar destinatario ID %s por usuario %s", pk, request.user)
+    try:
+        recipient = TelegramRecipient.objects.get(pk=pk, is_deleted=False)
+        if request.method == 'POST':
+            form = TelegramRecipientForm(request.POST, instance=recipient)
+            if form.is_valid():
+                form.save()
+                logger.info("Destinatario %s editado por %s", recipient.name, request.user)
+                return JsonResponse({'success': True})
+            else:
+                logger.warning("Error al editar destinatario ID %s: %s", pk, form.errors)
+                return JsonResponse({'success': False, 'errors': form.errors}, status=400)
+        return JsonResponse({'success': False, 'error': 'Método no permitido'}, status=405)
+    except TelegramRecipient.DoesNotExist:
+        logger.error("Intento de editar destinatario inexistente ID %s", pk)
+        return JsonResponse({'success': False, 'error': 'Destinatario no encontrado'}, status=404)
+
+@login_required
+def recipient_toggle(request, pk):
+    """Toggle enabled/disabled del recipient"""
+    logger.info("Toggle de destinatario ID %s por usuario %s", pk, request.user)
+    try:
+        recipient = TelegramRecipient.objects.get(pk=pk, is_deleted=False)
+        if request.method == 'POST':
+            recipient.enabled = not recipient.enabled
+            recipient.save()
+            status = "habilitado" if recipient.enabled else "deshabilitado"
+            logger.info("Destinatario %s %s por %s", recipient.name, status, request.user)
+            return JsonResponse({'success': True, 'enabled': recipient.enabled})
+        return JsonResponse({'success': False, 'error': 'Método no permitido'}, status=405)
+    except TelegramRecipient.DoesNotExist:
+        logger.error("Intento de toggle en destinatario inexistente ID %s", pk)
+        return JsonResponse({'success': False, 'error': 'Destinatario no encontrado'}, status=404)
 
 @login_required
 def recipient_ping(request, pk):
