@@ -27,7 +27,7 @@ def _buscar_valor(campos, clave):
     return None
 
 def generar_qr_con_logo(payload, nombre, ip, logo_path="Bolivisión2025.png",
-                        output_dir="qrs_generados", qr_box_size=100,
+                        output_dir="SISTEMAS/qrs_generados", qr_box_size=100,
                         qr_border=1, logo_size_ratio=0.40,
                         pad_ratio=0.12, radius_ratio=0.22):
     """
@@ -132,7 +132,7 @@ if __name__ == "__main__":
     logo_path = input("Ruta del logo (Enter para usar 'Bolivisión2025.png'): ").strip() or "Bolivisión2025.png"
 
     # Output dir (opcional)
-    output_dir = input("Carpeta de salida (Enter para 'qrs_generados'): ").strip() or "qrs_generados"
+    output_dir = input("Carpeta de salida (Enter para 'SISTEMAS/qrs_generados'): ").strip() or "SISTEMAS/qrs_generados"
 
     payload = construir_payload(campos)
     generar_qr_con_logo(payload, nombre, ip, logo_path=logo_path, output_dir=output_dir)

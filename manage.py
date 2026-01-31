@@ -5,6 +5,11 @@ import sys
 
 
 import sys
+import os
+
+# Add SISTEMAS to sys.path
+sys.path.append(os.path.join(os.path.dirname(__file__), 'SISTEMAS'))
+
 sys.setrecursionlimit(5000)
 
 def main():
