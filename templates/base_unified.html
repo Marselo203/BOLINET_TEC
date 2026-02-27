@@ -13,6 +13,10 @@
     
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+
+    <!-- Theme System -->
+    <link rel="stylesheet" href="{% static 'css/theme-vars.css' %}">
+    <script src="{% static 'js/theme.js' %}"></script>
     
     <style>
         :root {
@@ -344,6 +348,10 @@
         <div class="navbar-menu">
             {% if user.is_authenticated %}
             <span>Hola, {{ user.first_name|default:user.username }}</span>
+            <button class="theme-toggle-btn" onclick="toggleTheme()" aria-label="Cambiar tema" type="button">
+                <span class="toggle-icon toggle-sun">☀️</span>
+                <span class="toggle-icon toggle-moon">🌙</span>
+            </button>
             <form action="{% url 'logout' %}" method="post" style="display:inline;">
                 {% csrf_token %}
                 <button type="submit" class="btn-logout">
@@ -351,6 +359,10 @@
                 </button>
             </form>
             {% else %}
+            <button class="theme-toggle-btn" onclick="toggleTheme()" aria-label="Cambiar tema" type="button">
+                <span class="toggle-icon toggle-sun">☀️</span>
+                <span class="toggle-icon toggle-moon">🌙</span>
+            </button>
             <a href="{% url 'login' %}" class="btn btn-primary">Ingresar</a>
             {% endif %}
         </div>

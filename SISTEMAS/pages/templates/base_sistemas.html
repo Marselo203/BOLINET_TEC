@@ -20,6 +20,10 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 
+    <!-- Theme System -->
+    <link rel="stylesheet" href="{% static 'css/theme-vars.css' %}">
+    <script src="{% static 'js/theme.js' %}"></script>
+
     <!-- jQuery & Select2 JS -->
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
@@ -225,37 +229,40 @@
                 Módulos
             </div>
 
-            {% if perms.mantenimiento %}
-            <a href="/mantenimiento/" class="nav-link {% if 'mantenimiento' in request.path %}active{% endif %}">
-                <i class="fas fa-tools"></i> Mantenimiento
-            </a>
-            {% endif %}
+            {% for mod in user_token.modules %}
+                {% if mod.key == 'mantenimiento' %}
+                <a href="/mantenimiento/" class="nav-link {% if 'mantenimiento' in request.path %}active{% endif %}">
+                    <i class="fas fa-tools"></i> Mantenimiento
+                </a>
+                {% elif mod.key == 'sistemas' %}
+                <a href="/inventario/" class="nav-link {% if 'inventario' in request.path %}active{% endif %}">
+                    <i class="fas fa-boxes"></i> Inventario
+                </a>
+                {% elif mod.key == 'sims' %}
+                <a href="/reportes/sims/" class="nav-link {% if 'sims' in request.path %}active{% endif %}">
+                    <i class="fas fa-sim-card"></i> Consumos SIMs
+                </a>
+                {% elif mod.key == 'monitores' %}
+                <a href="/monitor/" class="nav-link {% if 'monitor' in request.path %}active{% endif %}">
+                    <i class="fas fa-tv"></i> Monitoreo Streaming
+                </a>
+                {% endif %}
+            {% endfor %}
 
-            {% if perms.inventario %}
-            <a href="/inventario/" class="nav-link {% if 'inventario' in request.path %}active{% endif %}">
-                <i class="fas fa-boxes"></i> Inventario
-            </a>
-            {% endif %}
-
-            {% if perms.sims %}
-            <a href="/reportes/sims/" class="nav-link {% if 'sims' in request.path %}active{% endif %}">
-                <i class="fas fa-sim-card"></i> Consumos SIMs
-            </a>
-            {% endif %}
-
-            {% if user.is_staff %}
+            {% if user.is_staff or user_token.is_superuser or 'Sistemas' in user_token.groups or 'Jefe_de_Sistemas' in user_token.groups or 'Admin' in user_token.groups %}
             
             <div style="font-size: 0.75rem; text-transform: uppercase; color: rgba(255,255,255,0.5); margin: 1rem 0 0.5rem 1rem; font-weight: 600;">
                 Utilidades
             </div>
 
             <a href="{% url 'recipients_list' %}" class="nav-link {% if 'telegram' in request.path %}active{% endif %}">
-                <i class="fab fa-telegram"></i> Monitoreo Streaming
+                <i class="fab fa-telegram"></i> Config. Streaming
             </a>
             <a href="{% url 'qr_generator' %}" class="nav-link {% if 'qr' in request.path %}active{% endif %}">
                 <i class="fas fa-qrcode"></i> Generador QR
             </a>
             {% endif %}
+
         </div>
 
         <div class="mt-auto pt-3 border-top border-white-50">
@@ -291,7 +298,10 @@
             </button>
             <div class="d-flex align-items-center gap-3 ms-auto">
                 <span class="text-muted d-none d-md-block">{{ now|date:"l, d F Y" }}</span>
-                <!-- Notifications could go here -->
+                <button class="theme-toggle-btn" onclick="toggleTheme()" aria-label="Cambiar tema" type="button">
+                    <span class="toggle-icon toggle-sun">☀️</span>
+                    <span class="toggle-icon toggle-moon">🌙</span>
+                </button>
             </div>
         </header>
 

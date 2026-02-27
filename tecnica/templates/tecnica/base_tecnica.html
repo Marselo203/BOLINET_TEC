@@ -20,6 +20,10 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 
+    <!-- Theme System -->
+    <link rel="stylesheet" href="{% static 'css/theme-vars.css' %}">
+    <script src="{% static 'js/theme.js' %}"></script>
+
     <!-- jQuery & Select2 JS -->
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
@@ -271,7 +275,10 @@
                 <i class="fas fa-bars"></i>
             </button>
             <div class="d-flex align-items-center gap-3 ms-auto">
-                <!-- Add header notifications or quick actions here if needed -->
+                <button class="theme-toggle-btn" onclick="toggleTheme()" aria-label="Cambiar tema" type="button">
+                    <span class="toggle-icon toggle-sun">☀️</span>
+                    <span class="toggle-icon toggle-moon">🌙</span>
+                </button>
             </div>
         </header>
 

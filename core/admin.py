@@ -1,17 +1,39 @@
 # core/admin.py
 from django.contrib import admin
+from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
+from django.contrib.auth.models import User
 from django.urls import reverse
 from django.utils.safestring import mark_safe
 from django.utils.html import format_html
 from django import forms
 from base64 import b64encode
 from core.models import (
+    UserProfile,
     Regiones, Proveedor, Cuenta, Sims, Consumos, CelularesCamco,
     Procesadores, Parlantes, Monitores, Mouses, MemoriasRam, MemoriasRom,
     Motherboards, Responsables, Area, CuentasTigoSims, MochilasUm, Camaras,
     CelularesR, DispositivoTecnica, Roumod, TarjetaVideo, PC, Accesorio,
     Tablet, Switch, Router, LectorLTO, EnDeCoder, Impresora
 )
+
+
+# ── UserProfile inline ────────────────────────────────────────────────────────
+class UserProfileInline(admin.StackedInline):
+    model = UserProfile
+    can_delete = False
+    verbose_name = 'Perfil de Seguridad'
+    verbose_name_plural = 'Perfil de Seguridad'
+    fields = ('force_password_change',)
+
+
+class UserAdmin(BaseUserAdmin):
+    inlines = (UserProfileInline,)
+
+
+# Re-register User with the new admin
+admin.site.unregister(User)
+admin.site.register(User, UserAdmin)
+
 
 # =========================================================
 # Mixins reutilizables para el Admin

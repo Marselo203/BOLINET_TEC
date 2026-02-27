@@ -5,6 +5,7 @@ from datetime import timedelta
 from django.shortcuts import render
 from django.db.models import Prefetch
 from django.contrib.auth.decorators import login_required
+from core.decorators import role_required, is_sistemas
 
 from core.models import PC, Accesorio
 
@@ -17,7 +18,7 @@ def _region_from_user(user):
         return "Sin región"
 
 
-@login_required
+@role_required(is_sistemas)
 def inventario(request):
     # Panel lateral de categorías (lo que ya tenías)
     categorias = [

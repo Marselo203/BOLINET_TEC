@@ -1,6 +1,7 @@
 from django.urls import path
 from . import views
 from . import views_api
+from . import views_pdf
 
 app_name = 'tecnica'
 
@@ -16,16 +17,21 @@ urlpatterns = [
     path('jefe/mantenimiento/programar/', views.programar_mantenimiento, name='programar_mantenimiento'),
     path('jefe/mantenimiento/<int:pk>/', views.detalle_mantenimiento, name='detalle_mantenimiento'),
     path('jefe/mantenimiento/<int:pk>/editar/', views.editar_mantenimiento, name='editar_mantenimiento'),
-    
+    path('jefe/mantenimiento/<int:pk>/eliminar/', views.eliminar_mantenimiento, name='eliminar_mantenimiento'),
+    path('jefe/mantenimiento/<int:pk>/revisar/', views.revisar_mantenimiento, name='revisar_mantenimiento'),
+    path('jefe/mantenimiento/<int:pk>/pdf/', views_pdf.exportar_mantenimiento_pdf, name='exportar_mantenimiento_pdf'),
+
     # Rutas para Inventario (Jefe)
     path('jefe/inventario/', views.inventario_list, name='inventario_list'),
     path('jefe/inventario/crear/', views.crear_equipo, name='crear_equipo'),
+    path('jefe/inventario/<int:pk>/', views.detalle_equipo, name='detalle_equipo'),
     path('jefe/inventario/<int:pk>/editar/', views.editar_equipo, name='editar_equipo'),
     path('jefe/inventario/<int:pk>/eliminar/', views.eliminar_equipo, name='eliminar_equipo'),
 
     # Technician Inventory URLs
     path('tecnico/inventario/', views.tecnico_inventario_list, name='tecnico_inventario_list'),
     path('tecnico/inventario/crear/', views.tecnico_crear_equipo, name='tecnico_crear_equipo'),
+    path('tecnico/inventario/<int:pk>/', views.detalle_equipo, name='tecnico_detalle_equipo'),
     path('tecnico/inventario/<int:pk>/editar/', views.tecnico_editar_equipo, name='tecnico_editar_equipo'),
     path('tecnico/inventario/<int:pk>/eliminar/', views.tecnico_eliminar_equipo, name='tecnico_eliminar_equipo'),
     
@@ -54,6 +60,7 @@ urlpatterns = [
     # ============================================
     path('api/search/ubicacion/', views_api.ubicacion_search_ajax, name='ubicacion_search_ajax'),
     path('api/search/equipo/', views_api.equipo_search_ajax, name='equipo_search_ajax'),
+    path('api/search/tecnico/', views_api.tecnico_search_ajax, name='tecnico_search_ajax'),
     path('api/search/mantenimiento/', views_api.mantenimiento_search_ajax, name='mantenimiento_search_ajax'),
     path('api/search/region/', views_api.region_search_ajax, name='region_search_ajax'),
     path('api/search/area/', views_api.area_search_ajax, name='area_search_ajax'),

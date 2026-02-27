@@ -458,9 +458,8 @@ def monitor_rtmp_audio(stream_name: str, rtmp_url: str, cache_key: str) -> tuple
 
 def format_alert(stream_name: str, rtmp_url: str, message: str) -> str:
     return (
-        f"🚨 <b>ALERTA: Stream RTMP Caído</b>\n\n"
-        f"🎧 <b>Stream:</b> {escape(stream_name)}\n"
-        f"🔗 <b>URL:</b> {escape(rtmp_url)}\n"
+        f"🚨 <b>ALERTA: Stream RQP Caído</b>\n\n"
+        f"🎧 <b>Stream:</b> RQP\n"
         f"⏰ <b>Hora:</b> {timezone.localtime().strftime('%Y-%m-%d %H:%M:%S')}\n"
         f"📊 <b>Detalle:</b> {escape(message)}\n\n"
         f"⚠️ Falla sostenida (> {RTMP_DOWN_AFTER_SECONDS}s). Verificar."
@@ -468,9 +467,8 @@ def format_alert(stream_name: str, rtmp_url: str, message: str) -> str:
 
 def format_recovery(stream_name: str, rtmp_url: str, duration: str = "") -> str:
     msg = (
-        f"✅ <b>RECUPERACIÓN: Stream RTMP Activo</b>\n\n"
-        f"🎧 <b>Stream:</b> {escape(stream_name)}\n"
-        f"🔗 <b>URL:</b> {escape(rtmp_url)}\n"
+        f"✅ <b>RECUPERACIÓN: Stream RQP Activo</b>\n\n"
+        f"🎧 <b>Stream:</b> RQP\n"
         f"⏰ <b>Hora:</b> {timezone.localtime().strftime('%Y-%m-d %H:%M:%S')}\n"
     )
     if duration:

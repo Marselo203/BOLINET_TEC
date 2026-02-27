@@ -5,9 +5,47 @@ from django.db.models import Q
 from django.contrib.postgres.indexes import GinIndex
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.db.models.signals import post_save
+from django.dispatch import receiver
 
 # Obtener el modelo de usuario de manera robusta
 User = get_user_model()
+
+
+class UserProfile(models.Model):
+    """
+    Extends the built-in User model with extra flags.
+    Auto-created for every User via the post_save signal below.
+    """
+    user = models.OneToOneField(
+        User,
+        on_delete=models.CASCADE,
+        related_name='profile',
+        verbose_name='Usuario',
+    )
+    force_password_change = models.BooleanField(
+        default=False,
+        verbose_name='Forzar cambio de contraseña',
+        help_text=(
+            'Si está marcado, el usuario deberá establecer una nueva contraseña '
+            'la próxima vez que inicie sesión.'
+        ),
+    )
+
+    class Meta:
+        verbose_name = 'Perfil de usuario'
+        verbose_name_plural = 'Perfiles de usuarios'
+
+    def __str__(self):
+        return f'Perfil de {self.user.username}'
+
+
+@receiver(post_save, sender=User)
+def create_user_profile(sender, instance, created, **kwargs):
+    """Create a UserProfile automatically whenever a new User is saved."""
+    if created:
+        UserProfile.objects.get_or_create(user=instance)
+
 
 class AuditFieldsMixin(models.Model):
     """

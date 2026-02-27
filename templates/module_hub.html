@@ -1,0 +1,533 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Portal de Módulos — Bolivisión</title>
+  <meta name="description" content="Portal de acceso a módulos del sistema Bolivisión">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="{% static 'css/theme-vars.css' %}">
+  <style>
+:root {
+  --font: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  height: 100%;
+  font-family: var(--font);
+  background: var(--theme-bg-page);
+  color: var(--theme-text-primary);
+  transition: background 0.3s ease, color 0.3s ease;
+}
+
+/* ─── Top Bar ─── */
+.hub-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 32px;
+  background: var(--theme-bg-header);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--theme-border);
+}
+.hub-logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.hub-logo svg { width: 40px; height: 48px; }
+.hub-logo-text {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  color: #E60012;
+}
+.hub-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.hub-user {
+  font-size: 14px;
+  color: var(--theme-text-secondary);
+  font-weight: 500;
+}
+.hub-logout {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border: 1px solid var(--theme-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--theme-text-muted);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+  font-family: var(--font);
+}
+.hub-logout:hover {
+  background: rgba(239, 68, 68, 0.1);
+  border-color: rgba(239, 68, 68, 0.3);
+  color: #ef4444;
+}
+
+/* ─── Hero ─── */
+.hub-hero {
+  text-align: center;
+  padding: 60px 24px 40px;
+}
+.hub-hero h1 {
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+}
+.hub-hero p {
+  margin-top: 8px;
+  font-size: 16px;
+  color: var(--theme-text-muted);
+}
+.hub-hero .staff-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 5px 14px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  background: rgba(99, 102, 241, 0.12);
+  color: #818cf8;
+  border: 1px solid rgba(99, 102, 241, 0.25);
+}
+
+/* ─── Module Grid ─── */
+.hub-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 20px;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0 32px 60px;
+}
+
+/* ─── Módulo simple ─── */
+.module-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  text-decoration: none;
+  color: inherit;
+  padding: 28px 24px 24px;
+  border-radius: 16px;
+  background: var(--theme-bg-card);
+  border: 1px solid var(--theme-border);
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  overflow: hidden;
+}
+.module-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--module-color, #6b7280);
+  opacity: 0.7;
+  transition: opacity 0.3s;
+}
+.module-card:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--theme-shadow-lg);
+  border-color: var(--module-color, var(--theme-border));
+}
+.module-card:hover::before { opacity: 1; }
+
+.module-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  margin-bottom: 16px;
+  color: white;
+  background: var(--module-color, #6b7280);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--module-color, #6b7280) 30%, transparent);
+}
+.module-name {
+  font-size: 18px;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.module-desc {
+  font-size: 13px;
+  color: var(--theme-text-muted);
+  line-height: 1.5;
+  flex: 1;
+}
+.module-arrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 16px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--module-color, #6b7280);
+  transition: gap 0.2s;
+}
+.module-card:hover .module-arrow { gap: 8px; }
+
+
+/* ─── Módulo Grupo (con sub-módulos) ─── */
+.module-group {
+  grid-column: 1 / -1;           /* ocupa todo el ancho */
+  border-radius: 16px;
+  border: 1px solid var(--theme-border);
+  background: var(--theme-bg-card);
+  overflow: hidden;
+  transition: border-color 0.3s;
+}
+.module-group:hover { border-color: var(--group-color, var(--theme-border)); }
+
+/* Barra superior del grupo */
+.group-header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 22px 28px;
+  cursor: pointer;
+  user-select: none;
+  gap: 16px;
+  background: transparent;
+  transition: background 0.2s;
+}
+.group-header::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 3px;
+  background: var(--group-color, #6b7280);
+  opacity: 0.8;
+}
+.group-header:hover { background: color-mix(in srgb, var(--group-color, #6b7280) 6%, transparent); }
+
+.group-header-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.group-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  color: white;
+  background: var(--group-color, #6b7280);
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--group-color, #6b7280) 30%, transparent);
+}
+.group-info { flex: 1; }
+.group-name {
+  font-size: 18px;
+  font-weight: 700;
+  margin-bottom: 2px;
+}
+.group-desc {
+  font-size: 13px;
+  color: var(--theme-text-muted);
+  line-height: 1.4;
+}
+.group-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.group-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--group-color, #6b7280) 15%, transparent);
+  color: var(--group-color, #6b7280);
+  border: 1px solid color-mix(in srgb, var(--group-color, #6b7280) 30%, transparent);
+  white-space: nowrap;
+}
+.group-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--group-color, #6b7280);
+  text-decoration: none;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--group-color, #6b7280) 30%, transparent);
+  transition: all 0.2s;
+  white-space: nowrap;
+}
+.group-link:hover {
+  background: color-mix(in srgb, var(--group-color, #6b7280) 12%, transparent);
+}
+.group-chevron {
+  font-size: 14px;
+  color: var(--theme-text-muted);
+  transition: transform 0.3s ease;
+  padding: 4px;
+}
+.module-group.is-open .group-chevron { transform: rotate(180deg); }
+
+/* Sub-módulos: contenedor colapsable */
+.group-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.35s ease;
+  border-top: 0px solid var(--theme-border);
+}
+.module-group.is-open .group-body {
+  grid-template-rows: 1fr;
+  border-top-width: 1px;
+}
+.group-body-inner {
+  overflow: hidden;
+}
+.submodule-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 16px;
+  padding: 20px 24px 24px;
+  background: color-mix(in srgb, var(--theme-bg-page) 50%, transparent);
+}
+
+/* Tarjetas de sub-módulo */
+.submodule-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  text-decoration: none;
+  color: inherit;
+  padding: 20px 18px 18px;
+  border-radius: 12px;
+  background: var(--theme-bg-card);
+  border: 1px solid var(--theme-border);
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  overflow: hidden;
+}
+.submodule-card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 3px;
+  background: var(--sub-color, #6b7280);
+  opacity: 0.6;
+  transition: opacity 0.25s;
+}
+.submodule-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--theme-shadow-lg);
+  border-color: var(--sub-color, var(--theme-border));
+}
+.submodule-card:hover::before { opacity: 1; }
+
+.submodule-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  margin-bottom: 12px;
+  color: white;
+  background: var(--sub-color, #6b7280);
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--sub-color, #6b7280) 25%, transparent);
+}
+.submodule-name {
+  font-size: 15px;
+  font-weight: 700;
+  margin-bottom: 3px;
+}
+.submodule-desc {
+  font-size: 12px;
+  color: var(--theme-text-muted);
+  line-height: 1.4;
+  flex: 1;
+}
+.submodule-arrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sub-color, #6b7280);
+  transition: gap 0.2s;
+}
+.submodule-card:hover .submodule-arrow { gap: 8px; }
+
+/* ─── Responsive ─── */
+@media (max-width: 640px) {
+  .hub-topbar { padding: 12px 16px; }
+  .hub-hero { padding: 40px 16px 24px; }
+  .hub-hero h1 { font-size: 24px; }
+  .hub-grid { padding: 0 16px 40px; gap: 14px; }
+  .hub-logo-text { display: none; }
+  .group-header { padding: 16px 18px; }
+  .group-meta { flex-direction: column; align-items: flex-end; gap: 6px; }
+  .submodule-grid { padding: 14px 14px 18px; gap: 12px; }
+}
+  </style>
+</head>
+<body>
+<script src="{% static 'js/theme.js' %}"></script>
+
+<!-- ─── Top Bar ─── -->
+<div class="hub-topbar">
+  <div class="hub-logo">
+    <svg viewBox="0 0 200 220" xmlns="http://www.w3.org/2000/svg">
+      <rect x="5" y="10" width="30" height="180" rx="15" fill="#7B3F9E"/>
+      <rect x="45" y="30" width="30" height="170" rx="15" fill="#0080FF"/>
+      <rect x="85" y="50" width="30" height="140" rx="15" fill="#00B336"/>
+      <rect x="125" y="30" width="30" height="170" rx="15" fill="#FFB800"/>
+      <rect x="165" y="10" width="30" height="180" rx="15" fill="#E60012"/>
+    </svg>
+    <span class="hub-logo-text">BOLIVISIÓN</span>
+  </div>
+  <div class="hub-actions">
+    <span class="hub-user">
+      <i class="fas fa-user-circle"></i> {{ user.get_full_name|default:user.username }}
+    </span>
+    <button class="theme-toggle-btn" onclick="toggleTheme()" aria-label="Cambiar tema" type="button">
+      <span class="toggle-icon toggle-sun">☀️</span>
+      <span class="toggle-icon toggle-moon">🌙</span>
+    </button>
+    <form action="{% url 'logout' %}" method="post" style="display:inline;">
+      {% csrf_token %}
+      <button type="submit" class="hub-logout">
+        <i class="fas fa-sign-out-alt"></i> Cerrar sesión
+      </button>
+    </form>
+  </div>
+</div>
+
+<!-- ─── Hero ─── -->
+<div class="hub-hero">
+  <h1>Módulos Disponibles</h1>
+  <p>Selecciona un módulo para comenzar a trabajar</p>
+  {% if user.is_staff %}
+  <div class="staff-badge">
+    <i class="fas fa-shield-alt"></i> Acceso de Administrador
+  </div>
+  {% endif %}
+</div>
+
+<!-- ─── Module Grid ─── -->
+<div class="hub-grid">
+  {% for module in modules %}
+
+  {% if module.submodules %}
+  {# ── Módulo GRUPO (ej. SISTEMAS con hijos) ── #}
+  <div class="module-group" style="--group-color: {{ module.color }};" id="module-{{ module.key }}">
+    <div class="group-header" onclick="toggleGroup('{{ module.key }}')">
+      <div class="group-header-left">
+        <div class="group-icon">
+          <i class="{{ module.icon }}"></i>
+        </div>
+        <div class="group-info">
+          <div class="group-name">{{ module.name }}</div>
+          <div class="group-desc">{{ module.description }}</div>
+        </div>
+      </div>
+      <div class="group-meta">
+        <span class="group-badge">{{ module.submodules|length }} módulos</span>
+        <a href="{{ module.url }}" class="group-link" onclick="event.stopPropagation()">
+          Dashboard <i class="fas fa-external-link-alt" style="font-size:10px;"></i>
+        </a>
+        <i class="fas fa-chevron-down group-chevron"></i>
+      </div>
+    </div>
+    <div class="group-body" id="body-{{ module.key }}">
+      <div class="group-body-inner">
+        <div class="submodule-grid">
+          {% for sub in module.submodules %}
+          <a href="{{ sub.url }}" class="submodule-card" style="--sub-color: {{ sub.color }};" id="module-{{ sub.key }}">
+            <div class="submodule-icon">
+              <i class="{{ sub.icon }}"></i>
+            </div>
+            <div class="submodule-name">{{ sub.name }}</div>
+            <div class="submodule-desc">{{ sub.description }}</div>
+            <div class="submodule-arrow">
+              Abrir <i class="fas fa-arrow-right" style="font-size: 10px;"></i>
+            </div>
+          </a>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {% else %}
+  {# ── Módulo simple ── #}
+  <a href="{{ module.url }}" class="module-card" style="--module-color: {{ module.color }};" id="module-{{ module.key }}">
+    <div class="module-icon">
+      <i class="{{ module.icon }}"></i>
+    </div>
+    <div class="module-name">{{ module.name }}</div>
+    <div class="module-desc">{{ module.description }}</div>
+    <div class="module-arrow">
+      Abrir <i class="fas fa-arrow-right" style="font-size: 11px;"></i>
+    </div>
+  </a>
+  {% endif %}
+
+  {% endfor %}
+</div>
+
+<script>
+  // Auto-expande grupos al cargar según parámetro de URL o si solo hay SISTEMAS
+  function toggleGroup(key) {
+    const group = document.getElementById('module-' + key);
+    group.classList.toggle('is-open');
+    // persistir en sessionStorage
+    const openGroups = JSON.parse(sessionStorage.getItem('openGroups') || '{}');
+    openGroups[key] = group.classList.contains('is-open');
+    sessionStorage.setItem('openGroups', JSON.stringify(openGroups));
+  }
+
+  // Restaurar estado de grupos al recargar
+  document.addEventListener('DOMContentLoaded', function () {
+    const openGroups = JSON.parse(sessionStorage.getItem('openGroups') || '{}');
+    const groups = document.querySelectorAll('.module-group');
+
+    // Si es la primera vez (sin estado guardado), verificar si solo hay el grupo de sistemas
+    const hasState = Object.keys(openGroups).length > 0;
+
+    groups.forEach(function (group) {
+      // Extraer key del id "module-xxx"
+      const key = group.id.replace('module-', '');
+      if (hasState) {
+        if (openGroups[key]) group.classList.add('is-open');
+      } else {
+        // Primera visita: expandir automáticamente si solo hay un grupo
+        if (groups.length === 1) group.classList.add('is-open');
+      }
+    });
+  });
+</script>
+
+</body>
+</html>

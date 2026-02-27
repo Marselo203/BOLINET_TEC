@@ -8,6 +8,7 @@ from datetime import timedelta
 import requests
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
+from core.decorators import role_required, is_sistemas
 from django.core.cache import cache
 from django.db.models import Prefetch
 from django.http import HttpResponse, JsonResponse
@@ -173,7 +174,7 @@ def _get_uptimerobot_summary():
 #  INVENTARIO
 # =========================
 
-@login_required
+@role_required(is_sistemas)
 def inventario(request):
     logger.info("Entré a la vista inventario con el usuario %s", request.user)
     # Prefetch de accesorios para cada PC (evita N+1)
@@ -333,19 +334,19 @@ def inventario(request):
 #  DASHBOARD
 # =========================
 
-@login_required
+@role_required(is_sistemas)
 def dashboard(request):
     logger.info("Entré a la vista dashboard con el usuario %s", request.user)
 
     u = request.user
 
     ctx = {
-        "can_mant": u.has_perm("mantenimiento.view_*") or u.groups.filter(name__in=["Sistemas", "Admin"]).exists(),
-        "can_sims": u.has_perm("sims.view_sims") or u.groups.filter(name__in=["Sistemas", "Admin"]).exists(),
-        "can_inv": u.has_perm("core.view_pc") or u.groups.filter(name__in=["Sistemas", "Admin"]).exists(),
-        "can_tec_reg": u.groups.filter(name__in=["Tecnica", "Admin"]).exists(),
+        "can_mant": u.has_perm("mantenimiento.view_*") or u.groups.filter(name__in=["Sistemas", "Jefe_de_Sistemas", "Admin"]).exists(),
+        "can_sims": u.has_perm("sims.view_sims") or u.groups.filter(name__in=["Sistemas", "Jefe_de_Sistemas", "Admin"]).exists(),
+        "can_inv": u.has_perm("core.view_pc") or u.groups.filter(name__in=["Sistemas", "Jefe_de_Sistemas", "Admin"]).exists(),
+        "can_tec_reg": u.groups.filter(name__in=["Tecnica", "Jefe de Técnica", "Admin"]).exists(),
         "is_staff": u.is_staff,
-        "uptimerobot": _get_uptimerobot_summary(),  # <-- Esto es clave
+        "uptimerobot": _get_uptimerobot_summary(),
     }
     return render(request, "pages/dashboard.html", ctx)
 
@@ -378,6 +379,21 @@ def home(request):
         "is_staff": True,  # Temporal para test
     }
     return render(request, "home.html", context)
+
+
+@login_required
+def module_hub(request):
+    """Staff/user portal showing available modules based on session token."""
+    logger.info("Entré a la vista module_hub con el usuario %s", request.user)
+    token = getattr(request, 'user_token', None)
+    if token and 'modules' in token:
+        modules = token['modules']
+    else:
+        # Fallback: generate on the fly
+        from core.auth_token import generate_user_token
+        token = generate_user_token(request.user)
+        modules = token.get('modules', [])
+    return render(request, "module_hub.html", {"modules": modules})
 
 
 def reportes_ventas(request):
@@ -457,7 +473,7 @@ class TelegramRecipientForm(forms.ModelForm):
             'days': 'Días Permitidos (0=Lun, 6=Dom)',
         }
 
-@login_required
+@role_required(is_sistemas)
 def recipients_list(request):
     logger.info("Entré a la vista recipients_list con el usuario %s", request.user)
     # Filtrar recipients no eliminados
@@ -476,7 +492,7 @@ def recipients_list(request):
         
     return render(request, 'pages/recipients_list.html', {'recipients': recipients, 'form': form})
 
-@login_required
+@role_required(is_sistemas)
 def recipient_delete(request, pk):
     """Soft delete - marca el recipient como eliminado sin borrarlo de la BD"""
     logger.info("Intento de eliminar destinatario ID %s por usuario %s", pk, request.user)
@@ -492,7 +508,7 @@ def recipient_delete(request, pk):
         logger.error("Intento de eliminar destinatario inexistente ID %s por %s", pk, request.user)
         return redirect('recipients_list')
 
-@login_required
+@role_required(is_sistemas)
 def recipient_edit(request, pk):
     """Editar un recipient existente"""
     logger.info("Intento de editar destinatario ID %s por usuario %s", pk, request.user)
@@ -512,7 +528,7 @@ def recipient_edit(request, pk):
         logger.error("Intento de editar destinatario inexistente ID %s", pk)
         return JsonResponse({'success': False, 'error': 'Destinatario no encontrado'}, status=404)
 
-@login_required
+@role_required(is_sistemas)
 def recipient_toggle(request, pk):
     """Toggle enabled/disabled del recipient"""
     logger.info("Toggle de destinatario ID %s por usuario %s", pk, request.user)
@@ -529,7 +545,7 @@ def recipient_toggle(request, pk):
         logger.error("Intento de toggle en destinatario inexistente ID %s", pk)
         return JsonResponse({'success': False, 'error': 'Destinatario no encontrado'}, status=404)
 
-@login_required
+@role_required(is_sistemas)
 def recipient_ping(request, pk):
     """Envía un mensaje de prueba al destinatario especificado"""
     logger.info("Intento de ping a destinatario ID %s por usuario %s", pk, request.user)
@@ -573,13 +589,13 @@ def recipient_ping(request, pk):
 #  QR GENERATOR
 # =========================
 
-@login_required
+@role_required(is_sistemas)
 def qr_generator_view(request):
     logger.info("Entré a la vista qr_generator_view con el usuario %s", request.user)
     templates = QRTemplate.objects.all().order_by('-created_at')
     return render(request, "pages/qr_generator.html", {"templates": templates})
 
-@login_required
+@role_required(is_sistemas)
 @require_POST
 def generate_qr_api(request):
     try:
@@ -643,7 +659,7 @@ def generate_qr_api(request):
         logger.exception("Error generating QR")
         return JsonResponse({"success": False, "error": str(e)}, status=500)
 
-@login_required
+@role_required(is_sistemas)
 def qr_template_api(request):
     if request.method == "POST":
         try:
@@ -666,7 +682,7 @@ def qr_template_api(request):
         
     return JsonResponse({"error": "Method not allowed"}, status=405)
 
-@login_required
+@role_required(is_sistemas)
 def delete_qr_template_api(request, pk):
     if request.method == "POST":
         try:
@@ -678,7 +694,7 @@ def delete_qr_template_api(request, pk):
 
 # === QR CRUD APIs ===
 
-@login_required
+@role_required(is_sistemas)
 def qr_generator_view(request):
     """Main Generator Page"""
     # Fetch templates for initial dropdown
@@ -690,17 +706,17 @@ def qr_generator_view(request):
     }
     return render(request, "pages/qr_generator.html", context)
 
-@login_required
+@role_required(is_sistemas)
 def qr_list_view(request):
     """List Page"""
     return render(request, "pages/qr_list.html")
 
-@login_required
+@role_required(is_sistemas)
 def qr_template_view(request):
     """Templates Management Page"""
     return render(request, "pages/qr_templates.html")
 
-@login_required
+@role_required(is_sistemas)
 def qr_edit_view(request, pk):
     """Edit Page"""
     try:
@@ -711,7 +727,7 @@ def qr_edit_view(request, pk):
     
     return render(request, "pages/qr_edit.html", {"qr": qr})
 
-@login_required
+@role_required(is_sistemas)
 def qr_list_api(request):
     """List generated QRs"""
     qrs = QRGenerated.objects.all().order_by('-created_at')
@@ -726,7 +742,7 @@ def qr_list_api(request):
         })
     return JsonResponse({"qrs": data})
 
-@login_required
+@role_required(is_sistemas)
 @require_POST
 def qr_delete_api(request, pk):
     try:
@@ -736,7 +752,7 @@ def qr_delete_api(request, pk):
     except QRGenerated.DoesNotExist:
         return JsonResponse({"success": False, "error": "QR not found"}, status=404)
 
-@login_required
+@role_required(is_sistemas)
 @require_POST
 def qr_update_api(request, pk):
     """Regenerates QR with new data"""

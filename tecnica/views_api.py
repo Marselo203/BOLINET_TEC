@@ -81,6 +81,38 @@ def equipo_search_ajax(request):
 
 @login_required
 @require_http_methods(["GET"])
+def tecnico_search_ajax(request):
+    """Search technicians (Técnicos group) for multi-select picker"""
+    query = request.GET.get('q', '').strip()
+
+    tecnicos = User.objects.filter(
+        groups__name='Técnicos',
+        is_active=True
+    ).order_by('first_name', 'last_name')
+
+    if query:
+        tecnicos = tecnicos.filter(
+            Q(first_name__icontains=query) |
+            Q(last_name__icontains=query) |
+            Q(username__icontains=query)
+        )
+
+    tecnicos = tecnicos[:20]
+
+    results = [
+        {
+            'id': u.id,
+            'text': u.get_full_name() or u.username,
+            'username': u.username,
+        }
+        for u in tecnicos
+    ]
+
+    return JsonResponse({'results': results})
+
+
+@login_required
+@require_http_methods(["GET"])
 def mantenimiento_search_ajax(request):
     """Search mantenimientos for advanced select"""
     query = request.GET.get('q', '').strip()

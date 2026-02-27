@@ -29,6 +29,7 @@ from django.views.decorators.csrf import csrf_exempt
 from sims import tasks
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.contrib.auth.decorators import login_required, permission_required
+from core.decorators import role_required, is_sistemas
 from django.views.decorators.csrf import csrf_exempt 
 CACHE_KEY = lambda jid: f"sims:job:{jid}"
 
@@ -46,7 +47,7 @@ security_logger = get_logger("sims_security", "sims_security.log")
 @ensure_csrf_cookie
 def sims_home(request):
     return render(request, "sims/home.html")
-@login_required
+@role_required(is_sistemas)
 @permission_required("sims.run_entel", raise_exception=True)
 @csrf_exempt
 def start_entel(request):
@@ -57,7 +58,7 @@ def start_entel(request):
     engine = request.POST.get('engine', 'selenium')  # 'selenium' or 'playwright'
     job_id = tasks.start_entel(headless=headless, engine=engine, actor="ui" if request.user.is_authenticated else "ui-anon")
     return JsonResponse({"job_id": job_id, "engine": engine})
-@login_required
+@role_required(is_sistemas)
 @permission_required("sims.run_tigo", raise_exception=True)
 @csrf_exempt
 def start_tigo(request):
@@ -68,14 +69,14 @@ def start_tigo(request):
     engine = request.POST.get('engine', 'selenium')  # 'selenium' or 'playwright'
     job_id = tasks.start_tigo(headless=headless, engine=engine, actor="ui" if request.user.is_authenticated else "ui-anon")
     return JsonResponse({"job_id": job_id, "engine": engine})
-@login_required
+@role_required(is_sistemas)
 def sims_home(request):
     logger.info("Entré a la vista sims_home con el usuario %s", request.user)
     security_logger.info(f"User {request.user} accessed SIMs Home")
 
     return render(request, "sims/home.html")
 # Función para exportar los reportes a Excel
-@login_required
+@role_required(is_sistemas)
 def export_to_excel(request):
     logger.info("Entré a la vista export_to_excel con el usuario %s", request.user)
     security_logger.info(f"User {request.user} exported SIM report (Region: {request.GET.get('region')})")
@@ -242,7 +243,7 @@ def time_to_seconds(t):
     return t.hour * 3600 + t.minute * 60 + t.second
   
 # Reporte de SIMs con filtros
-@login_required
+@role_required(is_sistemas)
 def reportes_sims(request):
     logger.info("Entré a la vista reportes_sims con el usuario %s", request.user)
     security_logger.info(f"User {request.user} accessed SIM Reports")
@@ -389,7 +390,9 @@ def reportes_sims(request):
     }
     consumos_grouped = sorted(consumos_grouped, key=lambda x: x['sim'].get_id_disp() if x['sim'] else '')
 
-    dias_del_mes = [date(anio, mes, day) for day in range(1, 31)]
+    # Calcular el número de días del mes seleccionado
+    _, num_days = calendar.monthrange(anio, mes)
+    dias_del_mes = [date(anio, mes, day) for day in range(1, num_days + 1)]
     ubicaciones_contadas = {}
 
 # Contar cuántas veces aparece cada id_disp en las instancias
@@ -471,7 +474,7 @@ def sims_progress(request, job_id: uuid.UUID):
 
 
 # Descargar archivo (no implementado)
-@login_required
+@role_required(is_sistemas)
 def sims_download(request, job_id: uuid.UUID):
     raise Http404("Esta versión no genera archivos para descargar.")
 

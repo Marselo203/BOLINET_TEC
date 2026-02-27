@@ -94,6 +94,7 @@
                 <thead class="table-light">
                     <tr>
                         <th>ID</th>
+                        <th>Foto</th>
                         <th>Equipo</th>
                         <th>Tipo</th>
                         <th>Fecha Asignada</th>
@@ -105,6 +106,18 @@
                     {% for mant in mantenimientos %}
                     <tr>
                         <td><strong>#{{ mant.id }}</strong></td>
+                        <td style="width:56px;">
+                            {% if mant.equipo.foto %}
+                            <a href="{{ mant.equipo.foto.url }}" target="_blank" title="Ver foto">
+                                <img src="{{ mant.equipo.foto.url }}" alt="Foto"
+                                     style="width:48px;height:48px;object-fit:cover;border-radius:8px;border:1px solid #e2e8f0;">
+                            </a>
+                            {% else %}
+                            <div style="width:48px;height:48px;border-radius:8px;background:#f1f5f9;display:flex;align-items:center;justify-content:center;color:#94a3b8;">
+                                <i class="fas fa-image"></i>
+                            </div>
+                            {% endif %}
+                        </td>
                         <td>
                              <div class="d-flex flex-column">
                                 <span class="fw-bold">{{ mant.equipo.nombre }}</span>
@@ -135,6 +148,7 @@
                             {% endif %}
                         </td>
                         <td class="text-end">
+                            <div class="btn-group btn-group-sm">
                             {% if mant.estado != 'COMPLETADO' and mant.estado != 'COMPLETADO_CON_RETRASO' %}
                             <a href="{% url 'tecnica:llenar_mantenimiento' mant.pk %}" class="btn btn-sm btn-primary">
                                 <i class="fas fa-edit"></i> Reportar
@@ -143,12 +157,18 @@
                             <a href="{% url 'tecnica:llenar_mantenimiento' mant.pk %}" class="btn btn-sm btn-outline-success">
                                 <i class="fas fa-check"></i> Ver
                             </a>
+                            <a href="{% url 'tecnica:exportar_mantenimiento_pdf' mant.pk %}"
+                               class="btn btn-sm btn-outline-danger" target="_blank"
+                               title="Exportar PDF del reporte">
+                                <i class="fas fa-file-pdf"></i>
+                            </a>
                             {% endif %}
+                            </div>
                         </td>
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="6" class="text-center py-5">
+                        <td colspan="7" class="text-center py-5">
                             <div class="text-muted">
                                 <i class="fas fa-clipboard-check fa-3x mb-3"></i>
                                 <p>No se encontraron mantenimientos.</p>

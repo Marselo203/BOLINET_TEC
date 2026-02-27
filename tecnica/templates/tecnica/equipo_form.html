@@ -36,7 +36,7 @@
                     <h3 class="card-title mb-0">{{ titulo }}</h3>
                 </div>
                 <div class="card-body">
-                    <form method="post" id="equipo-form">
+                    <form method="post" id="equipo-form" enctype="multipart/form-data">
                         {% csrf_token %}
 
                         <!-- Información Básica -->
@@ -171,6 +171,28 @@
 
                         <hr class="my-4">
 
+                        <!-- Foto del Equipo -->
+                        <h5 class="mb-3 text-primary"><i class="fas fa-camera me-2"></i>Foto del Equipo <small class="text-muted fw-normal"(opcional)></small></h5>
+                        <div class="mb-3">
+                            {% if form.instance.foto %}
+                            <div class="mb-2">
+                                <img id="foto-preview" src="{{ form.instance.foto.url }}"
+                                     alt="Foto actual" class="rounded border"
+                                     style="max-height:180px;max-width:100%;object-fit:contain;">
+                                <div class="form-text text-muted mt-1">Foto actual. Sube una nueva para reemplazarla.</div>
+                            </div>
+                            {% else %}
+                            <img id="foto-preview" src="" alt="" style="display:none;max-height:180px;max-width:100%;object-fit:contain;border-radius:8px;border:1px solid #e2e8f0;margin-bottom:.5rem;">
+                            {% endif %}
+                            {{ form.foto }}
+                            {% if form.foto.errors %}
+                            <div class="text-danger small">{{ form.foto.errors }}</div>
+                            {% endif %}
+                            <div class="form-text">Formatos admitidos: JPG, PNG, WebP. Máximo 5 MB.</div>
+                        </div>
+
+                        <hr class="my-4">
+
                         <!-- Botones de Acción -->
                         <div class="d-flex justify-content-between">
                             <a href="{% if is_tecnico %}{% url 'tecnica:tecnico_inventario_list' %}{% else %}{% url 'tecnica:inventario_list' %}{% endif %}"
@@ -207,6 +229,23 @@
 <script src="{% static 'js/modal-crud.js' %}"></script>
 <script>
     document.addEventListener('DOMContentLoaded', function () {
+        // ── Photo preview ─────────────────────────────────────────
+        const fotoInput = document.querySelector('input[type="file"][name="foto"]');
+        const preview   = document.getElementById('foto-preview');
+        if (fotoInput && preview) {
+            fotoInput.addEventListener('change', function () {
+                const file = this.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = e => {
+                        preview.src = e.target.result;
+                        preview.style.display = '';
+                    };
+                    reader.readAsDataURL(file);
+                }
+            });
+        }
+
         // Initialize advanced selects with search functionality
         const selectConfigs = [
             {

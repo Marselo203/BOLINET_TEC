@@ -12,11 +12,12 @@ import tempfile
 from pathlib import Path
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Optional, List, Dict, Any, Callable
+from typing import Optional, List, Dict, Any, Callable, Union, Sequence, Tuple
 
 from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
+from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.remote.webdriver import WebDriver
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
@@ -96,6 +97,58 @@ class WaitError(Exception):
     def __str__(self):
         return (f"{self.msg} | step={self.step} xpath={self.xpath} "
                 f"timeout={self.timeout}s url={self.url} readyState={self.ready_state}")
+
+
+def _page_title(driver: WebDriver) -> str:
+    try:
+        return driver.title or ""
+    except Exception:
+        return ""
+
+def _probe_xpaths(driver: WebDriver, probes: Dict[str, str]) -> Dict[str, Any]:
+    """
+    Devuelve si cada xpath está presente/visible + conteo.
+    """
+    out: Dict[str, Any] = {}
+    for name, xp in probes.items():
+        try:
+            els = driver.find_elements(By.XPATH, xp)
+            out[name] = {
+                "count": len(els),
+                "visible": any(e.is_displayed() for e in els),
+            }
+        except Exception as e:
+            out[name] = {"error": f"{e.__class__.__name__}: {e}"}
+    # info útil extra
+    try:
+        out["_iframes"] = len(driver.find_elements(By.TAG_NAME, "iframe"))
+    except Exception:
+        pass
+    return out
+
+@dataclass
+class StepFailed(Exception):
+    step_name: str
+    phase: str            # PRE / ACTION / POST / CHECK
+    attempt: int
+    url: str
+    ready_state: str
+    title: str
+    msg: str
+    cause: str = ""
+    probes: Optional[Dict[str, Any]] = None
+    artifacts: Optional[Dict[str, str]] = None
+
+    def __str__(self):
+        base = (f"{self.msg} | step={self.step_name} phase={self.phase} "
+                f"attempt={self.attempt} url={self.url} readyState={self.ready_state} title={self.title}")
+        if self.cause:
+            base += f" | cause={self.cause}"
+        if self.artifacts:
+            base += f" | artifacts={self.artifacts}"
+        if self.probes:
+            base += f" | probes={self.probes}"
+        return base
 
 
 _current_step = None
@@ -187,19 +240,30 @@ def is_captcha_or_block_present(driver: WebDriver) -> bool:
 def wait_until_captcha_clears(
     driver: WebDriver,
     job_id: Optional[str],
-    expected_xpath: str,
+    expected_xpath: Union[str, Sequence[str]],
     timeout: int = 900,
     poll: float = 2.0,
     step_label: str = "CAPTCHA",
 ):
-    """
-    MODO OPERADOR:
-    - Si hay CAPTCHA/bloqueo/challenge: pausa y avisa al frontend
-    - Toma screenshots (si job_id)
-    - Continúa cuando:
-        (a) ya NO se ve captcha/bloqueo
-        (b) expected_xpath está visible
-    """
+    expected_xps = [expected_xpath] if isinstance(expected_xpath, str) else list(expected_xpath)
+
+    # Primero verificar si el elemento esperado YA está visible (caso común)
+    try:
+        wait_visible_any(driver, expected_xps, timeout=2)
+        # Si llegamos aquí, el elemento está visible - retornar inmediatamente
+        if job_id:
+            try:
+                progress.update(job_id, {
+                    "step": f"{step_label}: elemento ya visible, continuando…",
+                    "captcha_required": False
+                })
+            except Exception:
+                pass
+        return
+    except Exception:
+        # Elemento no visible aún, continuar con la lógica de espera
+        pass
+
     start = time.time()
     warned = False
 
@@ -225,7 +289,8 @@ def wait_until_captcha_clears(
             continue
 
         try:
-            wait_visible(driver, expected_xpath, timeout=5)
+            # ✅ si NO hay captcha, esperamos que exista cualquiera de los xpaths esperados
+            wait_visible_any(driver, expected_xps, timeout=5)
             if job_id:
                 try:
                     progress.update(job_id, {
@@ -238,7 +303,19 @@ def wait_until_captcha_clears(
         except Exception:
             time.sleep(0.8)
 
-    raise HardBlockError(f"{step_label}: CAPTCHA/bloqueo no resuelto dentro de {timeout}s.")
+    # ✅ error claro + evidencia
+    art = {}
+    try:
+        art = capture_artifacts(driver, prefix=f"TIMEOUT-{step_label}")
+    except Exception:
+        pass
+
+    probes = _probe_xpaths(driver, {f"expected[{i}]": xp for i, xp in enumerate(expected_xps)})
+    raise HardBlockError(
+        f"{step_label}: timeout {timeout}s. "
+        f"url={driver.current_url} readyState={_ready_state(driver)} title={_page_title(driver)} "
+        f"expected={expected_xps} probes={probes} artifacts={art}"
+    )
 
 
 def guard_manual_challenge(driver: WebDriver, job_id: Optional[str], expected_xpath: str, label: str):
@@ -256,6 +333,30 @@ def _assert_no_block(driver: WebDriver):
 # =========================
 def _wait(driver: WebDriver, timeout=8):
     return WebDriverWait(driver, timeout, poll_frequency=0.15)
+
+
+def wait_visible_any(driver: WebDriver, xpaths: Sequence[str], timeout: int = 12) -> Tuple[Any, str]:
+    end = time.time() + timeout
+    last_err = None
+    while time.time() < end:
+        for xp in xpaths:
+            try:
+                els = driver.find_elements(By.XPATH, xp)
+                for el in els:
+                    if el.is_displayed():
+                        return el, xp
+            except Exception as e:
+                last_err = e
+        time.sleep(0.2)
+
+    raise WaitError(
+        step=_current_step or "UNKNOWN",
+        xpath=" OR ".join(xpaths),
+        timeout=timeout,
+        url=driver.current_url,
+        ready_state=_ready_state(driver),
+        msg=f"Timeout esperando cualquiera de: {xpaths}. last_err={last_err}"
+    )
 
 
 def wait_visible(driver: WebDriver, xpath: str, timeout: int = 12):
@@ -582,39 +683,102 @@ def _type_contract_and_pick(driver: WebDriver, X_CONTRACT_INPUT: str, X_CONTRACT
 def robust_step(
     driver: WebDriver,
     action_fn: Callable[[], Any],
-    check_xpath: str,
+    check_xpath: Union[str, Sequence[str]],
     retries: int = 5,
     step_name: str = "UnknownStep",
     job_id: Optional[str] = None,
-    pre_xpath: Optional[str] = None,
+    pre_xpath: Optional[Union[str, Sequence[str]]] = None,
     captcha_timeout: int = 900,
 ):
     last_exc = None
-    guard_xpath = pre_xpath or check_xpath
+    check_xps = [check_xpath] if isinstance(check_xpath, str) else list(check_xpath)
+
+    if pre_xpath is None:
+        guard_xps = check_xps
+    else:
+        guard_xps = [pre_xpath] if isinstance(pre_xpath, str) else list(pre_xpath)
 
     for attempt in range(1, retries + 1):
+        art = {}
+        probes_base = {
+            "BLOCK_XP": BLOCK_XP,
+        }
+        # agrega guard y check a probes
+        for i, xp in enumerate(guard_xps):
+            probes_base[f"guard[{i}]"] = xp
+        for i, xp in enumerate(check_xps):
+            probes_base[f"check[{i}]"] = xp
+
         try:
             logger.info(f"[{step_name}] Intento {attempt}/{retries}")
 
-            wait_until_captcha_clears(driver, job_id, expected_xpath=guard_xpath,
-                                      timeout=captcha_timeout, poll=2.0, step_label=f"{step_name}_PRE")
+            # PRE
+            try:
+                wait_until_captcha_clears(driver, job_id, expected_xpath=guard_xps,
+                                          timeout=captcha_timeout, poll=2.0, step_label=f"{step_name}_PRE")
+            except Exception as e:
+                art = capture_artifacts(driver, prefix=f"FAIL-{step_name}-PRE-{attempt}")
+                raise StepFailed(
+                    step_name=step_name, phase="PRE", attempt=attempt,
+                    url=driver.current_url, ready_state=_ready_state(driver), title=_page_title(driver),
+                    msg="Falló esperando condición PRE (guard_xpaths).",
+                    cause=f"{e.__class__.__name__}: {e}",
+                    probes=_probe_xpaths(driver, probes_base),
+                    artifacts=art
+                )
 
-            action_fn()
+            # ACTION
+            try:
+                action_fn()
+            except Exception as e:
+                art = capture_artifacts(driver, prefix=f"FAIL-{step_name}-ACTION-{attempt}")
+                raise StepFailed(
+                    step_name=step_name, phase="ACTION", attempt=attempt,
+                    url=driver.current_url, ready_state=_ready_state(driver), title=_page_title(driver),
+                    msg="Falló ejecutando la acción del paso.",
+                    cause=f"{e.__class__.__name__}: {e}",
+                    probes=_probe_xpaths(driver, probes_base),
+                    artifacts=art
+                )
 
-            wait_until_captcha_clears(driver, job_id, expected_xpath=check_xpath,
-                                      timeout=captcha_timeout, poll=2.0, step_label=f"{step_name}_POST")
+            # POST
+            try:
+                wait_until_captcha_clears(driver, job_id, expected_xpath=check_xps,
+                                          timeout=captcha_timeout, poll=2.0, step_label=f"{step_name}_POST")
+            except Exception as e:
+                art = capture_artifacts(driver, prefix=f"FAIL-{step_name}-POST-{attempt}")
+                raise StepFailed(
+                    step_name=step_name, phase="POST", attempt=attempt,
+                    url=driver.current_url, ready_state=_ready_state(driver), title=_page_title(driver),
+                    msg="Falló esperando condición POST (check_xpaths).",
+                    cause=f"{e.__class__.__name__}: {e}",
+                    probes=_probe_xpaths(driver, probes_base),
+                    artifacts=art
+                )
 
-            wait_visible(driver, check_xpath, timeout=20)
+            # CHECK
+            try:
+                wait_visible_any(driver, check_xps, timeout=20)
+            except Exception as e:
+                art = capture_artifacts(driver, prefix=f"FAIL-{step_name}-CHECK-{attempt}")
+                raise StepFailed(
+                    step_name=step_name, phase="CHECK", attempt=attempt,
+                    url=driver.current_url, ready_state=_ready_state(driver), title=_page_title(driver),
+                    msg="No apareció el elemento final esperado (check_xpaths).",
+                    cause=f"{e.__class__.__name__}: {e}",
+                    probes=_probe_xpaths(driver, probes_base),
+                    artifacts=art
+                )
+
             logger.info(f"[{step_name}] OK")
             return True
 
-        except Exception as e:
+        except StepFailed as e:
             last_exc = e
-            logger.warning(f"[{step_name}] Falló intento {attempt}: {e}")
+            logger.warning(f"[{step_name}] {e}")
 
             try:
-                capture_screenshot(driver, f"FAIL-{step_name}-{attempt}", "robust-debug")
-                _capture_and_send_screenshot(driver, job_id, f"FAIL_{step_name}_{attempt}", force=True)
+                _capture_and_send_screenshot(driver, job_id, f"FAIL_{step_name}_{e.phase}_{attempt}", force=True)
             except Exception:
                 pass
 
@@ -622,8 +786,22 @@ def robust_step(
                 try:
                     driver.refresh()
                     time.sleep(2.5)
-                    wait_until_captcha_clears(driver, job_id, expected_xpath=guard_xpath,
-                                              timeout=captcha_timeout, poll=2.0, step_label=f"{step_name}_AFTER_REFRESH")
+                except Exception:
+                    pass
+            else:
+                break
+
+        except Exception as e:
+            last_exc = e
+            logger.warning(f"[{step_name}] Falló intento {attempt}: {e}")
+            try:
+                _capture_and_send_screenshot(driver, job_id, f"FAIL_{step_name}_GEN_{attempt}", force=True)
+            except Exception:
+                pass
+            if attempt < retries:
+                try:
+                    driver.refresh()
+                    time.sleep(2.5)
                 except Exception:
                     pass
             else:
@@ -1078,37 +1256,116 @@ def LOGEO(
         driver.get(URL)
 
         # Si carga con challenge, esperar operador
+        
         wait_until_captcha_clears(driver, job_id=job_id, expected_xpath=X_LOGIN_LANDING,
                                  timeout=900, poll=2.0, step_label="OPEN_URL")
-
+        
         # 1) landing -> email
         progress.update(job_id, {"step": "Cargando pantalla de ingreso…"})
+        
+        def _action_landing():
+            # Verificar si ya estamos en la página de email/auth0 (evita clicks redundantes)
+            try:
+                els = driver.find_elements(By.XPATH, X_EMAIL_INPUT)
+                if els and any(e.is_displayed() for e in els):
+                    logger.info("Ya estamos en la página de email, omitiendo click en landing")
+                    return
+            except Exception:
+                pass
+            
+            # Guardar URL actual para verificar navegación
+            url_before = driver.current_url
+            
+            # Click en el botón de landing (redirige a Auth0)
+            safe_click_xpath_ex(driver, X_LOGIN_LANDING, timeout=15, pause_after=0.5)
+            
+            # Esperar a que cambie la URL (redirect Auth0)
+            wait_start = time.time()
+            while time.time() - wait_start < 10:
+                try:
+                    if driver.current_url != url_before:
+                        logger.info(f"URL cambió de {url_before} a {driver.current_url}")
+                        break
+                except Exception:
+                    pass
+                time.sleep(0.3)
+            
+            # Esperar a que la página cargue completamente
+            wait_page_load(driver, timeout=30)
+            # Pausa extra para que Auth0/React cargue completamente
+            time.sleep(2.0)
+        
         robust_step(
             driver,
-            action_fn=lambda: safe_click_xpath_ex(driver, X_LOGIN_LANDING, timeout=15, pause_after=0.2),
-            check_xpath=X_EMAIL_INPUT,
-            pre_xpath=X_LOGIN_LANDING,
+            action_fn=_action_landing,
+            check_xpath=[X_EMAIL_INPUT],
+            pre_xpath=[X_LOGIN_LANDING, X_EMAIL_INPUT],  # Acepta landing O email
             step_name="CLICK_LANDING",
             retries=5,
-            job_id=job_id
+            job_id=job_id,
+            captcha_timeout=180
         )
 
         # 2) email -> password
         progress.update(job_id, {"step": "Ingresando email…"})
         def _action_email():
-            el = wait_visible(driver, X_EMAIL_INPUT, timeout=15)
-            human_clear(el)
-            human_type(el, email, delay=0.02)
+            # 1) esperar que sea "clickable", no solo visible
+            el = wait_clickable(driver, X_EMAIL_INPUT, timeout=20)
+            driver.execute_script("arguments[0].scrollIntoView({block:'center'});", el)
+            time.sleep(0.2)
+
+            # 2) click real + focus
+            try:
+                el.click()
+            except Exception:
+                driver.execute_script("arguments[0].click();", el)
+            driver.execute_script("arguments[0].focus();", el)
+            time.sleep(0.2)
+
+            # 3) limpiar con setter nativo (React controlled)
+            driver.execute_script("""
+                const el = arguments[0];
+                const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+                setter.call(el, '');
+                el.dispatchEvent(new InputEvent('input', { bubbles: true }));
+            """, el)
+            time.sleep(0.1)
+
+            # 4) setear valor con setter nativo + InputEvent
+            driver.execute_script("""
+                const el = arguments[0];
+                const value = arguments[1];
+                const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+                setter.call(el, value);
+                el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: value }));
+                el.dispatchEvent(new Event('change', { bubbles: true }));
+            """, el, email)
+            time.sleep(0.2)
+
+            # 5) verificar que quedó escrito
+            val = el.get_attribute("value") or ""
+            if not val.strip():
+                # fallback: ActionChains escribe al elemento enfocado
+                ActionChains(driver).click(el).send_keys(email).perform()
+                time.sleep(0.2)
+                val = el.get_attribute("value") or ""
+
+            if not val.strip():
+                raise Exception("No se logró escribir el email (value sigue vacío).")
+
+            # 6) avanzar
             el.send_keys(Keys.ENTER)
+
 
         robust_step(
             driver,
             action_fn=_action_email,
-            check_xpath=X_PASS_INPUT,
-            pre_xpath=X_EMAIL_INPUT,
+            check_xpath=[X_PASS_INPUT],
+            pre_xpath=[X_EMAIL_INPUT, X_PASS_INPUT],  # ✅ ya puede estar en pass si refresca
             step_name="ENTER_EMAIL",
             retries=5,
-            job_id=job_id
+            job_id=job_id,
+            captcha_timeout=180
         )
 
         # 3) password -> post login card

@@ -1,8 +1,9 @@
 from django import forms
 from django.contrib.auth.models import User, Group
 from django.contrib.auth.forms import UserCreationForm
-from .models import Mantenimiento, EquipoTecnica, UbicacionTecnica, MantenimientoTecnicos
+from .models import Mantenimiento, EquipoTecnica, UbicacionTecnica, MantenimientoTecnicos, FotoMantenimiento
 from core.models import Regiones, Area, Responsables
+from django.forms import inlineformset_factory
 
 
 # ============================================
@@ -36,7 +37,7 @@ class UbicacionTecnicaForm(forms.ModelForm):
 class EquipoForm(forms.ModelForm):
     class Meta:
         model = EquipoTecnica
-        fields = '__all__'
+        exclude = ['activo']
         widgets = {
             'nombre': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Nombre del equipo'}),
             'ubicacion': forms.Select(attrs={'class': 'form-control advanced-select'}),
@@ -66,7 +67,14 @@ class EquipoForm(forms.ModelForm):
             'descripcion': 'Descripción',
             'estado_equipo': 'Estado del Equipo',
             'responsable': 'Responsable',
+            'foto': 'Foto del equipo',
         }
+    
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Make foto optional visually too
+        self.fields['foto'].required = False
+        self.fields['foto'].widget.attrs.update({'class': 'form-control', 'accept': 'image/*'})
 
 
 # ============================================
@@ -102,9 +110,16 @@ class MantenimientoForm(forms.ModelForm):
         }
 
 
+class TecnicoMultipleChoiceField(forms.ModelMultipleChoiceField):
+    """Shows 'Nombre Apellido (username)' in the widget options."""
+    def label_from_instance(self, obj):
+        full = obj.get_full_name()
+        return f"{full} ({obj.username})" if full.strip() else obj.username
+
+
 class ProgramarMantenimientoForm(forms.ModelForm):
-    tecnicos_asignados = forms.ModelMultipleChoiceField(
-        queryset=User.objects.filter(groups__name='Técnicos'),
+    tecnicos_asignados = TecnicoMultipleChoiceField(
+        queryset=User.objects.filter(groups__name='Técnicos').order_by('first_name', 'last_name'),
         widget=forms.SelectMultiple(attrs={'class': 'form-control'}),
         required=False,
         label='Técnicos Asignados'
@@ -127,9 +142,38 @@ class ProgramarMantenimientoForm(forms.ModelForm):
         }
         widgets = {
             'fecha_asignada': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
-            'equipo': forms.Select(attrs={'class': 'form-control advanced-select'}),
+            'equipo': forms.Select(attrs={
+                'class': 'form-control advanced-select',
+                'data-search-url': '/tecnica/api/search/equipo/',
+                'data-placeholder': 'Buscar equipo por nombre, código o serie…',
+            }),
             'tipo_mantenimiento': forms.Select(attrs={'class': 'form-control'}),
             'descripcion_funcionamiento': forms.Textarea(attrs={'rows': 3, 'class': 'form-control'}),
+        }
+
+
+class EditarMantenimientoJefeForm(forms.ModelForm):
+    """
+    Restricted edit form for Jefe:
+    Only allows changing the scheduled date and the assigned technicians list.
+    All other maintenance fields (status, description, results, etc.) are
+    owned by the technician and must not be modified by the Jefe.
+    """
+    tecnicos_asignados = TecnicoMultipleChoiceField(
+        queryset=User.objects.filter(groups__name='Técnicos').order_by('first_name', 'last_name'),
+        widget=forms.SelectMultiple(attrs={'class': 'form-control'}),
+        required=False,
+        label='Técnicos Asignados',
+    )
+
+    class Meta:
+        model = Mantenimiento
+        fields = ['fecha_asignada', 'tecnicos_asignados']
+        labels = {
+            'fecha_asignada': 'Fecha Programada',
+        }
+        widgets = {
+            'fecha_asignada': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
         }
 
 
@@ -280,3 +324,32 @@ class ResponsablesForm(forms.ModelForm):
             'apellido': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Apellido'}),
             'region': forms.Select(attrs={'class': 'form-control'}),
         }
+
+
+# ============================================
+# Foto Mantenimiento Formset  (max 2)
+# ============================================
+
+class _FotoMantenimientoForm(forms.ModelForm):
+    """Single photo upload form used inside the formset below."""
+    class Meta:
+        model = FotoMantenimiento
+        fields = ['foto']
+        widgets = {
+            'foto': forms.ClearableFileInput(attrs={
+                'class': 'form-control foto-mant-input',
+                'accept': 'image/*',
+            }),
+        }
+
+
+FotoMantenimientoFormSet = inlineformset_factory(
+    Mantenimiento,
+    FotoMantenimiento,
+    form=_FotoMantenimientoForm,
+    extra=2,          # show 2 empty slots
+    max_num=2,        # hard cap
+    can_delete=True,
+    validate_max=True,
+)
+

@@ -1,116 +1,745 @@
 {% extends 'tecnica/base_tecnica.html' %}
+{% load static %}
 
-{% block title %}Detalle Mantenimiento - SIMS Técnica{% endblock %}
+{% block title %}Mantenimiento #{{ mantenimiento.id }} — {{ mantenimiento.equipo.nombre }}{% endblock %}
+
+{% block extra_css %}
+<style>
+/* ── Tokens ───────────────────────────────────────────────── */
+:root {
+    --purple:    #5E2D96;
+    --purple-lt: #ede9fe;
+    --blue:      #00A7FF;
+    --green:     #22c55e;
+    --amber:     #f59e0b;
+    --red:       #ef4444;
+    --border:    #e2e8f0;
+    --bg:        #f8fafc;
+    --radius:    12px;
+    --txt:       #1e293b;
+    --hint:      #64748b;
+}
+
+/* ── Page wrap ───────────────────────────────────────────── */
+.det-wrap { max-width: 1020px; margin: 0 auto; padding-bottom: 3rem; }
+
+/* ── Hero status banner ───────────────────────────────────── */
+.hero-banner {
+    border-radius: var(--radius); overflow: hidden;
+    margin-bottom: 1.5rem;
+    /* colour set by inline class below */
+}
+.hero-inner {
+    padding: 1.5rem 2rem;
+    display: flex; align-items: flex-start; justify-content: space-between;
+    flex-wrap: wrap; gap: 1rem;
+}
+.hero-left { flex: 1; min-width: 220px; }
+.hero-subtitle {
+    font-size: .75rem; font-weight: 800; text-transform: uppercase;
+    letter-spacing: .08em; opacity: .7; margin-bottom: .35rem;
+}
+.hero-title {
+    font-size: 1.6rem; font-weight: 900; margin: 0 0 .35rem; line-height: 1.1;
+}
+.hero-equipo { font-size: .95rem; opacity: .85; margin-bottom: .6rem; }
+.hero-right { display: flex; flex-direction: column; align-items: flex-end; gap: .5rem; }
+
+/* Status colours */
+.hero-pendiente  { background: linear-gradient(135deg, #92400e, #f59e0b); color: #fff; }
+.hero-en-curso   { background: linear-gradient(135deg, #1e40af, #3b82f6); color: #fff; }
+.hero-completado { background: linear-gradient(135deg, #14532d, #22c55e); color: #fff; }
+.hero-expirado   { background: linear-gradient(135deg, #4b1a1a, #ef4444); color: #fff; }
+.hero-otro       { background: linear-gradient(135deg, #1e293b, #475569); color: #fff; }
+
+/* ── Progress steps ───────────────────────────────────────── */
+.progress-steps {
+    display: flex; align-items: center;
+    background: #fff; border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 1rem 1.5rem;
+    margin-bottom: 1.5rem; overflow-x: auto; gap: 0;
+}
+.ps-item {
+    display: flex; flex-direction: column; align-items: center;
+    flex: 1; min-width: 90px; position: relative;
+}
+.ps-item:not(:last-child)::after {
+    content: ''; position: absolute; top: 14px; left: calc(50% + 16px);
+    right: calc(-50% + 16px); height: 2px; background: var(--border);
+    z-index: 0;
+}
+.ps-item.done:not(:last-child)::after { background: var(--green); }
+.ps-dot {
+    width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--border);
+    background: #fff; display: flex; align-items: center; justify-content: center;
+    font-size: .7rem; font-weight: 700; z-index: 1;
+    transition: all .2s; color: #94a3b8;
+}
+.ps-item.done  .ps-dot { background: var(--green); border-color: var(--green); color: #fff; }
+.ps-item.active .ps-dot { background: var(--blue);  border-color: var(--blue);  color: #fff; box-shadow: 0 0 0 4px rgba(0,167,255,.18); }
+.ps-label { font-size: .68rem; font-weight: 600; color: var(--hint); margin-top: .35rem; text-align: center; }
+.ps-item.done   .ps-label  { color: var(--green); }
+.ps-item.active .ps-label  { color: var(--blue);  }
+
+/* ── Two-column grid ─────────────────────────────────────── */
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; margin-bottom: 1.25rem; }
+@media(max-width:680px){ .two-col{ grid-template-columns: 1fr; } }
+
+/* ── Info card ───────────────────────────────────────────── */
+.info-card {
+    background: #fff; border: 1px solid var(--border);
+    border-radius: var(--radius); overflow: hidden;
+}
+.info-card-header {
+    background: var(--bg); border-bottom: 1px solid var(--border);
+    padding: .6rem 1rem;
+    display: flex; align-items: center; gap: .5rem;
+    font-size: .72rem; font-weight: 800; text-transform: uppercase;
+    letter-spacing: .06em; color: var(--purple);
+}
+.info-card-header i { font-size: .8rem; }
+.info-card-body { padding: 1rem; }
+
+/* ── KV rows ─────────────────────────────────────────────── */
+.kv-row {
+    display: flex; justify-content: space-between; align-items: baseline;
+    padding: .38rem 0; border-bottom: 1px solid #f1f5f9; gap: .5rem;
+    font-size: .86rem;
+}
+.kv-row:last-child { border-bottom: none; }
+.kv-key { color: var(--hint); flex-shrink: 0; font-weight: 500; }
+.kv-val { color: var(--txt); font-weight: 600; text-align: right; }
+.kv-val.mono { font-family: monospace; }
+
+/* ── Status badge ────────────────────────────────────────── */
+.sbadge {
+    display: inline-flex; align-items: center; gap: .35rem;
+    border-radius: 6px; padding: .25em .65em;
+    font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+}
+.s-pendiente  { background: #fefce8; color: #854d0e; border: 1px solid #fcd34d; }
+.s-en-curso   { background: #eff6ff; color: #1d4ed8; border: 1px solid #93c5fd; }
+.s-completado { background: #f0fdf4; color: #15803d; border: 1px solid #86efac; }
+.s-expirado   { background: #fef2f2; color: #991b1b; border: 1px solid #fca5a5; }
+.s-otro       { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+
+/* ── Technician pill avatars ───────────────────────────────── */
+.tec-list { display: flex; flex-wrap: wrap; gap: .4rem; }
+.tec-pill {
+    display: inline-flex; align-items: center; gap: .4rem;
+    background: var(--purple-lt); color: var(--purple);
+    border: 1px solid #ddd6fe; border-radius: 999px;
+    padding: .28em .65em .28em .35em; font-size: .8rem; font-weight: 600;
+}
+.tec-av {
+    width: 22px; height: 22px; border-radius: 50%;
+    background: linear-gradient(135deg, #5E2D96, #00A7FF);
+    color: #fff; font-size: .6rem; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+}
+.tec-none { color: var(--hint); font-size: .85rem; font-style: italic; }
+
+/* ── Section title ───────────────────────────────────────── */
+.section-title {
+    font-size: .72rem; font-weight: 800; text-transform: uppercase;
+    letter-spacing: .06em; color: var(--purple);
+    margin: 1.5rem 0 .75rem; padding-bottom: .4rem;
+    border-bottom: 2px solid var(--purple-lt);
+    display: flex; align-items: center; gap: .5rem;
+}
+
+/* ── Report text blocks ──────────────────────────────────── */
+.report-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;
+    margin-bottom: 1rem;
+}
+@media(max-width:680px){ .report-grid{ grid-template-columns: 1fr; } }
+.report-grid.full { grid-template-columns: 1fr; }
+
+.rep-block {
+    background: #fff; border: 1px solid var(--border);
+    border-radius: 10px; overflow: hidden;
+}
+.rep-block.empty { opacity: .55; }
+.rep-header {
+    background: var(--bg); border-bottom: 1px solid var(--border);
+    padding: .45rem .85rem; font-size: .72rem; font-weight: 800;
+    text-transform: uppercase; letter-spacing: .05em; color: var(--hint);
+    display: flex; align-items: center; gap: .4rem;
+}
+.rep-body {
+    padding: .85rem; font-size: .875rem; line-height: 1.65;
+    color: var(--txt); white-space: pre-wrap; word-break: break-word;
+    min-height: 56px;
+}
+.rep-empty { color: #94a3b8; font-style: italic; }
+
+/* ── Recepcion tags ──────────────────────────────────────── */
+.recep-tags { display: flex; flex-wrap: wrap; gap: .35rem; }
+.recep-tag {
+    border-radius: 6px; padding: .2em .55em;
+    font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+}
+.rt-FUNCIONAL    { background: #f0fdf4; color: #15803d; border: 1px solid #86efac; }
+.rt-DEFECTUOSO   { background: #fef2f2; color: #991b1b; border: 1px solid #fca5a5; }
+.rt-ALARMAS      { background: #fffbeb; color: #92400e; border: 1px solid #fcd34d; }
+.rt-INTERMITENTE { background: #eff6ff; color: #1d4ed8; border: 1px solid #93c5fd; }
+.rt-default      { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+
+/* ── Locked overlay ─────────────────────────────────────── */
+.locked-bar {
+    background: #f0fdf4; border: 1.5px solid #86efac;
+    border-radius: var(--radius); padding: .8rem 1.1rem;
+    display: flex; align-items: center; gap: .6rem;
+    color: #14532d; font-size: .85rem; margin-bottom: 1.25rem;
+}
+
+/* ── Jefe review panel ────────────────────────────────────── */
+.review-panel {
+    border-radius: var(--radius); overflow: hidden;
+    border: 2px solid #fb923c; margin-top: 1.5rem;
+}
+.review-panel.aprobado {
+    border-color: #86efac;
+}
+.review-panel.rechazado {
+    border-color: #fca5a5;
+}
+.review-header {
+    display: flex; align-items: center; gap: .6rem;
+    padding: .7rem 1.1rem;
+    font-size: .75rem; font-weight: 800; text-transform: uppercase; letter-spacing: .06em;
+}
+.review-header.pending { background: #fff7ed; color: #c2410c; }
+.review-header.aprobado { background: #f0fdf4; color: #15803d; }
+.review-header.rechazado { background: #fef2f2; color: #991b1b; }
+.review-body { padding: 1.1rem; background: #fff; }
+
+.interval-picker {
+    display: flex; align-items: center; gap: .5rem;
+    background: #f8fafc; border: 1px solid var(--border);
+    border-radius: 10px; padding: .6rem .9rem; width: fit-content;
+}
+.interval-picker input[type=range] { width: 140px; accent-color: #5E2D96; }
+.interval-badge {
+    min-width: 80px; text-align: center;
+    background: #ede9fe; color: var(--purple);
+    border-radius: 8px; padding: .3em .75em;
+    font-size: 1rem; font-weight: 800;
+}
+
+/* ── Action toolbar ──────────────────────────────────────── */
+.action-bar {
+    display: flex; justify-content: space-between; align-items: center;
+    flex-wrap: wrap; gap: .75rem;
+    padding-top: 1.25rem; border-top: 1px solid var(--border);
+}
+
+/* ── Photos grid ─────────────────────────────────────────── */
+.foto-gallery {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 1rem;
+}
+.foto-gallery a {
+    display: block;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    transition: transform 0.2s;
+    background: #fff;
+    padding: 0.25rem;
+}
+.foto-gallery a:hover {
+    transform: scale(1.02);
+    border-color: var(--blue);
+}
+.foto-gallery img {
+    width: 100%;
+    height: 150px;
+    object-fit: cover;
+    border-radius: 4px;
+}
+</style>
+{% endblock %}
 
 {% block content %}
-<div class="card">
-    <div class="card-header">
-        <h2 class="card-title">Detalle de Mantenimiento #{{ mantenimiento.id }}</h2>
-        <div>
-            <span class="badge badge-{{ mantenimiento.estado|slugify }}">{{ mantenimiento.get_estado_display }}</span>
-            <a href="{% url 'tecnica:editar_mantenimiento' mantenimiento.pk %}" class="btn btn-primary"
-                style="margin-left: 1rem;">Editar</a>
-        </div>
-    </div>
+<div class="det-wrap">
 
-    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 2rem;">
-        <div>
-            <h3 style="border-bottom: 2px solid #e2e8f0; padding-bottom: 0.5rem;">Información del Equipo</h3>
-            <p><strong>Nombre:</strong> {{ mantenimiento.equipo.nombre }}</p>
-            <p><strong>Marca:</strong> {{ mantenimiento.equipo.marca }}</p>
-            <p><strong>Modelo:</strong> {{ mantenimiento.equipo.modelo }}</p>
-            <p><strong>Serie:</strong> {{ mantenimiento.equipo.serie }}</p>
-            <p><strong>Código:</strong> {{ mantenimiento.equipo.codigo }}</p>
-            <p><strong>Categoría:</strong> {{ mantenimiento.equipo.categoria }}</p>
-            <p><strong>Sub Categoría:</strong> {{ mantenimiento.equipo.sub_categoria }}</p>
-            <p><strong>Ubicación Técnica:</strong> {{ mantenimiento.equipo.ubicacion }}</p>
-            <p><strong>Ciudad:</strong> {{ mantenimiento.equipo.region }}</p>
-            <p><strong>Área:</strong> {{ mantenimiento.equipo.area }}</p>
-            <p><strong>Responsable:</strong> {{ mantenimiento.equipo.responsable }}</p>
-            <p><strong>Estado Equipo:</strong> {{ mantenimiento.equipo.estado_equipo }}</p>
-            <p><strong>Descripción Equipo:</strong> {{ mantenimiento.equipo.descripcion }}</p>
-        </div>
-
-        <div>
-            <h3 style="border-bottom: 2px solid #e2e8f0; padding-bottom: 0.5rem;">Detalles de Asignación</h3>
-            <p><strong>Tipo:</strong> {{ mantenimiento.tipo_mantenimiento }}</p>
-            <p><strong>Asignado por:</strong>
-                {{ mantenimiento.usuario_jefe.first_name }}
-                {{ mantenimiento.usuario_jefe.last_name}}</p>
-            <p><strong>Fecha Asignada:</strong> {{ mantenimiento.fecha_asignada }}</p>
-            <p><strong>Fecha Próxima:</strong> {{ mantenimiento.fecha_proxima }}</p>
-            <p><strong>Fecha Ejecutada:</strong> {{ mantenimiento.fecha_ejecutada }}</p>
-            <p><strong>Hora Inicio:</strong> {{ mantenimiento.hora_inicio }}</p>
-            <p><strong>Hora Fin:</strong> {{ mantenimiento.hora_fin }}</p>
-            <p><strong>Técnicos Asignados:</strong></p>
-            <ul>
-                {% for tec in mantenimiento.tecnicos_asignados.all %}
-                <li>{{ tec.get_full_name|default:tec.username }}</li>
-                {% empty %}
-                <li>Sin asignar</li>
-                {% endfor %}
-            </ul>
-        </div>
-    </div>
-
-    <div style="margin-top: 2rem;">
-        <h3 style="border-bottom: 2px solid #e2e8f0; padding-bottom: 0.5rem;">Reporte Técnico</h3>
-
-        <div style="display: grid; grid-template-columns: 1fr; gap: 1rem;">
-            <div style="background: #f8fafc; padding: 1rem; border-radius: var(--radius);">
-                <strong>Descripción del Mantenimiento:</strong>
-                <p>{{ mantenimiento.descripcion_mantenimiento|default:"-"|linebreaks }}</p>
+{# ── Hero Banner ──────────────────────────────────────────── #}
+<div class="hero-banner
+    {% if mantenimiento.estado == 'PENDIENTE' %}hero-pendiente
+    {% elif mantenimiento.estado == 'EN CURSO' %}hero-en-curso
+    {% elif 'COMPLETADO' in mantenimiento.estado %}hero-completado
+    {% elif 'EXPIRADO' in mantenimiento.estado %}hero-expirado
+    {% else %}hero-otro{% endif %}">
+    <div class="hero-inner">
+        <div class="hero-left">
+            <div class="hero-subtitle">
+                <i class="fas fa-screwdriver-wrench me-1"></i>
+                Mantenimiento {{ mantenimiento.tipo_mantenimiento }} · #{{ mantenimiento.id }}
             </div>
-
-            <div style="background: #f8fafc; padding: 1rem; border-radius: var(--radius);">
-                <strong>Descripción del Funcionamiento:</strong>
-                <p>{{ mantenimiento.descripcion_funcionamiento|default:"-"|linebreaks }}</p>
+            <div class="hero-title">{{ mantenimiento.equipo.nombre }}</div>
+            <div class="hero-equipo">
+                {{ mantenimiento.equipo.marca|default:"" }} {{ mantenimiento.equipo.modelo|default:"" }}
+                {% if mantenimiento.equipo.codigo %} · Cód. {{ mantenimiento.equipo.codigo }}{% endif %}
+                {% if mantenimiento.equipo.serie %} · S/N {{ mantenimiento.equipo.serie }}{% endif %}
             </div>
-
-            <div style="background: #f8fafc; padding: 1rem; border-radius: var(--radius);">
-                <strong>Procedimientos Realizados:</strong>
-                <p>{{ mantenimiento.procedimientos_realizados|default:"-"|linebreaks }}</p>
-            </div>
-
-            <div style="background: #f8fafc; padding: 1rem; border-radius: var(--radius);">
-                <strong>Observaciones:</strong>
-                <p>{{ mantenimiento.observaciones|default:"-"|linebreaks }}</p>
-            </div>
-
-            <div style="background: #f8fafc; padding: 1rem; border-radius: var(--radius);">
-                <strong>Conclusión:</strong>
-                <p>{{ mantenimiento.conclusion|default:"-"|linebreaks }}</p>
-            </div>
-
-            <div style="background: #f8fafc; padding: 1rem; border-radius: var(--radius);">
-                <strong>Resultados:</strong>
-                <p>{{ mantenimiento.resultados|default:"-"|linebreaks }}</p>
-            </div>
-
-            <div style="background: #f8fafc; padding: 1rem; border-radius: var(--radius);">
-                <strong>Equipo, Material e Insumos:</strong>
-                <p>{{ mantenimiento.equipo_material_insumos|default:"-"|linebreaks }}</p>
-            </div>
-
-            <div style="background: #f8fafc; padding: 1rem; border-radius: var(--radius);">
-                <strong>Contador de Horas:</strong>
-                <p>{{ mantenimiento.contador_horas }}</p>
-            </div>
-
-            <div style="background: #f8fafc; padding: 1rem; border-radius: var(--radius);">
-                <strong>Estado Recepción:</strong>
-                <p>{{ mantenimiento.estado_recepcion|default:"-" }}</p>
-            </div>
-
-            <div style="background: #f8fafc; padding: 1rem; border-radius: var(--radius);">
-                <strong>Estado Entrega:</strong>
-                <p>{{ mantenimiento.get_estado_entrega_display|default:"-" }}</p>
+            <div style="display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;font-size:.82rem;opacity:.85;">
+                <span><i class="fas fa-location-dot me-1"></i>{{ mantenimiento.equipo.ubicacion|default:"—" }}</span>
+                <span><i class="fas fa-city me-1"></i>{{ mantenimiento.equipo.region|default:"—" }}</span>
+                <span><i class="fas fa-user-tie me-1"></i>{{ mantenimiento.usuario_jefe.get_full_name|default:mantenimiento.usuario_jefe.username }}</span>
             </div>
         </div>
-    </div>
-
-    <div style="margin-top: 2rem; text-align: right;">
-        <a href="{% url 'tecnica:jefe_dashboard' %}" class="btn btn-secondary">Volver al Dashboard</a>
+        <div class="hero-right">
+            <span class="sbadge
+                {% if mantenimiento.estado == 'PENDIENTE' %}s-pendiente
+                {% elif mantenimiento.estado == 'EN CURSO' %}s-en-curso
+                {% elif 'COMPLETADO' in mantenimiento.estado %}s-completado
+                {% elif 'EXPIRADO' in mantenimiento.estado %}s-expirado
+                {% else %}s-otro{% endif %}">
+                <i class="
+                    {% if mantenimiento.estado == 'PENDIENTE' %}fas fa-clock
+                    {% elif mantenimiento.estado == 'EN CURSO' %}fas fa-spinner fa-spin
+                    {% elif 'COMPLETADO' in mantenimiento.estado %}fas fa-circle-check
+                    {% elif 'EXPIRADO' in mantenimiento.estado %}fas fa-circle-xmark
+                    {% else %}fas fa-circle-info{% endif %}"></i>
+                {{ mantenimiento.get_estado_display|default:mantenimiento.estado }}
+            </span>
+            {% if mantenimiento.is_locked %}
+            <span style="font-size:.72rem;opacity:.8;display:flex;align-items:center;gap:.3rem;">
+                <i class="fas fa-lock"></i> Historial cerrado
+            </span>
+            {% endif %}
+        </div>
     </div>
 </div>
+
+{# ── Progress tracker ─────────────────────────────────────── #}
+<div class="progress-steps">
+    {% comment %}Steps: Creado → Asignado → En Curso → Completado → Revisado{% endcomment %}
+    <div class="ps-item done">
+        <div class="ps-dot"><i class="fas fa-check"></i></div>
+        <div class="ps-label">Creado</div>
+    </div>
+    <div class="ps-item {% if mantenimiento.tecnicos_asignados.exists %}done{% elif mantenimiento.estado == 'PENDIENTE' %}active{% endif %}">
+        <div class="ps-dot">
+            {% if mantenimiento.tecnicos_asignados.exists %}<i class="fas fa-check"></i>{% else %}2{% endif %}
+        </div>
+        <div class="ps-label">Asignado</div>
+    </div>
+    <div class="ps-item {% if 'COMPLETADO' in mantenimiento.estado or mantenimiento.estado == 'EN CURSO' %}{% if 'COMPLETADO' in mantenimiento.estado %}done{% else %}active{% endif %}{% endif %}">
+        <div class="ps-dot">
+            {% if 'COMPLETADO' in mantenimiento.estado %}<i class="fas fa-check"></i>{% else %}3{% endif %}
+        </div>
+        <div class="ps-label">En Curso</div>
+    </div>
+    <div class="ps-item {% if 'COMPLETADO' in mantenimiento.estado %}done{% endif %}">
+        <div class="ps-dot">
+            {% if 'COMPLETADO' in mantenimiento.estado %}<i class="fas fa-check"></i>{% else %}4{% endif %}
+        </div>
+        <div class="ps-label">Completado</div>
+    </div>
+    <div class="ps-item {% if mantenimiento.aprobacion_jefe == 'APROBADO' or mantenimiento.aprobacion_jefe == 'RECHAZADO' %}done{% elif mantenimiento.aprobacion_jefe == 'PENDIENTE_REVISION' %}active{% endif %}">
+        <div class="ps-dot">
+            {% if mantenimiento.aprobacion_jefe == 'APROBADO' %}<i class="fas fa-check"></i>
+            {% elif mantenimiento.aprobacion_jefe == 'RECHAZADO' %}<i class="fas fa-times"></i>
+            {% else %}5{% endif %}
+        </div>
+        <div class="ps-label">Revisión Jefe</div>
+    </div>
+</div>
+
+{# Locked notice #}
+{% if mantenimiento.is_locked %}
+<div class="locked-bar">
+    <i class="fas fa-lock-open" style="color:#16a34a;font-size:1.1rem;"></i>
+    <div>
+        <strong>Reporte cerrado y validado.</strong>
+        Este mantenimiento forma parte del historial inmutable del equipo. No puede modificarse.
+    </div>
+</div>
+{% endif %}
+
+{# ── Top two columns: Equipo + Asignación ─────────────────── #}
+<div class="two-col">
+
+    {# Equipo #}
+    <div class="info-card">
+        <div class="info-card-header">
+            <i class="fas fa-microchip"></i> Equipo
+        </div>
+        <div class="info-card-body">
+            <div class="kv-row"><span class="kv-key">Nombre</span><span class="kv-val">{{ mantenimiento.equipo.nombre }}</span></div>
+            <div class="kv-row"><span class="kv-key">Marca / Modelo</span><span class="kv-val">{{ mantenimiento.equipo.marca|default:"—" }} {{ mantenimiento.equipo.modelo|default:"" }}</span></div>
+            <div class="kv-row"><span class="kv-key">N° de Serie</span><span class="kv-val mono">{{ mantenimiento.equipo.serie|default:"—" }}</span></div>
+            <div class="kv-row"><span class="kv-key">Código interno</span><span class="kv-val mono">{{ mantenimiento.equipo.codigo|default:"—" }}</span></div>
+            <div class="kv-row"><span class="kv-key">Categoría</span><span class="kv-val">{{ mantenimiento.equipo.categoria|default:"—" }}</span></div>
+            <div class="kv-row"><span class="kv-key">Sub categoría</span><span class="kv-val">{{ mantenimiento.equipo.sub_categoria|default:"—" }}</span></div>
+            <div class="kv-row"><span class="kv-key">Ubicación</span><span class="kv-val">{{ mantenimiento.equipo.ubicacion|default:"—" }}</span></div>
+            <div class="kv-row"><span class="kv-key">Ciudad / Región</span><span class="kv-val">{{ mantenimiento.equipo.region|default:"—" }}</span></div>
+            <div class="kv-row"><span class="kv-key">Área</span><span class="kv-val">{{ mantenimiento.equipo.area|default:"—" }}</span></div>
+            <div class="kv-row"><span class="kv-key">Responsable</span><span class="kv-val">{{ mantenimiento.equipo.responsable|default:"—" }}</span></div>
+            <div class="kv-row"><span class="kv-key">Estado equipo</span><span class="kv-val">{{ mantenimiento.equipo.estado_equipo|default:"—" }}</span></div>
+        </div>
+    </div>
+
+    {# Asignación #}
+    <div class="info-card">
+        <div class="info-card-header">
+            <i class="fas fa-calendar-days"></i> Asignación
+        </div>
+        <div class="info-card-body">
+            <div class="kv-row"><span class="kv-key">Tipo</span><span class="kv-val">{{ mantenimiento.tipo_mantenimiento }}</span></div>
+            <div class="kv-row"><span class="kv-key">Asignado por</span><span class="kv-val">{{ mantenimiento.usuario_jefe.get_full_name|default:mantenimiento.usuario_jefe.username }}</span></div>
+            <div class="kv-row">
+                <span class="kv-key">Fecha programada</span>
+                <span class="kv-val">
+                    {% if mantenimiento.fecha_asignada %}
+                        {{ mantenimiento.fecha_asignada|date:"d/m/Y" }}
+                    {% else %}—{% endif %}
+                </span>
+            </div>
+            <div class="kv-row">
+                <span class="kv-key">Fecha ejecutada</span>
+                <span class="kv-val">
+                    {% if mantenimiento.fecha_ejecutada %}
+                        {{ mantenimiento.fecha_ejecutada|date:"d/m/Y" }}
+                    {% else %}<span style="color:#94a3b8;font-style:italic;">Pendiente</span>{% endif %}
+                </span>
+            </div>
+            <div class="kv-row">
+                <span class="kv-key">Próximo mantenimiento</span>
+                <span class="kv-val">
+                    {% if mantenimiento.fecha_proxima %}
+                        {{ mantenimiento.fecha_proxima|date:"d/m/Y" }}
+                    {% else %}—{% endif %}
+                </span>
+            </div>
+            <div class="kv-row">
+                <span class="kv-key">Hora inicio</span>
+                <span class="kv-val mono">{{ mantenimiento.hora_inicio|default:"—" }}</span>
+            </div>
+            <div class="kv-row">
+                <span class="kv-key">Hora fin</span>
+                <span class="kv-val mono">{{ mantenimiento.hora_fin|default:"—" }}</span>
+            </div>
+            <div class="kv-row">
+                <span class="kv-key">Contador H/E</span>
+                <span class="kv-val mono">{{ mantenimiento.contador_horas|default:"—" }}</span>
+            </div>
+
+            {# Technician pills #}
+            <div style="margin-top:.75rem;">
+                <div style="font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#94a3b8;margin-bottom:.45rem;">
+                    Técnicos asignados
+                </div>
+                <div class="tec-list">
+                    {% for tec in mantenimiento.tecnicos_asignados.all %}
+                    {% with name=tec.get_full_name|default:tec.username %}
+                    <div class="tec-pill">
+                        <div class="tec-av">
+                            {% with parts=name.split %}
+                            {% if parts|length >= 2 %}{{ parts.0.0|upper }}{{ parts.1.0|upper }}{% else %}{{ name|slice:":2"|upper }}{% endif %}
+                            {% endwith %}
+                        </div>
+                        {{ name }}
+                    </div>
+                    {% endwith %}
+                    {% empty %}
+                    <span class="tec-none"><i class="fas fa-user-slash me-1"></i>Sin técnico asignado</span>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# ── Estado recepción + entrega inline strip ───────────────── #}
+<div class="info-card mb-3">
+    <div class="info-card-body" style="display:flex;flex-wrap:wrap;gap:1.5rem;padding:.85rem 1rem;">
+        <div style="flex:1;min-width:200px;">
+            <div style="font-size:.7rem;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#94a3b8;margin-bottom:.45rem;">
+                <i class="fas fa-arrow-right-to-bracket me-1"></i>Estado al recibir
+            </div>
+            {% if mantenimiento.estado_recepcion %}
+            <div class="recep-tags">
+                {% for tag in estado_recepcion_tags %}
+                <span class="recep-tag">{{ tag }}</span>
+                {% endfor %}
+            </div>
+            {% else %}
+            <span class="rep-empty">Sin registrar</span>
+            {% endif %}
+        </div>
+        <div style="flex:1;min-width:200px;">
+            <div style="font-size:.7rem;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#94a3b8;margin-bottom:.45rem;">
+                <i class="fas fa-arrow-right-from-bracket me-1"></i>Estado al entregar
+            </div>
+            {% if mantenimiento.estado_entrega %}
+            <span class="sbadge {% if 'FUNCIONAL' in mantenimiento.estado_entrega|upper %}s-completado{% elif 'DEFECTUOSO' in mantenimiento.estado_entrega|upper %}s-expirado{% else %}s-otro{% endif %}">
+                {{ mantenimiento.get_estado_entrega_display|default:mantenimiento.estado_entrega }}
+            </span>
+            {% else %}
+            <span class="rep-empty">Sin registrar</span>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+{# ── Technical report sections ─────────────────────────────── #}
+<div class="section-title">
+    <i class="fas fa-file-lines"></i> Reporte Técnico
+</div>
+
+<div class="report-grid">
+    <div class="rep-block {% if not mantenimiento.descripcion_funcionamiento %}empty{% endif %}">
+        <div class="rep-header"><i class="fas fa-circle-info"></i> Estado inicial / Problema reportado</div>
+        <div class="rep-body">
+            {% if mantenimiento.descripcion_funcionamiento %}
+                {{ mantenimiento.descripcion_funcionamiento }}
+            {% else %}<span class="rep-empty">Sin descripción registrada</span>{% endif %}
+        </div>
+    </div>
+
+    <div class="rep-block {% if not mantenimiento.descripcion_mantenimiento %}empty{% endif %}">
+        <div class="rep-header"><i class="fas fa-wrench"></i> Descripción del mantenimiento</div>
+        <div class="rep-body">
+            {% if mantenimiento.descripcion_mantenimiento %}
+                {{ mantenimiento.descripcion_mantenimiento }}
+            {% else %}<span class="rep-empty">Sin descripción registrada</span>{% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="report-grid full">
+    <div class="rep-block {% if not mantenimiento.procedimientos_realizados %}empty{% endif %}">
+        <div class="rep-header"><i class="fas fa-list-check"></i> Procedimientos realizados</div>
+        <div class="rep-body">
+            {% if mantenimiento.procedimientos_realizados %}
+                {{ mantenimiento.procedimientos_realizados }}
+            {% else %}<span class="rep-empty">Sin registrar</span>{% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="report-grid">
+    <div class="rep-block {% if not mantenimiento.equipo_material_insumos %}empty{% endif %}">
+        <div class="rep-header"><i class="fas fa-toolbox"></i> Materiales e insumos utilizados</div>
+        <div class="rep-body">
+            {% if mantenimiento.equipo_material_insumos %}
+                {{ mantenimiento.equipo_material_insumos }}
+            {% else %}<span class="rep-empty">Sin registrar</span>{% endif %}
+        </div>
+    </div>
+
+    <div class="rep-block {% if not mantenimiento.observaciones %}empty{% endif %}">
+        <div class="rep-header"><i class="fas fa-eye"></i> Observaciones</div>
+        <div class="rep-body">
+            {% if mantenimiento.observaciones %}
+                {{ mantenimiento.observaciones }}
+            {% else %}<span class="rep-empty">Sin observaciones</span>{% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="report-grid full">
+    <div class="rep-block {% if not mantenimiento.conclusion %}empty{% endif %}"
+         style="border-left: 4px solid {% if mantenimiento.conclusion %}#22c55e{% else %}#e2e8f0{% endif %};">
+        <div class="rep-header"><i class="fas fa-flag-checkered"></i> Conclusión</div>
+        <div class="rep-body">
+            {% if mantenimiento.conclusion %}
+                {{ mantenimiento.conclusion }}
+            {% else %}<span class="rep-empty">Sin conclusión registrada</span>{% endif %}
+        </div>
+    </div>
+</div>
+
+{# resultados si existe #}
+{% if mantenimiento.resultados %}
+<div class="report-grid full">
+    <div class="rep-block">
+        <div class="rep-header"><i class="fas fa-chart-bar"></i> Resultados</div>
+        <div class="rep-body">{{ mantenimiento.resultados }}</div>
+    </div>
+</div>
+{% endif %}
+
+{# ── Fotos del Mantenimiento ───────────────────────────────── #}
+{% if mantenimiento.fotos.all %}
+<div class="section-title">
+    <i class="fas fa-camera"></i> Fotos del Mantenimiento
+</div>
+<div class="foto-gallery bg-white p-3 rounded border">
+    {% for fom in mantenimiento.fotos.all %}
+        <a href="{{ fom.foto.url }}" target="_blank" title="Ver foto a tamaño completo">
+            <img src="{{ fom.foto.url }}" alt="Foto del mantenimiento">
+        </a>
+    {% endfor %}
+</div>
+{% endif %}
+
+{# ── Jefe Review Panel ────────────────────────────────────── #}
+{% if mantenimiento.aprobacion_jefe == 'PENDIENTE_REVISION' %}
+<div class="review-panel" id="review-panel">
+    <div class="review-header pending">
+        <i class="fas fa-bell"></i>
+        Revisión Pendiente — Este mantenimiento espera tu revisión
+    </div>
+    <div class="review-body">
+        <form method="post" action="{% url 'tecnica:revisar_mantenimiento' mantenimiento.pk %}" id="review-form">
+            {% csrf_token %}
+            <input type="hidden" name="accion" id="accion-input" value="">
+
+            {# Observaciones #}
+            <div class="mb-3">
+                <label for="obs-jefe" class="form-label fw-bold" style="font-size:.85rem;">
+                    <i class="fas fa-comment-dots me-1" style="color:var(--purple);"></i>
+                    Observaciones del Jefe (opcional)
+                </label>
+                <textarea id="obs-jefe" name="observaciones_jefe" class="form-control"
+                          rows="3" placeholder="Escribe tus observaciones sobre este mantenimiento..."></textarea>
+            </div>
+
+            {# Interval picker — only relevant when approving #}
+            <div class="mb-4" id="interval-section">
+                <label class="form-label fw-bold" style="font-size:.85rem;">
+                    <i class="fas fa-calendar-plus me-1" style="color:var(--purple);"></i>
+                    Intervalo para el próximo mantenimiento preventivo
+                </label>
+                <div class="interval-picker">
+                    <input type="range" id="interval-slider" name="intervalo_meses"
+                           min="1" max="24" value="1">
+                    <div class="interval-badge" id="interval-label">1 mes</div>
+                </div>
+                <small class="text-muted" style="font-size:.78rem;">
+                    El próximo mantenimiento se creará con esta separación desde hoy si apruebas.
+                </small>
+            </div>
+
+            {# Action buttons #}
+            <div class="d-flex gap-2 flex-wrap">
+                <button type="button" class="btn btn-success" id="btn-aprobar"
+                        style="font-weight:700;font-size:.9rem;">
+                    <i class="fas fa-circle-check me-1"></i> Aprobar y Programar Siguiente
+                </button>
+                <button type="button" class="btn btn-danger" id="btn-rechazar"
+                        style="font-weight:700;font-size:.9rem;">
+                    <i class="fas fa-circle-xmark me-1"></i> Rechazar
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% elif mantenimiento.aprobacion_jefe == 'APROBADO' %}
+<div class="review-panel aprobado">
+    <div class="review-header aprobado">
+        <i class="fas fa-circle-check"></i> Mantenimiento Aprobado por el Jefe
+    </div>
+    <div class="review-body">
+        {% if mantenimiento.observaciones_jefe %}
+        <div style="font-size:.87rem;color:#1e293b;margin-bottom:.5rem;">
+            <strong>Observaciones:</strong> {{ mantenimiento.observaciones_jefe }}
+        </div>
+        {% endif %}
+        {% if mantenimiento.intervalo_proximo_meses %}
+        <div style="font-size:.84rem;color:#15803d;">
+            <i class="fas fa-calendar-check me-1"></i>
+            Próximo mantenimiento programado cada
+            <strong>{{ mantenimiento.intervalo_proximo_meses }} mes(es)</strong>.
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+{% elif mantenimiento.aprobacion_jefe == 'RECHAZADO' %}
+<div class="review-panel rechazado">
+    <div class="review-header rechazado">
+        <i class="fas fa-circle-xmark"></i> Mantenimiento Rechazado por el Jefe
+    </div>
+    <div class="review-body">
+        {% if mantenimiento.observaciones_jefe %}
+        <div style="font-size:.87rem;color:#1e293b;">
+            <strong>Observaciones:</strong> {{ mantenimiento.observaciones_jefe }}
+        </div>
+        {% else %}
+        <span style="color:#94a3b8;font-style:italic;font-size:.87rem;">Sin observaciones registradas.</span>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+
+{# ── Action bar ───────────────────────────────────────────── #}
+<div class="action-bar mt-4">
+    <a href="{% url 'tecnica:jefe_dashboard' %}" class="btn btn-secondary">
+        <i class="fas fa-arrow-left me-1"></i> Dashboard
+    </a>
+    <div style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;">
+        {% if 'COMPLETADO' in mantenimiento.estado %}
+        <a href="{% url 'tecnica:exportar_mantenimiento_pdf' mantenimiento.pk %}"
+           class="btn btn-outline-danger" target="_blank" title="Exportar PDF del reporte">
+            <i class="fas fa-file-pdf me-1"></i> Exportar PDF
+        </a>
+        {% endif %}
+        {% if not mantenimiento.is_locked %}
+        <a href="{% url 'tecnica:editar_mantenimiento' mantenimiento.pk %}" class="btn btn-primary">
+            <i class="fas fa-pen-to-square me-1"></i> Editar
+        </a>
+        {% else %}
+        <button class="btn btn-secondary" disabled title="Mantenimiento cerrado">
+            <i class="fas fa-lock me-1"></i> Historial cerrado
+        </button>
+        {% endif %}
+    </div>
+</div>
+
+</div>{# det-wrap #}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Fix recepcion tag classes — trim whitespace from split() results
+document.querySelectorAll('.recep-tag').forEach(t => {
+    t.textContent = t.textContent.trim();
+    const v = t.textContent.toUpperCase();
+    t.className = 'recep-tag rt-' + v;
+});
+
+// ── Review form interactivity ─────────────────────────────────
+(function () {
+    const slider   = document.getElementById('interval-slider');
+    const label    = document.getElementById('interval-label');
+    const accionIn = document.getElementById('accion-input');
+    const form     = document.getElementById('review-form');
+    const btnAp    = document.getElementById('btn-aprobar');
+    const btnRe    = document.getElementById('btn-rechazar');
+
+    if (!slider) return; // only on pending-review pages
+
+    // Live-update slider label
+    slider.addEventListener('input', () => {
+        const v = parseInt(slider.value, 10);
+        label.textContent = v === 1 ? '1 mes' : `${v} meses`;
+    });
+
+    // Approve button
+    btnAp.addEventListener('click', () => {
+        const meses = parseInt(slider.value, 10);
+        const txt = meses === 1 ? '1 mes' : `${meses} meses`;
+        if (confirm(`¿Aprobar este mantenimiento y programar el siguiente en ${txt}?`)) {
+            accionIn.value = 'aprobar';
+            form.submit();
+        }
+    });
+
+    // Reject button
+    btnRe.addEventListener('click', () => {
+        if (confirm('¿Rechazar este mantenimiento? No se programará el siguiente.')) {
+            accionIn.value = 'rechazar';
+            form.submit();
+        }
+    });
+})();
+</script>
 {% endblock %}

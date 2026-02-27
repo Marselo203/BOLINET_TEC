@@ -1,149 +1,431 @@
 {% extends 'tecnica/base_tecnica.html' %}
 {% load static %}
 
-{% block title %}Editar Mantenimiento - SIMS Técnica{% endblock %}
+{% block title %}Editar Mantenimiento #{{ mantenimiento.id }} - SIMS Técnica{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/advanced-select.css' %}">
 <link rel="stylesheet" href="{% static 'css/modal.css' %}">
+<style>
+/* ── Info card ──────────────────────────────────────────────── */
+.mant-banner {
+    background: linear-gradient(135deg, #2d1050, #5E2D96);
+    border-radius: 12px; color: #fff;
+    padding: 1.25rem 1.5rem; margin-bottom: 1.75rem;
+}
+.mant-banner .badge-id {
+    font-size: 1.3rem; font-weight: 800; margin-bottom: .3rem;
+}
+.mant-banner .badge-type {
+    display: inline-block;
+    background: rgba(255,255,255,.18); border-radius: 6px;
+    padding: .15em .55em; font-size: .72rem; font-weight: 700;
+    text-transform: uppercase; letter-spacing: .05em; margin-bottom: .6rem;
+}
+.mant-meta { display: flex; flex-wrap: wrap; gap: .4rem 1.5rem; }
+.mant-meta span { font-size: .82rem; opacity: .85; }
+.mant-meta strong { opacity: 1; }
+
+/* ── Read-only context section ──────────────────────────────── */
+.readonly-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: .75rem; margin-bottom: 1.5rem;
+}
+.ro-field {
+    background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;
+    padding: .65rem .9rem;
+}
+.ro-field .ro-label {
+    font-size: .7rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: .05em; color: #94a3b8; margin-bottom: .2rem;
+}
+.ro-field .ro-val { font-size: .9rem; color: #1e293b; font-weight: 500; }
+
+/* ── Lock badge ─────────────────────────────────────────────── */
+.estado-badge {
+    display: inline-flex; align-items: center; gap: .4rem;
+    border-radius: 6px; padding: .3em .75em;
+    font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+}
+.estado-pendiente  { background: #fefce8; color: #854d0e; border: 1px solid #fcd34d; }
+.estado-en-curso   { background: #eff6ff; color: #1d4ed8; border: 1px solid #93c5fd; }
+.estado-otro       { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+
+/* ── Section title ──────────────────────────────────────────── */
+.edit-section-title {
+    font-size: .8rem; font-weight: 800; text-transform: uppercase;
+    letter-spacing: .06em; color: #5E2D96; margin-bottom: 1rem;
+    padding-bottom: .4rem; border-bottom: 2px solid #ede9fe;
+    display: flex; align-items: center; gap: .5rem;
+}
+
+/* ── Callout warning ────────────────────────────────────────── */
+.callout-amber {
+    border-left: 4px solid #f59e0b; border-radius: 0 8px 8px 0;
+    padding: .65rem .9rem; background: #fffbeb; color: #92400e;
+    font-size: .83rem; margin-bottom: 1.25rem;
+}
+
+/* ── Multi-Tecnico Picker ───────────────────────────────────── */
+.mtec-wrapper { position: relative; }
+.mtec-display {
+    display: flex; align-items: center; justify-content: space-between;
+    border: 1px solid #e2e8f0; border-radius: 8px;
+    padding: .5rem .85rem; background: white; cursor: pointer;
+    user-select: none; transition: border-color .15s, box-shadow .15s; min-height: 42px;
+}
+.mtec-display:hover { border-color: #a78bfa; }
+.mtec-display.open { border-color: #7c3aed; box-shadow: 0 0 0 3px rgba(124,58,237,.12); }
+.mtec-display .mtec-label { color: #94a3b8; font-size: .9rem; }
+.mtec-display .mtec-label.has-items { color: #334155; }
+.mtec-display .mtec-arrow { color: #94a3b8; font-size: .75rem; transition: transform .2s; }
+.mtec-display.open .mtec-arrow { transform: rotate(180deg); }
+
+.mtec-dropdown {
+    position: absolute; top: calc(100% + 4px); left: 0; right: 0;
+    background: white; border: 1px solid #e2e8f0; border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.1); z-index: 999; display: none; overflow: hidden;
+}
+.mtec-dropdown.open { display: block; }
+.mtec-search-row {
+    display: flex; align-items: center; gap: .5rem;
+    padding: .65rem .9rem; border-bottom: 1px solid #f1f5f9; background: #f8fafc;
+}
+.mtec-search-row i { color: #94a3b8; font-size: .85rem; flex-shrink: 0; }
+.mtec-search-row input {
+    border: none; background: transparent; outline: none;
+    width: 100%; font-size: .9rem; color: #334155; font-family: inherit;
+}
+.mtec-search-row input::placeholder { color: #cbd5e1; }
+.mtec-results { max-height: 200px; overflow-y: auto; }
+.mtec-option {
+    display: flex; align-items: center; gap: .75rem;
+    padding: .65rem 1rem; cursor: pointer; transition: background .1s;
+    font-size: .875rem; color: #334155;
+}
+.mtec-option:hover { background: #f1f5f9; }
+.mtec-option.added { opacity: .45; pointer-events: none; }
+.mtec-option .av {
+    width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0;
+    background: linear-gradient(135deg, #5E2D96, #00A7FF);
+    color: #fff; font-size: .7rem; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+}
+.mtec-option .check { margin-left: auto; color: #22c55e; font-size: .8rem; }
+.mtec-status { padding: .9rem 1rem; text-align: center; font-size: .85rem; color: #94a3b8; }
+
+.mtec-pills { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .6rem; }
+.mtec-pill {
+    display: inline-flex; align-items: center; gap: .4rem;
+    background: #ede9fe; color: #5E2D96; border: 1px solid #ddd6fe;
+    border-radius: 999px; padding: .3em .6em .3em .4em;
+    font-size: .8rem; font-weight: 600; animation: popIn .15s ease;
+}
+@keyframes popIn { from{transform:scale(.75);opacity:0} to{transform:scale(1);opacity:1} }
+.mtec-pill .pav {
+    width: 22px; height: 22px; border-radius: 50%;
+    background: linear-gradient(135deg, #5E2D96, #00A7FF);
+    color: #fff; font-size: .65rem; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+}
+.mtec-pill .px {
+    cursor: pointer; width: 18px; height: 18px; border-radius: 50%;
+    background: rgba(94,45,150,.15); border: none; color: #5E2D96;
+    display: flex; align-items: center; justify-content: center;
+    font-size: .68rem; padding: 0; transition: background .15s;
+}
+.mtec-pill .px:hover { background: rgba(94,45,150,.35); }
+.mtec-counter { margin-top: .35rem; font-size: .72rem; color: #94a3b8; }
+</style>
 {% endblock %}
 
 {% block content %}
-<div class="container mt-4">
-    <div class="row justify-content-center">
-        <div class="col-md-10">
-            <div class="card">
-                <div class="card-header d-flex justify-content-between align-items-center">
-                    <h3 class="card-title mb-0">Editar Mantenimiento #{{ mantenimiento.id }}</h3>
-                    <span class="badge bg-secondary">{{ mantenimiento.estado }}</span>
-                </div>
-                <div class="card-body">
-                    <form method="post">
-                        {% csrf_token %}
+<div class="container mt-4" style="max-width:860px;">
 
-                        <!-- Información Principal -->
-                        <h5 class="text-primary mb-3">Información General</h5>
-                        <div class="row">
-                            <div class="col-md-6 mb-3">
-                                <label for="{{ form.estado.id_for_label }}" class="form-label">Estado</label>
-                                {{ form.estado }}
-                            </div>
-                            <div class="col-md-6 mb-3">
-                                <label for="{{ form.tipo_mantenimiento.id_for_label }}" class="form-label">Tipo</label>
-                                {{ form.tipo_mantenimiento }}
-                            </div>
-                        </div>
-
-                        <div class="row">
-                            <div class="col-md-6 mb-3">
-                                <label for="{{ form.fecha_asignada.id_for_label }}" class="form-label">Fecha
-                                    Asignada</label>
-                                {{ form.fecha_asignada }}
-                            </div>
-                            <div class="col-md-6 mb-3">
-                                <label for="{{ form.fecha_ejecutada.id_for_label }}" class="form-label">Fecha
-                                    Ejecutada</label>
-                                {{ form.fecha_ejecutada }}
-                            </div>
-                        </div>
-
-                        <div class="mb-3">
-                            <label for="{{ form.equipo.id_for_label }}" class="form-label">Equipo</label>
-                            {{ form.equipo }}
-                            <div class="form-text">Para cambiar el equipo, use el buscador inteligente.</div>
-                        </div>
-
-                        <!-- Detalles Técnicos -->
-                        <h5 class="text-primary mb-3 mt-4">Detalles y Resultados</h5>
-
-                        <div class="mb-3">
-                            <label for="{{ form.descripcion_funcionamiento.id_for_label }}"
-                                class="form-label">Descripción Inicial</label>
-                            {{ form.descripcion_funcionamiento }}
-                        </div>
-
-                        <div class="mb-3">
-                            <label for="{{ form.descripcion_mantenimiento.id_for_label }}"
-                                class="form-label">Descripción del Mantenimiento</label>
-                            {{ form.descripcion_mantenimiento }}
-                        </div>
-
-                        <div class="mb-3">
-                            <label for="{{ form.equipo_material_insumos.id_for_label }}" class="form-label">Materiales e
-                                Insumos</label>
-                            {{ form.equipo_material_insumos }}
-                        </div>
-
-                        <div class="row">
-                            <div class="col-md-6 mb-3">
-                                <label for="{{ form.hora_inicio.id_for_label }}" class="form-label">Hora Inicio</label>
-                                {{ form.hora_inicio }}
-                            </div>
-                            <div class="col-md-6 mb-3">
-                                <label for="{{ form.hora_fin.id_for_label }}" class="form-label">Hora Fin</label>
-                                {{ form.hora_fin }}
-                            </div>
-                        </div>
-
-                        <div class="row">
-                            <div class="col-md-6 mb-3">
-                                <label for="{{ form.contador_horas.id_for_label }}" class="form-label">Horas
-                                    Totales</label>
-                                {{ form.contador_horas }}
-                            </div>
-                            <div class="col-md-6 mb-3">
-                                <label class="form-label">Estado de Entrega</label>
-                                <div class="form-control" style="height: auto;">
-                                    {{ form.estado_entrega }}
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Firmas y Responsables -->
-                        <h5 class="text-primary mb-3 mt-4">Responsables y Firmas</h5>
-
-                        <div class="row">
-                            <div class="col-md-6 mb-3">
-                                <label for="{{ form.usuario_jefe.id_for_label }}" class="form-label">Jefe
-                                    Responsable</label>
-                                {{ form.usuario_jefe }}
-                            </div>
-                            <div class="col-md-6 mb-3">
-                                <label for="{{ form.firma_tecnico.id_for_label }}" class="form-label">Técnico
-                                    Firmante</label>
-                                {{ form.firma_tecnico }}
-                            </div>
-                        </div>
-
-                        <div class="mb-3 form-check">
-                            {{ form.firmado_por_jefe }}
-                            <label for="{{ form.firmado_por_jefe.id_for_label }}" class="form-check-label">Firmado por
-                                Jefe</label>
-                        </div>
-
-                        <hr class="my-4">
-
-                        <div class="d-flex justify-content-end gap-2">
-                            <a href="{% url 'tecnica:detalle_mantenimiento' mantenimiento.pk %}"
-                                class="btn btn-secondary">Cancelar</a>
-                            <button type="submit" class="btn btn-primary">Guardar Cambios</button>
-                        </div>
-                    </form>
-                </div>
-            </div>
+    {# ── Banner ─────────────────────────────────────────────── #}
+    <div class="mant-banner">
+        <div class="badge-type">{{ mantenimiento.tipo_mantenimiento }}</div>
+        <div class="badge-id">Mantenimiento #{{ mantenimiento.id }}</div>
+        <div class="mant-meta">
+            <span><strong>Equipo:</strong> {{ mantenimiento.equipo.nombre }}</span>
+            <span><strong>Marca/Modelo:</strong> {{ mantenimiento.equipo.marca|default:"—" }} {{ mantenimiento.equipo.modelo|default:"" }}</span>
+            <span><strong>Ubicación:</strong> {{ mantenimiento.equipo.ubicacion.nombre|default:"—" }}</span>
+            <span><strong>Asignado por:</strong> {{ mantenimiento.usuario_jefe.get_full_name|default:mantenimiento.usuario_jefe.username }}</span>
         </div>
     </div>
+
+    <div class="card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h3 class="card-title mb-0">
+                <i class="fas fa-pen-to-square me-2" style="color:#5E2D96"></i>
+                Editar Mantenimiento
+            </h3>
+            {# Status badge #}
+            {% if mantenimiento.estado == 'PENDIENTE' %}
+                <span class="estado-badge estado-pendiente"><i class="fas fa-clock"></i> Pendiente</span>
+            {% elif mantenimiento.estado == 'EN_CURSO' %}
+                <span class="estado-badge estado-en-curso"><i class="fas fa-spinner"></i> En Curso</span>
+            {% else %}
+                <span class="estado-badge estado-otro"><i class="fas fa-lock"></i> {{ mantenimiento.estado }}</span>
+            {% endif %}
+        </div>
+
+        <div class="card-body">
+
+            {# ── Scope callout ───────────────────────────────── #}
+            <div class="callout-amber">
+                <i class="fas fa-triangle-exclamation me-1"></i>
+                <strong>Campos editables limitados.</strong>
+                Para preservar la integridad del reporte técnico, el Jefe solo puede modificar
+                la <strong>fecha programada</strong> y los <strong>técnicos asignados</strong>.
+                El progreso, descripciones y resultados del mantenimiento son exclusivos del técnico.
+            </div>
+
+            {# ── Read-only context ───────────────────────────── #}
+            <div class="edit-section-title">
+                <i class="fas fa-circle-info"></i> Información del mantenimiento (solo lectura)
+            </div>
+            <div class="readonly-grid mb-4">
+                <div class="ro-field">
+                    <div class="ro-label">Tipo</div>
+                    <div class="ro-val">{{ mantenimiento.tipo_mantenimiento }}</div>
+                </div>
+                <div class="ro-field">
+                    <div class="ro-label">Equipo</div>
+                    <div class="ro-val">{{ mantenimiento.equipo.nombre }}</div>
+                </div>
+                <div class="ro-field">
+                    <div class="ro-label">Asignado por</div>
+                    <div class="ro-val">{{ mantenimiento.usuario_jefe.get_full_name|default:mantenimiento.usuario_jefe.username }}</div>
+                </div>
+                <div class="ro-field">
+                    <div class="ro-label">Estado actual</div>
+                    <div class="ro-val">{{ mantenimiento.get_estado_display|default:mantenimiento.estado }}</div>
+                </div>
+                {% if mantenimiento.descripcion_funcionamiento %}
+                <div class="ro-field" style="grid-column: 1 / -1;">
+                    <div class="ro-label">Descripción inicial</div>
+                    <div class="ro-val" style="white-space:pre-wrap;font-size:.83rem;">{{ mantenimiento.descripcion_funcionamiento }}</div>
+                </div>
+                {% endif %}
+            </div>
+
+            {# ── Editable form ───────────────────────────────── #}
+            <form method="post" id="edit-form">
+                {% csrf_token %}
+
+                <div class="edit-section-title">
+                    <i class="fas fa-pen"></i> Campos editables
+                </div>
+
+                {# 1. Fecha ─────────────────────────────────────── #}
+                <div class="mb-4">
+                    <label for="{{ form.fecha_asignada.id_for_label }}" class="form-label fw-semibold">
+                        <i class="fas fa-calendar-days me-1" style="color:#5E2D96"></i>
+                        Fecha Programada
+                        <span style="color:#ef4444">*</span>
+                    </label>
+                    {{ form.fecha_asignada }}
+                    {% if form.fecha_asignada.errors %}
+                    <div class="text-danger small mt-1">
+                        <i class="fas fa-circle-xmark me-1"></i>{{ form.fecha_asignada.errors|join:", " }}
+                    </div>
+                    {% endif %}
+                    <div class="form-text">
+                        <i class="fas fa-circle-info me-1"></i>
+                        Puedes adelantar o postponer la fecha de ejecución del mantenimiento.
+                    </div>
+                </div>
+
+                {# 2. Técnicos multi-picker ────────────────────── #}
+                <div class="mb-4">
+                    <label class="form-label fw-semibold">
+                        <i class="fas fa-users me-1" style="color:#5E2D96"></i>
+                        Técnicos Asignados
+                        <span class="text-muted fw-normal small">(opcional)</span>
+                    </label>
+
+                    {# Hidden native <select> — synced by JS #}
+                    <div style="position:absolute;width:0;height:0;overflow:hidden;opacity:0;pointer-events:none;">
+                        {{ form.tecnicos_asignados }}
+                    </div>
+
+                    {# JSON data from view #}
+                    <script id="tec-data" type="application/json">{{ tecnicos_json|safe }}</script>
+
+                    {# Picker trigger #}
+                    <div class="mtec-wrapper" id="mtec-wrapper">
+                        <div class="mtec-display" id="mtec-display" tabindex="0">
+                            <span class="mtec-label" id="mtec-label">Buscar y seleccionar técnicos…</span>
+                            <span class="mtec-arrow"><i class="fas fa-chevron-down"></i></span>
+                        </div>
+                        <div class="mtec-dropdown" id="mtec-dropdown">
+                            <div class="mtec-search-row">
+                                <i class="fas fa-search"></i>
+                                <input type="text" id="mtec-search"
+                                       placeholder="Nombre, apellido o usuario…"
+                                       autocomplete="off" spellcheck="false">
+                            </div>
+                            <div class="mtec-results" id="mtec-results">
+                                <div class="mtec-status">Escribe para buscar técnicos…</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mtec-pills" id="mtec-pills"></div>
+                    <div class="mtec-counter" id="mtec-counter" style="display:none"></div>
+
+                    {% if form.tecnicos_asignados.errors %}
+                    <div class="text-danger small mt-1">
+                        <i class="fas fa-circle-xmark me-1"></i>{{ form.tecnicos_asignados.errors|join:", " }}
+                    </div>
+                    {% endif %}
+                    <div class="form-text mt-1">
+                        <i class="fas fa-circle-info me-1"></i>
+                        Puedes agregar o quitar técnicos. Los cambios no afectan el progreso ya registrado.
+                    </div>
+                </div>
+
+                <hr class="my-4">
+
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <a href="{% url 'tecnica:detalle_mantenimiento' mantenimiento.pk %}"
+                       class="btn btn-secondary">
+                        <i class="fas fa-arrow-left me-1"></i> Cancelar
+                    </a>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-floppy-disk me-1"></i> Guardar Cambios
+                    </button>
+                </div>
+            </form>
+
+        </div>{# card-body #}
+    </div>{# card #}
 </div>
 {% endblock %}
 
 {% block extra_js %}
 <script src="{% static 'js/advanced-select.js' %}"></script>
 <script>
-    document.addEventListener('DOMContentLoaded', function () {
-        new AdvancedSelect('#id_equipo', {
-            searchUrl: "{% url 'tecnica:equipo_search_ajax' %}",
-            placeholder: "Buscar equipo..."
-        });
+document.addEventListener('DOMContentLoaded', function () {
+
+    // ── Multi-Técnico Picker (same as programar_mantenimiento) ──
+    const SEARCH_URL  = "{% url 'tecnica:tecnico_search_ajax' %}";
+    const nativeSel   = document.getElementById('id_tecnicos_asignados');
+    const display     = document.getElementById('mtec-display');
+    const dropdown    = document.getElementById('mtec-dropdown');
+    const searchInput = document.getElementById('mtec-search');
+    const results     = document.getElementById('mtec-results');
+    const pillsEl     = document.getElementById('mtec-pills');
+    const counterEl   = document.getElementById('mtec-counter');
+    const labelEl     = document.getElementById('mtec-label');
+
+    let chosen   = new Map();
+    let debounce = null;
+    let lastQ    = null;
+    let isOpen   = false;
+
+    function initials(text) {
+        const p = text.replace(/\(.*?\)/g, '').trim().split(/\s+/).filter(Boolean);
+        return p.length >= 2 ? (p[0][0] + p[1][0]).toUpperCase() : text.slice(0, 2).toUpperCase();
+    }
+
+    function open() {
+        isOpen = true; display.classList.add('open'); dropdown.classList.add('open');
+        searchInput.focus();
+        if (lastQ === null) doSearch('');
+    }
+    function close() {
+        isOpen = false; display.classList.remove('open'); dropdown.classList.remove('open');
+        searchInput.value = '';
+    }
+
+    display.addEventListener('click', () => isOpen ? close() : open());
+    display.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); isOpen ? close() : open(); }
+        if (e.key === 'Escape') close();
     });
+    document.addEventListener('click', e => {
+        if (!e.target.closest('#mtec-wrapper')) close();
+    });
+
+    searchInput.addEventListener('input', () => {
+        clearTimeout(debounce);
+        debounce = setTimeout(() => doSearch(searchInput.value.trim()), 280);
+    });
+    searchInput.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+
+    function doSearch(q) {
+        lastQ = q;
+        results.innerHTML = '<div class="mtec-status"><i class="fas fa-spinner fa-spin me-1"></i>Buscando…</div>';
+        fetch(`${SEARCH_URL}?q=${encodeURIComponent(q)}`)
+            .then(r => r.json())
+            .then(data => renderResults(data.results || []))
+            .catch(() => { results.innerHTML = '<div class="mtec-status text-danger">Error al buscar</div>'; });
+    }
+
+    function renderResults(items) {
+        if (!items.length) { results.innerHTML = '<div class="mtec-status">Sin resultados</div>'; return; }
+        results.innerHTML = '';
+        items.forEach(item => {
+            const id  = String(item.id);
+            const sel = chosen.has(id);
+            const div = document.createElement('div');
+            div.className = 'mtec-option' + (sel ? ' added' : '');
+            div.dataset.id = id; div.dataset.text = item.text;
+            div.innerHTML = `<div class="av">${initials(item.text)}</div><span>${item.text}</span>${sel ? '<i class="fas fa-check check"></i>' : ''}`;
+            if (!sel) div.addEventListener('click', () => pick({ id, text: item.text }));
+            results.appendChild(div);
+        });
+    }
+
+    function pick(tec) {
+        if (chosen.has(tec.id)) return;
+        chosen.set(tec.id, tec);
+        const opt = nativeSel?.querySelector(`option[value="${tec.id}"]`);
+        if (opt) opt.selected = true;
+        const pill = document.createElement('div');
+        pill.className = 'mtec-pill'; pill.dataset.id = tec.id;
+        pill.innerHTML = `<div class="pav">${initials(tec.text)}</div><span>${tec.text}</span><button type="button" class="px" title="Quitar"><i class="fas fa-times"></i></button>`;
+        pill.querySelector('.px').addEventListener('click', () => remove(tec.id));
+        pillsEl.appendChild(pill);
+        searchInput.value = '';
+        syncUI(); doSearch('');
+    }
+
+    function remove(id) {
+        chosen.delete(id);
+        const opt = nativeSel?.querySelector(`option[value="${id}"]`);
+        if (opt) opt.selected = false;
+        const p = pillsEl.querySelector(`.mtec-pill[data-id="${id}"]`);
+        if (p) { p.style.cssText = 'transform:scale(0);opacity:0;transition:all .15s ease;'; setTimeout(() => p.remove(), 150); }
+        syncUI();
+        if (isOpen) doSearch(searchInput.value.trim());
+    }
+
+    function syncUI() {
+        const n = chosen.size;
+        if (n === 0) {
+            labelEl.textContent = 'Buscar y seleccionar técnicos…';
+            labelEl.classList.remove('has-items');
+            counterEl.style.display = 'none';
+        } else {
+            labelEl.textContent = `${n} técnico${n !== 1 ? 's' : ''} seleccionado${n !== 1 ? 's' : ''}`;
+            labelEl.classList.add('has-items');
+            counterEl.style.display = ''; counterEl.textContent = 'Haz clic en ✕ para quitar uno';
+        }
+    }
+
+    // ── Pre-load already selected technicians from the native select ──
+    if (nativeSel) {
+        Array.from(nativeSel.options).forEach(opt => {
+            if (opt.selected && opt.value) {
+                pick({ id: String(opt.value), text: opt.textContent.trim() });
+            }
+        });
+    }
+
+    syncUI();
+});
 </script>
 {% endblock %}

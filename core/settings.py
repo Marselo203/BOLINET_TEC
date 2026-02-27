@@ -86,8 +86,12 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "core.middleware.TokenMiddleware",
+    "core.middleware.UnauthorizedRedirectMiddleware",
+    "core.middleware.ForcePasswordChangeMiddleware",  # ← fuerza cambio de contraseña
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "core.middleware.NoCacheMiddleware",   # ← previene cache post-logout
 ]
 
 ROOT_URLCONF = 'core.urls'
@@ -103,6 +107,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "core.context_processors.token_context",
             ]
         },
     },

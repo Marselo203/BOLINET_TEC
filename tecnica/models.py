@@ -1,5 +1,6 @@
 #tecnica/models.py
 from django.db import models
+from django.utils import timezone
 
 class UbicacionTecnica(models.Model):
     nombre = models.CharField(max_length=150)
@@ -25,6 +26,11 @@ class EquipoTecnica(models.Model):
     estado_equipo = models.CharField(max_length=100, blank=True, null=True)
     responsable = models.ForeignKey('core.Responsables', on_delete=models.SET_NULL, null=True, blank=True)
     activo = models.BooleanField(default=True, verbose_name="Activo")
+    foto = models.ImageField(
+        upload_to='equipos/',
+        blank=True, null=True,
+        verbose_name="Foto del equipo",
+    )
 
     def __str__(self):
         return f"{self.nombre} - {self.marca} {self.modelo}"
@@ -56,6 +62,17 @@ class Mantenimiento(models.Model):
     firma_tecnico = models.ForeignKey('auth.User', related_name='firma_tecnico', blank=True, null=True, on_delete=models.SET_NULL)
     firmado_por_jefe = models.BooleanField(default=False)
     resultados = models.TextField(blank=True, null=True)  # Nuevo campo para resultados
+
+    # ---- Campos de historial inmutable ----
+    is_locked = models.BooleanField(default=False, verbose_name="Bloqueado (Historial)")
+    completado_en = models.DateTimeField(null=True, blank=True, verbose_name="Completado en")
+    completado_por = models.ForeignKey(
+        'auth.User',
+        related_name='mantenimientos_completados',
+        null=True, blank=True,
+        on_delete=models.SET_NULL,
+        verbose_name="Completado por"
+    )
     
     # Nuevos campos solicitados
     descripcion_mantenimiento = models.TextField(blank=True, null=True, verbose_name="Descripción del Mantenimiento")
@@ -75,8 +92,37 @@ class Mantenimiento(models.Model):
     ]
     estado_entrega = models.CharField(max_length=20, choices=ESTADO_ENTREGA_CHOICES, default='CON_EXITO', blank=True, null=True)
 
+    # ---- Campos de flujo de aprobación del Jefe ----
+    APROBACION_CHOICES = [
+        ('PENDIENTE_REVISION', 'Pendiente de Revisión'),
+        ('APROBADO',           'Aprobado'),
+        ('RECHAZADO',          'Rechazado'),
+    ]
+    aprobacion_jefe = models.CharField(
+        max_length=20, choices=APROBACION_CHOICES,
+        null=True, blank=True, verbose_name="Aprobación del Jefe"
+    )
+    observaciones_jefe = models.TextField(
+        null=True, blank=True, verbose_name="Observaciones del Jefe"
+    )
+    intervalo_proximo_meses = models.PositiveSmallIntegerField(
+        null=True, blank=True, verbose_name="Intervalo próximo (meses)"
+    )
+
     # Relación de muchos a muchos con los técnicos
     tecnicos_asignados = models.ManyToManyField('auth.User', related_name='mantenimientos_asignados', through='MantenimientoTecnicos')
+
+    def save(self, *args, **kwargs):
+        """
+        Auto-lock when the maintenance reaches a terminal state.
+        Once locked, no further changes are allowed via this model layer.
+        """
+        TERMINAL_STATES = [self.COMPLETADO, self.COMPLETADO_CON_RETRASO, self.EXPIRADO]
+        if not self.is_locked and self.estado in TERMINAL_STATES:
+            self.is_locked = True
+            if not self.completado_en:
+                self.completado_en = timezone.now()
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"Mantenimiento {self.id} - {self.tipo_mantenimiento}"
@@ -102,3 +148,27 @@ class MantenimientoTecnicos(models.Model):
 
     def __str__(self):
         return f"Asignación Técnico {self.tecnico.username} a Mantenimiento {self.mantenimiento.id}"
+
+
+def _mant_foto_path(instance, filename):
+    return f'mantenimientos/{instance.mantenimiento_id}/{filename}'
+
+
+class FotoMantenimiento(models.Model):
+    """
+    Up to 2 optional photos per maintenance report.
+    Files are stored in MEDIA_ROOT/mantenimientos/<mant_id>/.
+    """
+    mantenimiento = models.ForeignKey(
+        Mantenimiento,
+        on_delete=models.CASCADE,
+        related_name='fotos',
+    )
+    foto = models.ImageField(upload_to=_mant_foto_path, verbose_name='Foto')
+    subida_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['subida_en']
+
+    def __str__(self):
+        return f'Foto #{self.pk} — Mantenimiento #{self.mantenimiento_id}'
