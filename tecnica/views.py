@@ -956,3 +956,241 @@ class AsignacionDeleteView(LoginRequiredMixin, RoleRequiredMixin, DeleteView):
     def get(self, request, *args, **kwargs):
         # Allow delete via GET for simplicity in lists (with confirmation JS)
         return self.post(request, *args, **kwargs)
+
+# ============================================
+# Mantenimientos por Técnicos (Correctivos y Programación)
+# ============================================
+
+@role_required(is_tecnico)
+def tecnico_crear_mantenimiento_correctivo(request, pk):
+    logger.info("Entré a la vista tecnico_crear_mantenimiento_correctivo con el usuario %s", request.user)
+    from django.utils import timezone
+    equipo = get_object_or_404(EquipoTecnica, pk=pk)
+    
+    nuevo_mant = Mantenimiento.objects.create(
+        tipo_mantenimiento='CORRECTIVO',
+        estado=Mantenimiento.EN_CURSO,
+        equipo=equipo,
+        usuario_jefe=request.user,  # El técnico actúa como creador
+        fecha_asignada=timezone.now().date(),
+    )
+    # Assign the current technician manually
+    nuevo_mant.tecnicos_asignados.add(request.user)
+    
+    messages.success(request, f'Mantenimiento correctivo iniciado para {equipo.nombre}.')
+    return redirect('tecnica:llenar_mantenimiento', pk=nuevo_mant.pk)
+
+@role_required(is_tecnico)
+def tecnico_programar_mantenimiento(request, pk):
+    logger.info("Entré a la vista tecnico_programar_mantenimiento con el usuario %s", request.user)
+    from .forms import ProgramarMantenimientoTecnicoForm
+    equipo = get_object_or_404(EquipoTecnica, pk=pk)
+    
+    if request.method == 'POST':
+        form = ProgramarMantenimientoTecnicoForm(request.POST)
+        if form.is_valid():
+            mantenimiento = form.save(commit=False)
+            mantenimiento.usuario_jefe = request.user
+            mantenimiento.estado = Mantenimiento.PENDIENTE
+            mantenimiento.save()
+            
+            # Asignar automáticamente al técnico que lo programó
+            mantenimiento.tecnicos_asignados.add(request.user)
+            
+            messages.success(request, f'Mantenimiento programado para {equipo.nombre}.')
+            return redirect('tecnica:tecnico_dashboard')
+    else:
+        # Pre-seleccionar el equipo
+        form = ProgramarMantenimientoTecnicoForm(initial={'equipo': equipo})
+
+    return render(request, 'tecnica/tecnico_programar_mantenimiento.html', {
+        'form': form,
+        'equipo': equipo,
+    })
+
+
+# ============================================
+# Informes de Turno Views
+# ============================================
+from django.urls import reverse_lazy, reverse
+from django.views.generic import ListView, CreateView, UpdateView, DetailView
+from django.db import transaction
+from django.http import HttpResponseRedirect
+from django.contrib import messages
+from .models import (
+    InformeTurno, SenalMonitoreo, DetalleSenal, ProgramaTurno, 
+    ParametroPrograma, DetallePrograma, CargoOperador, 
+    AsignacionOperadorDefault, DetalleOperador
+)
+from .forms import (
+    InformeTurnoCreateForm, InformeTurnoUpdateForm, 
+    DetalleSenalFormSet, DetalleProgramaFormSet, DetalleOperadorFormSet
+)
+
+class InformeTurnoListView(LoginRequiredMixin, ListView):
+    model = InformeTurno
+    template_name = 'tecnica/informes/lista.html'
+    context_object_name = 'informes'
+    paginate_by = 20
+
+    def get_queryset(self):
+        qs = super().get_queryset().select_related('region', 'tecnico').order_by('-fecha', '-created_at')
+        
+        region = self.request.GET.get('region')
+        turno = self.request.GET.get('turno')
+        fecha = self.request.GET.get('fecha')
+        estado = self.request.GET.get('estado')
+        
+        if region:
+            qs = qs.filter(region_id=region)
+        if turno:
+            qs = qs.filter(turno=turno)
+        if fecha:
+            qs = qs.filter(fecha=fecha)
+        if estado == 'completado':
+            qs = qs.filter(completado=True)
+        elif estado == 'proceso':
+            qs = qs.filter(completado=False)
+            
+        return qs
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        from core.models import Regiones
+        context['regiones'] = Regiones.objects.filter(activo=True)
+        from .models import TurnoChoices, ProgramaTurno
+        context['turnos'] = TurnoChoices.choices
+        
+        region_turnos = {}
+        programas = ProgramaTurno.objects.filter(activo=True)
+        for p in programas:
+            if p.region_id not in region_turnos:
+                region_turnos[p.region_id] = set()
+            region_turnos[p.region_id].add(p.turno)
+        
+        context['region_turnos_json'] = json.dumps({k: list(v) for k, v in region_turnos.items()})
+        return context
+
+class InformeTurnoCreateView(LoginRequiredMixin, CreateView):
+    model = InformeTurno
+    form_class = InformeTurnoCreateForm
+    template_name = 'tecnica/informes/crear_informe_step1.html'
+
+    def post(self, request, *args, **kwargs):
+        region_id = request.POST.get('region')
+        turno = request.POST.get('turno')
+        fecha = request.POST.get('fecha')
+        
+        if region_id and turno and fecha:
+            existing = InformeTurno.objects.filter(region_id=region_id, turno=turno, fecha=fecha).first()
+            if existing:
+                messages.warning(request, "Ya existe un informe para esta región y turno en esta fecha. Redirigiendo para su edición.")
+                from django.shortcuts import redirect
+                return redirect('tecnica:informe_editar', pk=existing.pk)
+                
+        return super().post(request, *args, **kwargs)
+
+    def form_valid(self, form):
+        with transaction.atomic():
+            informe = form.save(commit=False)
+            informe.tecnico = self.request.user
+            informe.save()
+
+            senales = SenalMonitoreo.objects.filter(regiones=informe.region, activo=True).order_by('orden')
+            for senal in senales:
+                DetalleSenal.objects.create(informe=informe, senal=senal)
+
+            programas = ProgramaTurno.objects.filter(
+                region=informe.region, turno=informe.turno, activo=True
+            ).order_by('orden')
+            
+            for programa in programas:
+                parametros = ParametroPrograma.objects.filter(programa=programa, activo=True).order_by('parent__orden', 'orden')
+                for param in parametros:
+                    DetallePrograma.objects.create(informe=informe, parametro=param)
+
+            cargos = CargoOperador.objects.filter(region=informe.region, activo=True).order_by('orden')
+            for cargo in cargos:
+                asignacion = AsignacionOperadorDefault.objects.filter(cargo=cargo, turno=informe.turno).first()
+                responsable = asignacion.responsable if asignacion else None
+                DetalleOperador.objects.create(informe=informe, cargo=cargo, responsable=responsable)
+
+        return redirect(f"{reverse_lazy('tecnica:informe_editar', kwargs={'pk': informe.pk})}?new=1")
+
+class InformeTurnoUpdateView(LoginRequiredMixin, UpdateView):
+    model = InformeTurno
+    form_class = InformeTurnoUpdateForm
+    template_name = 'tecnica/informes/crear_informe_step2.html'
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        if not hasattr(self, 'senales_formset'):
+            context['senales_formset'] = DetalleSenalFormSet(instance=self.object)
+            context['programas_formset'] = DetalleProgramaFormSet(instance=self.object)
+            context['operadores_formset'] = DetalleOperadorFormSet(instance=self.object)
+        else:
+            context['senales_formset'] = self.senales_formset
+            context['programas_formset'] = self.programas_formset
+            context['operadores_formset'] = self.operadores_formset
+        return context
+
+    def dispatch(self, request, *args, **kwargs):
+        informe = self.get_object()
+        if informe.completado:
+            messages.error(request, "Este informe ya fue completado y no puede ser editado.")
+            return redirect('tecnica:informe_detalle', pk=informe.pk)
+        if request.user != informe.tecnico and not request.user.is_superuser:
+            messages.error(request, "Solo el creador del informe puede editarlo.")
+            return redirect('tecnica:informe_detalle', pk=informe.pk)
+        return super().dispatch(request, *args, **kwargs)
+
+    def post(self, request, *args, **kwargs):
+        self.object = self.get_object()
+        
+        if 'cancelar_nuevo' in request.POST:
+            self.object.delete()
+            messages.info(request, "Creación de informe cancelada y borrador eliminado.")
+            return redirect('tecnica:informe_list')
+            
+        form_class = self.get_form_class()
+        form = self.get_form(form_class)
+
+        self.senales_formset = DetalleSenalFormSet(request.POST, request.FILES, instance=self.object)
+        self.programas_formset = DetalleProgramaFormSet(request.POST, request.FILES, instance=self.object)
+        self.operadores_formset = DetalleOperadorFormSet(request.POST, request.FILES, instance=self.object)
+
+        if (form.is_valid() and self.senales_formset.is_valid() and 
+            self.programas_formset.is_valid() and self.operadores_formset.is_valid()):
+            return self.form_valid(form)
+        else:
+            if not self.senales_formset.is_valid():
+                messages.error(request, f"Revisa las señales: faltan datos o hay errores.")
+            if not self.programas_formset.is_valid():
+                messages.error(request, f"Revisa los programas: faltan datos o hay errores.")
+            if not self.operadores_formset.is_valid():
+                messages.error(request, f"Revisa los operadores: faltan datos o hay errores.")
+            return self.form_invalid(form)
+
+    def form_valid(self, form):
+        with transaction.atomic():
+            self.object = form.save(commit=False)
+            
+            if 'completar' in self.request.POST:
+                self.object.completado = True
+                
+            self.object.save()
+            self.senales_formset.save()
+            self.programas_formset.save()
+            self.operadores_formset.save()
+            
+            if self.object.completado:
+                messages.success(self.request, "Informe de Turno completado exitosamente.")
+            else:
+                messages.success(self.request, "Informe de Turno guardado parcialmente.")
+                
+            return redirect('tecnica:informe_detalle', pk=self.object.pk)
+
+class InformeTurnoDetailView(LoginRequiredMixin, DetailView):
+    model = InformeTurno
+    template_name = 'tecnica/informes/detalle_informe.html'
+    context_object_name = 'informe'

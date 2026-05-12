@@ -1,160 +1,269 @@
+from django.core.management.base import BaseCommand
+import os
+import sys
 import time
-import subprocess
 import logging
 import requests
+import threading
 from datetime import datetime
-from django.core.management.base import BaseCommand
-from django.conf import settings
 from core.models import TelegramRecipient
 
-logger = logging.getLogger(__name__)
+from selenium import webdriver
+from selenium.webdriver.firefox.options import Options
+from selenium.webdriver.firefox.service import Service
 
-class Command(BaseCommand):
-    help = 'Monitors an RTMP stream and notifies Telegram users on status change'
+# Configuración básica de logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(levelname)s - %(message)s'
+)
 
-    def handle(self, *args, **options):
-        # Configuration
-        RTMP_URL = "rtmp://91.199.82.244/live/3035cea9-80ce-4f04-806f-a0bfb38102ea"
-        STREAM_NAME = "stream_principal"
-        CHECK_INTERVAL = 5
+# Configuración
+STREAM_URL = "https://www.rqp.com.bo/en-vivo/"
+STREAM_NAME = "stream_principal_rqp"
+
+# Configuración de Telegram
+BOT_TOKEN = "8577015564:AAGuXjaXUy2ul8xSpBxzs2_PCDhhp98YHcs"
+
+# Estado global del sistema
+system_status = {
+    "last_check": None,
+    "current_status": None,
+    "last_notification": None,
+    "consecutive_failures": 0,
+    "total_checks": 0,
+    "successful_checks": 0
+}
+
+# Lock para threads
+status_lock = threading.Lock()
+
+def get_active_recipients():
+    """Obtiene la lista de chat_ids activos desde la base de datos"""
+    return list(TelegramRecipient.objects.filter(activo=True).values_list('chat_id', flat=True))
+
+def send_telegram_message(message):
+    """Envía mensaje a todos los destinatarios activos"""
+    chat_ids = get_active_recipients()
+    
+    if not chat_ids:
+        logging.warning("⚠️ No hay destinatarios de Telegram activos configurados.")
+        return False
         
-        system_status = {
-            "is_healthy": None,
-            "consecutive_failures": 0,
-            "last_change": datetime.now(),
-        }
-
-        self.stdout.write(self.style.SUCCESS('🚀 Monitor de RTMP iniciado - Verificando cada 5 segundos'))
-        
-        while True:
-            try:
-                is_healthy, message = self.check_rtmp_stream(RTMP_URL)
+    success_count = 0
+    url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
+    
+    for chat_id in chat_ids:
+        try:
+            payload = {
+                "chat_id": chat_id,
+                "text": message,
+                "parse_mode": "HTML"
+            }
+            
+            response = requests.post(url, json=payload, timeout=10)
+            
+            if response.status_code == 200:
+                logging.info(f"✅ Mensaje enviado a {chat_id}")
+                success_count += 1
+            else:
+                logging.error(f"❌ Error enviando a {chat_id}: {response.status_code} - {response.text}")
                 
-                previous_status = system_status["is_healthy"]
+        except Exception as e:
+            logging.error(f"❌ Excepción enviando a {chat_id}: {str(e)}")
+            
+    return success_count > 0
+
+def setup_firefox_driver():
+    opts = Options()
+    opts.add_argument("--headless")
+    
+    candidatos = [
+        "/snap/firefox/current/usr/lib/firefox/firefox",
+        "/usr/lib/firefox/firefox",
+    ]
+    for p in candidatos:
+        if os.path.isfile(p) and os.access(p, os.X_OK):
+            opts.binary_location = p
+            break
+    
+    gecko_path = "/snap/bin/geckodriver"
+    
+    # Bypass snap restrictions and force headless environment
+    local_tmp = os.path.join(os.path.expanduser("~"), 'scraper_tmp')
+    os.makedirs(local_tmp, exist_ok=True)
+    
+    env = os.environ.copy()
+    env["TMPDIR"] = local_tmp
+    env["HOME"] = os.environ.get("HOME", "/tmp")
+    env["MOZ_HEADLESS"] = "1"
+    env.pop("DISPLAY", None)
+    
+    service = Service(executable_path=gecko_path, env=env)
+    
+    driver = webdriver.Firefox(service=service, options=opts)
+    
+    # Load uBlock Origin
+    ublock_path = "/srv/django/BOLINET_TEC/extensions/ublock.xpi"
+    if os.path.exists(ublock_path):
+        driver.install_addon(os.path.abspath(ublock_path), temporary=True)
+        logging.info("🛡️ uBlock Origin cargado")
+    else:
+        logging.warning("⚠️ No se encontró ublock.xpi en extensions/")
+        
+    return driver
+
+def check_video_stability(driver, last_time=None):
+    js_code = """
+    function findVideo(root) {
+        let video = root.querySelector('video');
+        if (video) return video;
+        let els = root.querySelectorAll('*');
+        for (let el of els) {
+            if (el.shadowRoot) {
+                video = findVideo(el.shadowRoot);
+                if (video) return video;
+            }
+        }
+        return null;
+    }
+    
+    let mux = document.querySelector('mux-video');
+    if (mux && mux.paused) {
+        mux.muted = true;
+        mux.play().catch(e => console.log('Autoplay prevent:', e));
+    }
+    
+    let v = findVideo(document);
+    if (!v) {
+        let slotVideo = document.evaluate('//slot[1]/video', document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+        if (slotVideo) v = slotVideo;
+    }
+    
+    return v ? {
+        paused: v.paused, 
+        readyState: v.readyState, 
+        currentTime: v.currentTime,
+        networkState: v.networkState
+    } : null;
+    """
+    
+    try:
+        res = driver.execute_script(js_code)
+        if not res:
+            return False, "No se encontró el reproductor de video", None
+            
+        current_time = res.get('currentTime', 0)
+        ready_state = res.get('readyState', 0)
+        paused = res.get('paused', True)
+        
+        # readyState >= 3 significa HAVE_FUTURE_DATA o HAVE_ENOUGH_DATA
+        if paused:
+            return False, "Reproductor pausado", current_time
+            
+        if last_time is not None:
+            if current_time <= last_time:
+                return False, f"El stream no avanza (tiempo actual: {current_time:.2f}s)", current_time
+                
+        return True, "Stream activo y avanzando", current_time
+    except Exception as e:
+        return False, f"Error validando reproductor: {str(e)}", None
+
+def monitor_stream():
+    """Función principal de monitoreo"""
+    logging.info("🚀 Monitor Web RTMP iniciado")
+    
+    send_telegram_message(f"🔔 <b>Monitor Web Iniciado</b>\n\nURL: {STREAM_URL}")
+    
+    driver = None
+    try:
+        driver = setup_firefox_driver()
+        driver.set_page_load_timeout(30)
+        driver.get(STREAM_URL)
+        logging.info("🌐 Página cargada, esperando inicialización de reproductor...")
+        time.sleep(15)  # Espera inicial para el reproductor y anuncios
+    except Exception as e:
+        logging.error(f"💥 Fallo al inicializar Selenium: {e}")
+        send_telegram_message("🚨 <b>Error fatal:</b> No se pudo abrir el navegador para monitorear.")
+        return
+
+    last_time_val = None
+
+    while True:
+        try:
+            with status_lock:
+                system_status["total_checks"] += 1
+                system_status["last_check"] = datetime.now().isoformat()
+            
+            is_healthy, message, last_time_val = check_video_stability(driver, last_time_val)
+            
+            with status_lock:
+                previous_status = system_status["current_status"]
+                system_status["current_status"] = is_healthy
                 
                 if is_healthy:
+                    system_status["successful_checks"] += 1
                     system_status["consecutive_failures"] = 0
-                    if previous_status is False:
-                         # RECOVERY
-                        self.handle_recovery(RTMP_URL, STREAM_NAME, system_status["last_change"])
-                        system_status["is_healthy"] = True
-                        system_status["last_change"] = datetime.now()
-                    elif previous_status is None:
-                        system_status["is_healthy"] = True
-                        
-                    # logger.info(f"✅ Stream ACTIVO - {message}") 
-
+                    logging.info(f"✅ ACTIVO - {message}")
                 else:
                     system_status["consecutive_failures"] += 1
-                    # Log every failure
-                    logger.warning(f"❌ Stream INACTIVO - {message}")
-
-                    if previous_status is not False and system_status["consecutive_failures"] >= 1:
-                        # DOWN
-                        self.handle_down(RTMP_URL, STREAM_NAME, message)
-                        system_status["is_healthy"] = False
-                        system_status["last_change"] = datetime.now()
-            
-            except Exception as e:
-                logger.error(f"💥 Error en monitor loop: {str(e)}")
-            
-            time.sleep(CHECK_INTERVAL)
-
-    def check_rtmp_stream(self, rtmp_url):
-        """Verifica usando FFmpeg"""
-        try:
-            cmd = [
-                'ffmpeg',
-                '-i', rtmp_url,
-                '-t', '0.5',
-                '-f', 'null',
-                '-'
-            ]
-            
-            result = subprocess.run(
-                cmd,
-                capture_output=True,
-                timeout=20  # Increased timeout
-            )
-            
-            # Decode with error replacement to avoid crashes
-            stderr = result.stderr.decode('utf-8', errors='replace').lower()
-            
-            success_indicators = [
-                "input #0", "stream #0", "duration: n/a", "audio:", "video:", "press [q] to stop"
-            ]
-            error_indicators = [
-                "cannot open connection", "i/o error", "error opening input",
-                "error number -10049", "connection timed out"
-            ]
-            
-            has_success = any(indicator in stderr for indicator in success_indicators)
-            has_error = any(indicator in stderr for indicator in error_indicators)
-            
-            if has_success and not has_error:
-                return True, "Stream activo"
-            else:
-                return False, f"Stream inactivo: {stderr[:200]}"
+                    logging.warning(f"❌ INACTIVO - {message}")
+                    
+                    # Intentar recargar la página tras 3 fallos consecutivos
+                    if system_status["consecutive_failures"] == 3:
+                        logging.info("🔄 Recargando la página por múltiples fallos...")
+                        driver.get(STREAM_URL)
+                        time.sleep(15)
+                        last_time_val = None
                 
-        except subprocess.TimeoutExpired:
-            return False, "Timeout en verificación RTMP"
-        except Exception as e:
-            return False, f"Error inesperado: {str(e)}"
-
-    def get_recipients(self):
-        return TelegramRecipient.objects.filter(activo=True)
-
-    def send_telegram_message(self, message):
-        token = getattr(settings, 'TELEGRAM_BOT_TOKEN', None)
-        if not token:
-            logger.error("TELEGRAM_BOT_TOKEN not configured in settings")
-            return
-
-        recipients = self.get_recipients()
-        if not recipients.exists():
-            logger.warning("No active Telegram recipients found.")
-            return
-
-        url = f"https://api.telegram.org/bot{token}/sendMessage"
+                # Enviar notificación si el estado cambió a inactivo y hay al menos 2 fallos
+                if (previous_status is not False and not is_healthy and 
+                    system_status["consecutive_failures"] == 2):
+                    
+                    alert_message = (
+                        f"🚨 <b>ALERTA: Stream Caído</b>\n\n"
+                        f"📹 <b>Canal:</b> {STREAM_NAME}\n"
+                        f"🔗 <b>URL:</b> {STREAM_URL}\n"
+                        f"⏰ <b>Hora:</b> {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
+                        f"📊 <b>Detalle:</b> {message}\n\n"
+                        f"⚠️ El video está colgado o hubo un corte."
+                    )
+                    
+                    if send_telegram_message(alert_message):
+                        system_status["last_notification"] = datetime.now().isoformat()
+                        logging.info("📢 Notificación de caída enviada por Telegram")
+                
+                # Enviar notificación de recuperación
+                elif (previous_status is False and is_healthy and 
+                      system_status["consecutive_failures"] == 0):
+                    
+                    recovery_message = (
+                        f"✅ <b>RECUPERACIÓN: Stream Activo</b>\n\n"
+                        f"📹 <b>Canal:</b> {STREAM_NAME}\n"
+                        f"🔗 <b>URL:</b> {STREAM_URL}\n"
+                        f"⏰ <b>Hora:</b> {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
+                        f"📊 <b>Estado:</b> El tiempo de reproducción vuelve a avanzar\n\n"
+                        f"🎉 El stream se ha estabilizado"
+                    )
+                    
+                    if send_telegram_message(recovery_message):
+                        system_status["last_notification"] = datetime.now().isoformat()
+                        logging.info("📢 Notificación de recuperación enviada por Telegram")
         
-        for recipient in recipients:
-            try:
-                payload = {
-                    "chat_id": recipient.chat_id,
-                    "text": message,
-                    "parse_mode": "HTML"
-                }
-                requests.post(url, json=payload, timeout=5)
-            except Exception as e:
-                logger.error(f"Failed to send to {recipient.nombre}: {e}")
+        except Exception as e:
+            logging.error(f"💥 Error en ciclo de monitor_stream: {str(e)}")
+            last_time_val = None
+        
+        # Esperar 5 segundos antes de la siguiente verificación (para ver si avanza el currentTime)
+        time.sleep(5)
 
-    def handle_down(self, url, name, error_msg):
-        msg = (
-            f"🚨 <b>ALERTA: Stream RTMP Caído</b>\n\n"
-            f"📹 <b>Stream:</b> {name}\n"
-            f"🔗 <b>URL:</b> {url}\n"
-            f"⏰ <b>Hora:</b> {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
-            f"📊 <b>Error:</b> {error_msg}\n\n"
-            f"⚠️ Verificar inmediatamente."
-        )
-        self.stdout.write(self.style.ERROR(f"Sending DOWN alert"))
-        self.send_telegram_message(msg)
+class Command(BaseCommand):
+    help = 'Runs the RTMP health monitor using Selenium Web'
 
-    def handle_recovery(self, url, name, downtime_start):
-        duration = datetime.now() - downtime_start
-        # Format duration nice string
-        total_seconds = int(duration.total_seconds())
-        hours, remainder = divmod(total_seconds, 3600)
-        minutes, seconds = divmod(remainder, 60)
-        duration_str = f"{hours}h {minutes}m {seconds}s"
+    def handle(self, *args, **options):
+        self.stdout.write(self.style.SUCCESS("Iniciando monitor web (Firefox)..."))
+        try:
+            monitor_stream()
+        except KeyboardInterrupt:
+            self.stdout.write(self.style.SUCCESS("\nMonitor detenido por el usuario."))
 
-        msg = (
-            f"✅ <b>RECUPERACIÓN: Stream RTMP Activo</b>\n\n"
-            f"📹 <b>Stream:</b> {name}\n"
-            f"🔗 <b>URL:</b> {url}\n"
-            f"⏰ <b>Hora:</b> {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
-            f"⏱ <b>Tiempo caído:</b> {duration_str}\n\n"
-            f"🎉 El stream se ha recuperado"
-        )
-        self.stdout.write(self.style.SUCCESS(f"Sending RECOVERY alert"))
-        self.send_telegram_message(msg)

@@ -84,6 +84,16 @@ class HardBlockError(Exception):
     """Pantalla de bloqueo/captcha duro detectada (o challenge persistente)."""
     pass
 
+class RestartRequiredException(Exception):
+    def __init__(self, c_idx, s_idx, rows_out, done_ok, sims_procesadas, last_err_msg=""):
+        self.c_idx = c_idx
+        self.s_idx = s_idx
+        self.rows_out = rows_out
+        self.done_ok = done_ok
+        self.sims_procesadas = sims_procesadas
+        self.last_err_msg = last_err_msg
+        super().__init__(f"Restart required from account {c_idx}, sim {s_idx} after 3 consecutive errors. Last error: {last_err_msg}")
+
 
 @dataclass
 class WaitError(Exception):
@@ -522,6 +532,7 @@ def _setup_driver(headless: bool = True, visual_mode: bool = False):
     """
     logger.info(f"Setting up Firefox driver. Headless={headless}, VisualMode={visual_mode}")
 
+    vnc_info = None
     display = None
     if visual_mode:
         if not XVFB_AVAILABLE:
@@ -529,10 +540,16 @@ def _setup_driver(headless: bool = True, visual_mode: bool = False):
             visual_mode = False
         else:
             try:
-                display = Display(visible=False, size=(1920, 1080))
+                display = Display(visible=False, size=(1920, 1080), extra_args=['-listen', 'tcp'])
                 display.start()
+                
+                from sims.vnc_utils import start_vnc_for_display
+                d_str = getattr(display, 'new_display_var', None) or getattr(display, 'display', None) or os.environ.get('DISPLAY')
+                vnc_port, ws_port, vnc_procs = start_vnc_for_display(str(d_str))
+                vnc_info = {'ws_port': ws_port, 'procs': vnc_procs}
+                logger.info(f"Xvfb started on DISPLAY={display.display}. VNC ws_port={ws_port}")
+                
                 headless = False
-                logger.info(f"Xvfb started on DISPLAY={display.display}")
             except Exception as e:
                 logger.error(f"Failed to start Xvfb: {e}. Falling back to headless.")
                 display = None
@@ -562,15 +579,59 @@ def _setup_driver(headless: bool = True, visual_mode: bool = False):
     gecko_path = "/snap/bin/geckodriver"
     log_path = "/srv/django/BOLINET_TEC/logs/geckodriver_tigo.log"
 
+    # Define local TMPDIR in HOME to allow Snap Firefox access (it cannot read /srv/...)
+    local_tmp = os.path.join(os.path.expanduser("~"), 'scraper_tmp')
+    os.makedirs(local_tmp, exist_ok=True)
+    
+    import tempfile
+    old_tmpdir = os.environ.get("TMPDIR")
+    os.environ["TMPDIR"] = local_tmp
+    tempfile.tempdir = local_tmp
+
     env = os.environ.copy()
+    env["TMPDIR"] = local_tmp
+    env["HOME"] = os.environ.get("HOME", "/tmp")
+
     if headless:
+        env["MOZ_HEADLESS"] = "1"
         env.pop("DISPLAY", None)
         env.pop("XAUTHORITY", None)
+    else:
+        env.pop("MOZ_HEADLESS", None)
+        if visual_mode and display:
+            d_str = str(display.display)
+            if not d_str.startswith(':'):
+                d_str = ':' + d_str
+            os.environ["DISPLAY"] = f"127.0.0.1{d_str}"
+            env["DISPLAY"] = f"127.0.0.1{d_str}"
 
     service = Service(executable_path=gecko_path, log_output=log_path, env=env)
-    driver = webdriver.Firefox(service=service, options=opts)
+    
+    try:
+        driver = webdriver.Firefox(service=service, options=opts)
+    except Exception as driver_err:
+        log_tail = ""
+        if os.path.exists(log_path):
+            with open(log_path, "r", encoding="utf-8", errors="replace") as f:
+                log_tail = "".join(f.readlines()[-20:])
+                
+        # Restore old tmpdir before crashing
+        if old_tmpdir:
+            os.environ["TMPDIR"] = old_tmpdir
+        else:
+            os.environ.pop("TMPDIR", None)
+            
+        raise Exception(f"{driver_err} | GeckoTail:\n{log_tail}")
+        
     driver.set_page_load_timeout(45)
-    return driver, display
+    
+    # Optional: cleanup or just leave it for the process to exit
+    if old_tmpdir:
+        os.environ["TMPDIR"] = old_tmpdir
+    else:
+        os.environ.pop("TMPDIR", None)
+        
+    return driver, display, vnc_info
 
 
 # =========================
@@ -1051,7 +1112,7 @@ def _process_sim_soft3_then_refresh(
 # =========================
 # Obtain data
 # =========================
-def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None, stream: bool = False) -> List[Dict[str, Any]]:
+def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None, stream: bool = False, resume_state: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
     logger.info("Starting TIGO Scraper (Obtain_Data)")
 
     # ===== Selectores =====
@@ -1065,9 +1126,13 @@ def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None, stream: bool = 
     X_BACK_2 = '/html/body/div[1]/div/main/div/div/div[4]/div[1]/div/div/div/div[1]/div/div/div/div/div/div[1]/div[1]/a'
 
     accounts, total = _accounts_with_tigo_sims()
-    rows_out: List[Dict[str, Any]] = []
-    done_ok = 0
-    sims_procesadas = 0
+    rows_out: List[Dict[str, Any]] = resume_state.get("rows_out", []) if resume_state else []
+    done_ok = resume_state.get("done_ok", 0) if resume_state else 0
+    sims_procesadas = resume_state.get("sims_procesadas", 0) if resume_state else 0
+    
+    start_c_idx = resume_state.get("c_idx", 1) if resume_state else 1
+    start_s_idx = resume_state.get("s_idx", 1) if resume_state else 1
+    consecutive_errors = 0
 
     progress.update(job_id, {"step": "Inicializando…", "progress": 0})
 
@@ -1088,6 +1153,9 @@ def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None, stream: bool = 
 
     # loop cuentas
     for c_idx, cuenta in enumerate(accounts, start=1):
+        if c_idx < start_c_idx:
+            continue
+
         nro = str(cuenta.nro_cuenta)
         step_cuenta = f"Cuenta {nro} ({c_idx}/{accounts.count()})"
         progress.update(job_id, {"step": f"{step_cuenta}: preparando…"})
@@ -1111,16 +1179,25 @@ def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None, stream: bool = 
             )
 
         except Exception as e:
+            consecutive_errors += 1
             capture_screenshot(driver, f"CONTRACT-{nro}", job_id or "unknown")
             art = capture_artifacts(driver, prefix=f"CONTRACT-{nro}")
             logger.exception("Error al preparar cuenta %s: %s | %s", nro, e, art)
+            if consecutive_errors >= 3:
+                raise RestartRequiredException(c_idx, 1, rows_out, done_ok, sims_procesadas, str(e))
             continue
+            
+        consecutive_errors = 0
 
         sims_list = list(_sims_of_account_tigo(cuenta))
         sims_count = len(sims_list)
         progress.update(job_id, {"step": f"{step_cuenta}: {sims_count} SIMs a procesar"})
 
+        sim_start = start_s_idx if c_idx == start_c_idx else 1
         for s_idx, sim in enumerate(sims_list, start=1):
+            if s_idx < sim_start:
+                continue
+
             instancia = (sim.instancia or "").strip()
             step_msg = f"{step_cuenta} → SIM {instancia or '(vacía)'} ({s_idx}/{sims_count})"
             progress.update(job_id, {"step": step_msg})
@@ -1172,8 +1249,10 @@ def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None, stream: bool = 
                     "step": step_msg,
                     "ok": done_ok, "total": total or 1
                 })
+                consecutive_errors = 0
 
             except WaitError as we:
+                consecutive_errors += 1
                 capture_screenshot(driver, f"{we.step}-{instancia}", job_id or "unknown")
                 art = capture_artifacts(driver, prefix=f"{we.step}-{instancia}")
                 logger.exception("WaitError %s en %s | %s", instancia, we, art)
@@ -1185,8 +1264,11 @@ def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None, stream: bool = 
                               "url": driver.current_url, "ready_state": _ready_state(driver),
                               "screenshot": art.get("screenshot", ""), "html": art.get("html", "")}
                 })
+                if consecutive_errors >= 3:
+                     raise RestartRequiredException(c_idx, s_idx + 1, rows_out, done_ok, sims_procesadas, str(we))
 
             except Exception as e:
+                consecutive_errors += 1
                 capture_screenshot(driver, f"GENERIC-{_current_step or 'UNKNOWN'}-{instancia}", job_id or "unknown")
                 art = capture_artifacts(driver, prefix=f"GENERIC-{_current_step or 'UNKNOWN'}-{instancia}")
                 err = f"{e.__class__.__name__}: {str(e) or 'sin detalle'}"
@@ -1200,6 +1282,8 @@ def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None, stream: bool = 
                               "url": driver.current_url, "ready_state": _ready_state(driver),
                               "screenshot": art.get("screenshot", ""), "html": art.get("html", "")}
                 })
+                if consecutive_errors >= 3:
+                     raise RestartRequiredException(c_idx, s_idx + 1, rows_out, done_ok, sims_procesadas, err)
 
         # volver a contrato
         with trace_step("back_to_contract"):
@@ -1230,7 +1314,8 @@ def LOGEO(
     email: Optional[str] = None,
     password: Optional[str] = None,
     headless: bool = True,
-    visual_mode: bool = False
+    visual_mode: bool = False,
+    resume_state: Optional[Dict[str, Any]] = None
 ) -> str:
     logger.info("Starting TIGO Login (LOGEO)")
 
@@ -1249,9 +1334,13 @@ def LOGEO(
 
     driver = None
     display = None
+    vnc_info = None
 
     try:
-        driver, display = _setup_driver(headless=headless, visual_mode=visual_mode)
+        driver, display, vnc_info = _setup_driver(headless=headless, visual_mode=visual_mode)
+        if vnc_info:
+            progress.update(job_id, {"vnc_ws_port": vnc_info['ws_port']})
+            
         progress.update(job_id, {"step": "Abriendo Tigo Business…"})
         driver.get(URL)
 
@@ -1400,7 +1489,7 @@ def LOGEO(
         )
 
         progress.update(job_id, {"step": "Logueo completado ✅"})
-        resultados = Obtain_Data(driver, job_id=job_id)
+        resultados = Obtain_Data(driver, job_id=job_id, resume_state=resume_state)
         payload = {"titulo": "LOGIN_OK", "title": "tigo", "data": resultados}
         return json.dumps(payload, ensure_ascii=False)
 
@@ -1436,10 +1525,24 @@ def run_tigo(
         return "ENV_MISSING"
 
     last_err = None
+    resume_state = None
     for attempt in range(1, max_restarts + 1):
         try:
             progress.update(job_id, {"step": f"Intento {attempt}/{max_restarts}…"})
-            return LOGEO(job_id=job_id, email=email, password=password, headless=headless, visual_mode=visual_mode)
+            return LOGEO(job_id=job_id, email=email, password=password, headless=headless, visual_mode=visual_mode, resume_state=resume_state)
+
+        except RestartRequiredException as e:
+            last_err = e
+            resume_state = {
+                "c_idx": e.c_idx,
+                "s_idx": e.s_idx,
+                "rows_out": e.rows_out,
+                "done_ok": e.done_ok,
+                "sims_procesadas": e.sims_procesadas
+            }
+            progress.update(job_id, {"step": f"Reiniciando navegador tras múltiples errores (Retomando cuenta {e.c_idx}, SIM {e.s_idx})..."})
+            time.sleep(sleep_between)
+            continue
 
         except HardBlockError as e:
             last_err = e

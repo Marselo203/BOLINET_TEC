@@ -83,12 +83,12 @@ def export_to_excel(request):
 
     from datetime import date
     import openpyxl
-    from openpyxl.styles import Alignment, Font, Border, Side
+    from openpyxl.styles import Alignment, Font, Border, Side, PatternFill
     from openpyxl.utils import get_column_letter
-    from openpyxl.styles import Alignment
     from django.http import HttpResponse
     from collections import defaultdict
-    proveedor_str= request.GET.get("proveedor")
+
+    proveedor_str = request.GET.get("proveedor")
     mes_str = request.GET.get("mes")
     region_id = request.GET.get("region")
 
@@ -104,139 +104,300 @@ def export_to_excel(request):
                 return HttpResponse("Mes inválido", status=400)
         except ValueError:
             return HttpResponse("Mes inválido", status=400)
-    
 
-       
-
-    # Obtener el mes en español
     meses_espanol = [
-        "Enero","Febrero","Marzo","Abril","Mayo","Junio",
-        "Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"
+        "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+        "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
     ]
     mes_nombre = meses_espanol[mes - 1]
-    sims_qs = Sims.objects.filter(region_id=region_id)
-    if proveedor_str:  # Filtrar por proveedor si se seleccionó
-        sims_qs = sims_qs.filter(proveedor_id=proveedor_str)
-    # Filtrar SIMs y consumos    
-    consumos = Consumos.objects.select_related("id_sims").filter(fecha__month=mes, id_sims__region_id=region_id)
+
+    # ── Consultas ─────────────────────────────────────────────────
+    sims_qs = Sims.objects.select_related(
+        "proveedor", "region", "id_moch", "id_cam", "id_cel", "id_roumod"
+    ).filter(region_id=region_id)
     if proveedor_str:
-        consumos = consumos.filter(id_sims__proveedor_id=proveedor_str)    
-    anio = consumos.first().fecha.year if consumos.exists() else 2025
+        sims_qs = sims_qs.filter(proveedor_id=proveedor_str)
+
+    consumos_qs = Consumos.objects.select_related("id_sims").filter(
+        fecha__month=mes, id_sims__region_id=region_id
+    )
+    if proveedor_str:
+        consumos_qs = consumos_qs.filter(id_sims__proveedor_id=proveedor_str)
+
+    anio = consumos_qs.first().fecha.year if consumos_qs.exists() else datetime.now().year
     num_dias = calendar.monthrange(anio, mes)[1]
-    # Agrupar consumos por SIM y día
+
+    # Helper: tipo de dispositivo
+    def get_tipo_disp(sim):
+        if sim.id_moch_id:
+            return "Mochila UM"
+        elif sim.id_cam_id:
+            return "Cámara"
+        elif sim.id_cel_id:
+            return "Celular"
+        elif sim.id_roumod_id:
+            return "Roumod"
+        return "No asignado"
+
+    # ── Agrupar consumos por SIM, día y unidad (MB / BS) ─────────
     consumos_grouped = []
     for sim in sims_qs:
-        consumos_sim = consumos.filter(id_sims=sim)  # sim es instancia de Sims
+        consumos_sim = consumos_qs.filter(id_sims=sim)
 
- # sim es instancia de Sims
-
-        day_groups = {}
-        consumos_list = []
-        ilimitado = False
-        unidad = None
-
+        # day_groups: {fecha: {"MB": consumo_obj, "BS": consumo_obj}}
+        day_groups = defaultdict(dict)
         for c in consumos_sim:
-            # Tomar el consumo más reciente por día
-            fecha = c.fecha
-            if fecha not in day_groups or c.hora > day_groups[fecha].hora:
-                day_groups[fecha] = c
+            unidad_key = (c.unidad or "MB").upper()
+            prev = day_groups[c.fecha].get(unidad_key)
+            if prev is None or c.hora > prev.hora:
+                day_groups[c.fecha][unidad_key] = c
 
-            if c.consumo == "ILIMITADO":
-                ilimitado = True
-            else:
-                try:
-                    consumos_list.append(float(c.consumo))
-                    if not unidad:
-                        unidad = c.unidad
-                except ValueError:
-                    consumos_list.append(0)
+        if not day_groups:
+            continue
 
-        # Calcular total consumo
-        total_consumo = "ILIMITADO" if ilimitado else (abs(consumos_list[0] - consumos_list[-1]) if consumos_list else 0)
-        if isinstance(total_consumo, (int, float)):
-            total_consumo = round(total_consumo, 2)
+        # Calcular totales separados por unidad
+        def calc_total(unidad_key):
+            vals = []
+            ilim = False
+            for fecha_data in day_groups.values():
+                c = fecha_data.get(unidad_key)
+                if c:
+                    if c.consumo == "ILIMITADO":
+                        ilim = True
+                    else:
+                        try:
+                            vals.append(float(c.consumo))
+                        except ValueError:
+                            pass
+            if ilim:
+                return "ILIMITADO"
+            if len(vals) >= 2:
+                return round(abs(vals[0] - vals[-1]), 2)
+            if vals:
+                return round(vals[0], 2)
+            return ""
 
-        if day_groups:
-            consumos_grouped.append({
-                "sim": sim,
-                "day_groups": day_groups,
-                "total_consumo": total_consumo,
-                "unidad": unidad if unidad else "No asignado"
-            })
+        consumos_grouped.append({
+            "sim": sim,
+            "day_groups": dict(day_groups),
+            "total_mb": calc_total("MB"),
+            "total_bs": calc_total("BS"),
+            "ubicacion": sim.get_id_disp(),
+            "tipo_disp": get_tipo_disp(sim),
+        })
 
-    # Crear Excel
+    # Ordenar por ubicación, luego por proveedor dentro de cada grupo
+    consumos_grouped.sort(key=lambda x: (
+        x["ubicacion"] or "",
+        x["sim"].proveedor.nombre if x["sim"].proveedor else "",
+        x["sim"].instancia or ""
+    ))
+
+    # ── Crear workbook ────────────────────────────────────────────
     wb = openpyxl.Workbook()
     ws = wb.active
 
-# Obtener la región como instancia
     region_obj = Regiones.objects.filter(region_id=region_id).first()
     region_nombre = region_obj.nombre if region_obj else f"ID {region_id}"
+    ws.title = f"SIMs {region_nombre}"[:31]
 
-# Título
-    ws.title = f"Reportes SIMs - {region_nombre}"
-    ws.merge_cells('A1:L1')
-    ws['A1'] = f"Consumos SIM - {region_nombre} - Mes {mes_nombre}"
-    ws['A1'].alignment = Alignment(horizontal='center', vertical='center')
-    ws['A1'].font = Font(bold=True, size=14)
+    # Estilos
+    thin = Side(style="thin")
+    medium = Side(style="medium")
+    thin_border   = Border(left=thin, right=thin, top=thin, bottom=thin)
+    medium_border = Border(left=medium, right=medium, top=medium, bottom=medium)
 
-    item_counter = 1
+    FILL_TITLE  = PatternFill("solid", fgColor="1F3864")
+    FILL_HEAD1  = PatternFill("solid", fgColor="2E75B6")
+    FILL_HEAD2  = PatternFill("solid", fgColor="4472C4")
+    FILL_HEAD3  = PatternFill("solid", fgColor="D9E1F2")
+    FILL_SEP    = PatternFill("solid", fgColor="E2EFDA")
+    FILL_TOTAL  = PatternFill("solid", fgColor="FFF2CC")
+    FILL_ODD    = PatternFill("solid", fgColor="FFFFFF")
+    FILL_EVEN   = PatternFill("solid", fgColor="EEF4FF")
 
-# Encabezado
-    columns = ["Item","Ubicación", "Instancia", "Plan", "Proveedor"] + [f"{mes_nombre[:3]} {d:02d}" for d in range(1, num_dias + 1)] + ["Total", "Unidad"]
-    ws.append(columns)
+    fw_bold  = Font(bold=True, color="FFFFFF", size=11)
+    fd_bold  = Font(bold=True, color="1F3864", size=10)
+    f_sep    = Font(bold=True, color="375623", size=10)
+    f_normal = Font(size=9)
+    f_total  = Font(bold=True, size=9)
 
-# Aplicar estilo al encabezado
-    header_font = Font(bold=True)
-    thin_border = Border(
-        left=Side(style='thin'),
-        right=Side(style='thin'),
-        top=Side(style='thin'),
-        bottom=Side(style='thin')
-    )
-    for col_num, column_title in enumerate(columns, 1):
-        cell = ws.cell(row=2, column=col_num)  # La fila 2 es el encabezado
-        cell.font = header_font
-        cell.alignment = Alignment(horizontal='center', vertical='center')
-        cell.border = thin_border
+    center = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    left_a = Alignment(horizontal="left",   vertical="center", wrap_text=True)
 
-# Llenar filas
+    # Columnas de información de la SIM
+    INFO_COLS = ["Item", "Ubicación", "Instancia", "Código SIM", "Plan", "Proveedor"]
+    NUM_INFO  = len(INFO_COLS)  # 6
+    total_cols = NUM_INFO + (num_dias * 2) + 2
+    last_col   = get_column_letter(total_cols)
+    total_start = NUM_INFO + (num_dias * 2) + 1
+
+    # ── Fila 1: Título ────────────────────────────────────────────
+    ws.merge_cells(f"A1:{last_col}1")
+    c = ws["A1"]
+    c.value     = f"Reporte de Consumos SIM  |  {region_nombre}  |  {mes_nombre} {anio}"
+    c.font      = Font(bold=True, color="FFFFFF", size=14)
+    c.fill      = FILL_TITLE
+    c.alignment = center
+    ws.row_dimensions[1].height = 28
+
+    # ── Fila 2: Grupos de cabecera ───────────────────────────────
+    ws.merge_cells(f"A2:{get_column_letter(NUM_INFO)}2")
+    c = ws.cell(row=2, column=1, value="Datos de la SIM")
+    c.fill = FILL_HEAD1; c.font = fw_bold; c.alignment = center; c.border = thin_border
+
+    day_start_col = NUM_INFO + 1
+    day_end_col   = NUM_INFO + (num_dias * 2)
+    ws.merge_cells(f"{get_column_letter(day_start_col)}2:{get_column_letter(day_end_col)}2")
+    c = ws.cell(row=2, column=day_start_col,
+                value=f"Consumos por Día — {mes_nombre} {anio}")
+    c.fill = FILL_HEAD1; c.font = fw_bold; c.alignment = center; c.border = thin_border
+
+    ws.merge_cells(f"{get_column_letter(total_start)}2:{get_column_letter(total_start+1)}2")
+    c = ws.cell(row=2, column=total_start, value="Totales del Mes")
+    c.fill = FILL_HEAD1; c.font = fw_bold; c.alignment = center; c.border = thin_border
+    ws.row_dimensions[2].height = 22
+
+    # ── Fila 3: Número de día (merge MB+BS) ─────────────────────
+    for col_i in range(1, NUM_INFO + 1):
+        ws.cell(row=3, column=col_i).fill   = FILL_HEAD2
+        ws.cell(row=3, column=col_i).border = thin_border
+
+    for d in range(1, num_dias + 1):
+        col_mb = NUM_INFO + (d - 1) * 2 + 1
+        col_bs = col_mb + 1
+        ws.merge_cells(f"{get_column_letter(col_mb)}3:{get_column_letter(col_bs)}3")
+        c = ws.cell(row=3, column=col_mb, value=f"{mes_nombre[:3]} {d:02d}")
+        c.fill = FILL_HEAD2; c.font = fw_bold; c.alignment = center; c.border = thin_border
+
+    c = ws.cell(row=3, column=total_start,   value="Total MB")
+    c.fill = FILL_HEAD2; c.font = fw_bold; c.alignment = center; c.border = thin_border
+    c = ws.cell(row=3, column=total_start+1, value="Total BS")
+    c.fill = FILL_HEAD2; c.font = fw_bold; c.alignment = center; c.border = thin_border
+    ws.row_dimensions[3].height = 20
+
+    # ── Fila 4: Sub-cabeceras MB / BS y nombres de info ──────────
+    for col_i, name in enumerate(INFO_COLS, 1):
+        c = ws.cell(row=4, column=col_i, value=name)
+        c.fill = FILL_HEAD3; c.font = fd_bold; c.alignment = center; c.border = thin_border
+
+    for d in range(1, num_dias + 1):
+        col_mb = NUM_INFO + (d - 1) * 2 + 1
+        col_bs = col_mb + 1
+        for col_i, label in [(col_mb, "MB"), (col_bs, "BS")]:
+            c = ws.cell(row=4, column=col_i, value=label)
+            c.fill = FILL_HEAD3; c.font = fd_bold; c.alignment = center; c.border = thin_border
+
+    for col_i, label in [(total_start, "MB"), (total_start+1, "BS")]:
+        c = ws.cell(row=4, column=col_i, value=label)
+        c.fill = FILL_HEAD3; c.font = fd_bold; c.alignment = center; c.border = thin_border
+    ws.row_dimensions[4].height = 18
+
+    # Helper: formatear consumo a máximo 2 decimales
+    def fmt_consumo(raw):
+        if not raw or raw == "ILIMITADO":
+            return raw if raw else ""
+        try:
+            return round(float(raw), 2)
+        except (ValueError, TypeError):
+            return raw
+
+    # ── Filas de datos ────────────────────────────────────────────
+    current_row       = 5
+    item_counter      = 1
+    data_row_idx      = 0
+    current_ubicacion = None
+    ubic_start_row    = None          # fila inicio del grupo de ubicación
+    ubic_merge_ranges = []            # [(start_row, end_row)] para merge col B
+
     for item in consumos_grouped:
-        sim = item["sim"]
-        row = [
-        item_counter,
-        sim.get_id_disp(),
-        sim.instancia,
-        sim.plan,
-        sim.proveedor.nombre if sim.proveedor else "No asignado"
+        sim       = item["sim"]
+        ubicacion = item["ubicacion"]
+
+        # Rastrear rangos de ubicación para merge posterior
+        if ubicacion != current_ubicacion:
+            if current_ubicacion is not None and ubic_start_row is not None:
+                ubic_merge_ranges.append((ubic_start_row, current_row - 1))
+            current_ubicacion = ubicacion
+            ubic_start_row    = current_row
+
+        fill_row = FILL_ODD if data_row_idx % 2 == 0 else FILL_EVEN
+
+        # Datos de la SIM
+        info_vals = [
+            item_counter,
+            ubicacion,
+            sim.instancia or "",
+            sim.sim_codigo or "",
+            sim.plan or "",
+            sim.proveedor.nombre if sim.proveedor else "No asignado",
         ]
+        for col_i, val in enumerate(info_vals, 1):
+            c = ws.cell(row=current_row, column=col_i, value=val)
+            c.fill = fill_row; c.font = f_normal
+            c.alignment = center; c.border = thin_border
+
+        # Columnas de días: MB y BS separadas
         for d in range(1, num_dias + 1):
-            fecha = date(anio, mes, d)
-            c = item["day_groups"].get(fecha)
-            row.append(c.consumo if c else "")
-        row.append(item["total_consumo"])
-        row.append(item["unidad"])
-        ws.append(row)
+            fecha    = date(anio, mes, d)
+            day_data = item["day_groups"].get(fecha, {})
+            col_mb   = NUM_INFO + (d - 1) * 2 + 1
+            col_bs   = col_mb + 1
+
+            for col_i, key in [(col_mb, "MB"), (col_bs, "BS")]:
+                c_obj = day_data.get(key)
+                val   = fmt_consumo(c_obj.consumo) if c_obj else ""
+                c = ws.cell(row=current_row, column=col_i, value=val)
+                c.fill = fill_row; c.font = f_normal
+                c.alignment = center; c.border = thin_border
+
+        # Totales
+        for col_i, val in [(total_start, item["total_mb"]),
+                           (total_start+1, item["total_bs"])]:
+            c = ws.cell(row=current_row, column=col_i, value=fmt_consumo(val))
+            c.fill = FILL_TOTAL; c.font = f_total
+            c.alignment = center; c.border = thin_border
+
+        ws.row_dimensions[current_row].height = 16
+        current_row  += 1
         item_counter += 1
+        data_row_idx += 1
 
-# Aplicar bordes y ajuste automático
-    for row in ws.iter_rows(min_row=3, max_row=ws.max_row, min_col=1, max_col=len(columns)):
-        for cell in row:
-            cell.border = thin_border
-            cell.alignment = Alignment(horizontal='center', vertical='center')
+    # Cerrar último grupo de ubicación
+    if current_ubicacion is not None and ubic_start_row is not None:
+        ubic_merge_ranges.append((ubic_start_row, current_row - 1))
 
-# Ajustar ancho de columna automáticamente
-    for i, col in enumerate(ws.columns, 1):
-        max_length = 0
-        column = get_column_letter(i)
-        for cell in col:
-            if cell.value:
-                max_length = max(max_length, len(str(cell.value)))
-        adjusted_width = (max_length + 2)
-        ws.column_dimensions[column].width = adjusted_width
+    # ── Combinar celdas de Ubicación (columna B) por grupo ────────
+    for r_start, r_end in ubic_merge_ranges:
+        if r_end > r_start:
+            ws.merge_cells(f"B{r_start}:B{r_end}")
+            merged_cell = ws.cell(row=r_start, column=2)
+            merged_cell.alignment = Alignment(
+                horizontal="center", vertical="center", wrap_text=True
+            )
+            merged_cell.fill = FILL_SEP
+            merged_cell.font = f_sep
+            merged_cell.border = medium_border
 
-# Preparar respuesta
-    response = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    response['Content-Disposition'] = f'attachment; filename="reportes_sims_{region_nombre}_{mes_nombre}.xlsx"'
+    # ── Anchos de columna: auto-ajustar al contenido ──────────────
+    for col_cells in ws.columns:
+        max_len = 0
+        col_letter = get_column_letter(col_cells[0].column)
+        for cell in col_cells:
+            if cell.value is not None:
+                max_len = max(max_len, len(str(cell.value)))
+        ws.column_dimensions[col_letter].width = max(max_len + 2, 4)
+
+    # Inmovilizar paneles en fila 5, columna I
+    ws.freeze_panes = "I5"
+
+    # ── Respuesta HTTP ────────────────────────────────────────────
+    response = HttpResponse(
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
+    response["Content-Disposition"] = (
+        f'attachment; filename="reportes_sims_{region_nombre}_{mes_nombre}_{anio}.xlsx"'
+    )
     wb.save(response)
     return response
 def time_to_seconds(t):

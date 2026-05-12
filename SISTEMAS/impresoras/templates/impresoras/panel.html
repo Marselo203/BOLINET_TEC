@@ -1,0 +1,259 @@
+{% extends "base_sistemas.html" %}
+
+{% block title %}Panel de Impresoras{% endblock %}
+
+{% block extra_css %}
+<style>
+    .kpi-card {
+        border-radius: 16px;
+        padding: 1.5rem;
+        transition: all 0.3s ease;
+    }
+    .kpi-card:hover { transform: translateY(-2px); }
+    .kpi-value { font-size: 2rem; font-weight: 800; line-height: 1.2; }
+    .kpi-label { font-size: 0.8rem; text-transform: uppercase; font-weight: 600; letter-spacing: 0.5px; }
+    .nav-pills-custom .nav-link {
+        border-radius: 10px;
+        font-weight: 500;
+        padding: 0.6rem 1.2rem;
+        color: var(--secondary);
+        transition: all 0.2s;
+    }
+    .nav-pills-custom .nav-link.active {
+        background: var(--primary);
+        color: white;
+    }
+    .stock-badge { font-size: 0.85rem; padding: 0.35em 0.75em; border-radius: 8px; font-weight: 600; }
+    .stock-ok { background: #dcfce7; color: #166534; }
+    .stock-low { background: #fef9c3; color: #854d0e; }
+    .stock-out { background: #fee2e2; color: #991b1b; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+    <div>
+        <h1 style="font-size: 1.8rem; font-weight: 800; color: var(--dark);">
+            <i class="fas fa-print me-2" style="color: var(--primary);"></i>
+            Control de Impresoras
+        </h1>
+        <p class="text-muted mb-0">Dashboard de toners, tintas y consumos</p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="{% url 'impresoras:movimiento_entrada' %}" class="btn btn-success shadow-sm">
+            <i class="fas fa-arrow-down me-1"></i> Nueva Entrada
+        </a>
+        <a href="{% url 'impresoras:movimiento_salida' %}" class="btn btn-warning shadow-sm">
+            <i class="fas fa-arrow-up me-1"></i> Nueva Salida
+        </a>
+    </div>
+</div>
+
+<!-- Global Filters -->
+<div class="card shadow-sm border-0 mb-4" style="background: var(--light);">
+    <div class="card-body p-3">
+        <form method="GET" class="row g-2 align-items-center">
+            <div class="col-auto">
+                <span class="text-secondary fw-bold px-2"><i class="fas fa-filter"></i> Filtros:</span>
+            </div>
+            <div class="col-auto">
+                <input type="month" name="mes" class="form-control form-control-sm" value="{{ request.GET.mes }}" title="Filtrar por Mes">
+            </div>
+            <div class="col-auto text-secondary"><small>o Rango:</small></div>
+            <div class="col-auto">
+                <input type="date" name="desde" class="form-control form-control-sm" value="{{ request.GET.desde }}" title="Filtro Desde">
+            </div>
+            <div class="col-auto">
+                <input type="date" name="hasta" class="form-control form-control-sm" value="{{ request.GET.hasta }}" title="Filtro Hasta">
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-sm btn-primary">Aplicar Filtro</button>
+                <a href="{% url 'impresoras:panel' %}" class="btn btn-sm btn-outline-secondary">Limpiar</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- KPI Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="kpi-card shadow-sm" style="background: linear-gradient(135deg, #eff6ff, #dbeafe);">
+            <div class="kpi-label text-primary mb-1"><i class="fas fa-box me-1"></i> Productos</div>
+            <div class="kpi-value text-primary">{{ total_productos }}</div>
+            <small class="text-muted">Toneres/Tintas registrados</small>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="kpi-card shadow-sm" style="background: linear-gradient(135deg, #ecfdf5, #d1fae5);">
+            <div class="kpi-label mb-1" style="color: #059669;"><i class="fas fa-cubes me-1"></i> Stock Total</div>
+            <div class="kpi-value" style="color: #059669;">{{ stock_total }}</div>
+            <small class="text-muted">Unidades disponibles</small>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="kpi-card shadow-sm" style="background: linear-gradient(135deg, #fef9c3, #fde68a);">
+            <div class="kpi-label mb-1" style="color: #92400e;"><i class="fas fa-exclamation-triangle me-1"></i> Stock Bajo</div>
+            <div class="kpi-value" style="color: #92400e;">{{ stock_bajo }}</div>
+            <small class="text-muted">Productos con ≤ 2 und.</small>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="kpi-card shadow-sm" style="background: linear-gradient(135deg, #dcfce7, #bbf7d0);">
+            <div class="kpi-label mb-1" style="color: #166534;"><i class="fas fa-arrow-down me-1"></i> Entradas (Compras)</div>
+            <div class="kpi-value" style="color: #166534;">{{ entradas_periodo }}</div>
+            <small class="text-muted">Unidades importadas</small>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="kpi-card shadow-sm" style="background: linear-gradient(135deg, #fee2e2, #fecaca);">
+            <div class="kpi-label mb-1" style="color: #991b1b;"><i class="fas fa-arrow-up me-1"></i> Salidas (Usos)</div>
+            <div class="kpi-value" style="color: #991b1b;">{{ salidas_periodo }}</div>
+            <small class="text-muted">Consumos realizados</small>
+        </div>
+    </div>
+</div>
+
+<!-- Navigation tabs -->
+<ul class="nav nav-pills-custom mb-4 gap-2 flex-wrap">
+    <li><a href="{% url 'impresoras:movimiento_list' %}" class="nav-link"><i class="fas fa-exchange-alt me-1"></i> Movimientos</a></li>
+    <li><a href="{% url 'impresoras:toner_list' %}" class="nav-link"><i class="fas fa-fill-drip me-1"></i> Toneres/Tintas</a></li>
+    <li><a href="{% url 'impresoras:impresora_list' %}" class="nav-link"><i class="fas fa-print me-1"></i> Impresoras</a></li>
+    <li><a href="{% url 'impresoras:proveedor_list' %}" class="nav-link"><i class="fas fa-truck me-1"></i> Proveedores</a></li>
+</ul>
+
+<!-- Charts Row -->
+<div class="row g-4 mb-4">
+    <!-- Consumo por Mes -->
+    <div class="col-lg-7">
+        <div class="card shadow-sm border-0">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="fas fa-chart-bar me-2 text-primary"></i>Consumo Mensual</span>
+            </div>
+            <div class="card-body">
+                <canvas id="chartMensual" height="250"></canvas>
+            </div>
+        </div>
+    </div>
+    <!-- Consumo por Área -->
+    <div class="col-lg-5">
+        <div class="card shadow-sm border-0">
+            <div class="card-header">
+                <i class="fas fa-chart-pie me-2 text-primary"></i>Consumo por Área
+            </div>
+            <div class="card-body">
+                <canvas id="chartArea" height="250"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Tables Row -->
+<div class="row g-4">
+    <!-- Top Productos -->
+    <div class="col-lg-6">
+        <div class="card shadow-sm border-0">
+            <div class="card-header"><i class="fas fa-trophy me-2 text-warning"></i>Top 5 Productos Más Consumidos</div>
+            <div class="card-body p-0">
+                <table class="table table-hover mb-0">
+                    <thead class="table-light">
+                        <tr><th>Código</th><th>Producto</th><th class="text-end">Consumido</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for p in top_productos %}
+                        <tr>
+                            <td><code>{{ p.producto_codigo }}</code></td>
+                            <td>{{ p.producto_nombre }}</td>
+                            <td class="text-end fw-bold">{{ p.total }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="3" class="text-center text-muted py-3">Sin datos de consumo aún.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <!-- Stock Bajo -->
+    <div class="col-lg-6">
+        <div class="card shadow-sm border-0">
+            <div class="card-header"><i class="fas fa-exclamation-circle me-2 text-danger"></i>Productos con Stock Bajo</div>
+            <div class="card-body p-0">
+                <table class="table table-hover mb-0">
+                    <thead class="table-light">
+                        <tr><th>Código</th><th>Producto</th><th class="text-end">Stock</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for p in productos_bajo_stock %}
+                        <tr>
+                            <td><code>{{ p.codigo }}</code></td>
+                            <td>{{ p.nombre_pro }}</td>
+                            <td class="text-end">
+                                {% if p.cantidad == 0 %}
+                                <span class="stock-badge stock-out">0 - AGOTADO</span>
+                                {% else %}
+                                <span class="stock-badge stock-low">{{ p.cantidad }}</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="3" class="text-center text-muted py-3">Todo el stock está en buen nivel 👍</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+    const mesLabels = {{ consumos_mes_labels|safe }};
+    const mesData = {{ consumos_mes_data|safe }};
+    const areaLabels = {{ consumos_area_labels|safe }};
+    const areaData = {{ consumos_area_data|safe }};
+
+    const colores = ['#0ea5e9','#8b5cf6','#f59e0b','#10b981','#ef4444','#6366f1','#ec4899','#14b8a6','#f97316','#64748b'];
+
+    let chartMensual = new Chart(document.getElementById('chartMensual'), {
+        type: 'bar',
+        data: {
+            labels: mesLabels,
+            datasets: [{
+                label: 'Unidades consumidas',
+                data: mesData,
+                backgroundColor: 'rgba(14, 165, 233, 0.7)',
+                borderColor: '#0ea5e9',
+                borderWidth: 2,
+                borderRadius: 8,
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: { legend: { display: false } },
+            scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+        }
+    });
+
+    let chartArea = new Chart(document.getElementById('chartArea'), {
+        type: 'doughnut',
+        data: {
+            labels: areaLabels,
+            datasets: [{
+                data: areaData,
+                backgroundColor: colores.slice(0, areaLabels.length),
+                borderWidth: 2,
+                borderColor: '#fff',
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                legend: { position: 'bottom', labels: { font: { size: 11 }, padding: 12 } }
+            }
+        }
+    });
+
+</script>
+{% endblock %}

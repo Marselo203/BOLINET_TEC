@@ -252,7 +252,27 @@ class CelularesR(DispositivoTecnica):
     
     def __str__(self):
         return f" {self.marca} {self.nombre} ({self.region})"
+class TelegramRecipient(models.Model):
+    nombre = models.CharField(
+        max_length=100, 
+        help_text="Nombre de la persona o grupo (ej. Soporte Técnico, Juan)"
+    )
+    chat_id = models.CharField(
+        max_length=50, 
+        help_text="ID del chat de Telegram (usa el signo - si es un grupo)"
+    )
+    activo = models.BooleanField(
+        default=True, 
+        help_text="Desmarca esta opción para pausar las alertas a este usuario"
+    )
 
+    class Meta:
+        verbose_name = "Destinatario de Telegram"
+        verbose_name_plural = "Destinatarios de Telegram"
+
+    def __str__(self):
+        estado = "✅" if self.activo else "❌"
+        return f"{estado} {self.nombre} ({self.chat_id})"
 class Sims(AuditFieldsMixin, models.Model):
     id_sims = models.BigAutoField(primary_key=True)
     instancia = models.TextField(unique=True, blank=True, null=True)
@@ -396,12 +416,17 @@ class Responsables(AuditFieldsMixin, models.Model):
     nombre = models.TextField(blank=True, null=True)
     apellido = models.TextField(blank=True, null=True)
     region = models.ForeignKey(Regiones, models.DO_NOTHING, blank=True, null=True)
+    # Nuevos campos
+    cedula = models.CharField(max_length=20, blank=True, null=True)
+    cargo = models.TextField(blank=True, null=True)
+    area = models.TextField(blank=True, null=True)
 
     class Meta:
         db_table = 'responsables'
-    
+        unique_together = [['nombre', 'apellido']]
+
     def __str__(self):
-        return f" {self.nombre} {self.apellido} ({self.region})"
+        return f"{self.nombre} {self.apellido} ({self.region})"
 
 class TarjetaVideo(AuditFieldsMixin, models.Model):
     id_tvideo = models.BigAutoField(primary_key=True)
@@ -652,6 +677,12 @@ class EnDeCoder(TimeStampedSoftDelete):
         return f"Encoder/Decoder {base}".strip()
 
 class Impresora(TimeStampedSoftDelete):
+
+    TIPO_CHOICES = [
+        ("Toner", "Toner"),
+        ("Tinta", "Tinta"),
+    ]
+
     class Meta:
         db_table = 'impresoras'
         constraints = [
@@ -663,21 +694,51 @@ class Impresora(TimeStampedSoftDelete):
         ]
 
     id = models.BigAutoField(primary_key=True)
-    marca = models.TextField(blank=True, null=True)
-    modelo = models.TextField(blank=True, null=True)
-    serie = models.TextField(blank=True, null=True)
-    estado = models.TextField(blank=True, null=True)
-    area = models.ForeignKey(Area, on_delete=models.SET_NULL, null=True, db_column='area_id', related_name='impresoras')
-    region = models.ForeignKey(Regiones, on_delete=models.SET_NULL, null=True, db_column='region_id', related_name='impresoras')
-    responsable = models.ForeignKey(Responsables, on_delete=models.SET_NULL, null=True, db_column='responsable_id', related_name='impresoras')
+    nombre = models.TextField(blank=True, null=True, verbose_name="Nombre")
+    marca = models.TextField(blank=True, null=True, verbose_name="Marca")
+    modelo = models.TextField(blank=True, null=True, verbose_name="Modelo")
+    serie = models.TextField(blank=True, null=True, verbose_name="N° de Serie")
+    tipo = models.TextField(
+        choices=TIPO_CHOICES,
+        blank=True, null=True,
+        verbose_name="Tipo (Toner/Tinta)"
+    )
+    ip = models.GenericIPAddressField(
+        blank=True, null=True,
+        protocol="both",
+        verbose_name="Dirección IP"
+    )
+    estado = models.TextField(blank=True, null=True, verbose_name="Estado")
+    observacion = models.TextField(blank=True, null=True, verbose_name="Observación")
+    disponibilidad = models.BooleanField(default=True, verbose_name="Disponible")
+    descripcion = models.TextField(blank=True, null=True, verbose_name="Descripción general")
+    # --- Asignación general (existente) ---
+    area = models.ForeignKey(Area, on_delete=models.SET_NULL, null=True, blank=True, db_column='area_id', related_name='impresoras', verbose_name="Área (general)")
+    region = models.ForeignKey(Regiones, on_delete=models.SET_NULL, null=True, blank=True, db_column='region_id', related_name='impresoras', verbose_name="Región")
+    responsable = models.ForeignKey(Responsables, on_delete=models.SET_NULL, null=True, blank=True, db_column='responsable_id', related_name='impresoras', verbose_name="Responsable")
+    # --- Nuevos: proveedor y área de impresoras ---
+    proveedor_imp = models.ForeignKey(
+        'impresoras.ProveedorImp',
+        on_delete=models.SET_NULL,
+        null=True, blank=True,
+        db_column='proveedor_imp_id',
+        related_name='impresoras',
+        verbose_name="Proveedor (toners/impresoras)"
+    )
+    toneres_compatibles = models.ManyToManyField(
+        'impresoras.TonerTinta',
+        blank=True,
+        verbose_name="Toneres/Tintas Compatibles",
+        related_name="impresoras_compatibles"
+    )
+    # --- Inventario ---
     foto = models.BinaryField(blank=True, null=True)
-    comprado_en = models.DateField(blank=True, null=True)
-    disponibilidad = models.BooleanField(default=True)
-    descripcion = models.TextField(blank=True, null=True)
-    codigo_qr = models.TextField(blank=True, null=True)
+    comprado_en = models.DateField(blank=True, null=True, verbose_name="Fecha de compra")
+    codigo_qr = models.TextField(blank=True, null=True, verbose_name="Código QR")
 
     def __str__(self):
-        return f"Impresora {self.marca or ''} {self.modelo or ''}".strip()
+        base = self.nombre or f"{self.marca or ''} {self.modelo or ''}".strip()
+        return f"Impresora {base}".strip()
 
 
 

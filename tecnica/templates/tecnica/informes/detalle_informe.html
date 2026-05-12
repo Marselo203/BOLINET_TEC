@@ -1,0 +1,259 @@
+{% extends 'tecnica/base_tecnica.html' %}
+
+{% block title %}Informe de Turno - Técnica{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4" style="max-width: 1200px;">
+    <!-- Acciones de Cabecera -->
+    <div class="d-flex justify-content-between align-items-center mb-4 no-print">
+        <h2 class="mb-0 fw-bold text-primary-custom">
+            <i class="fas fa-file-invoice opacity-75 me-2"></i> Reporte Operativo
+        </h2>
+        <div class="btn-group shadow-sm">
+             <a href="{% url 'tecnica:informe_list' %}" class="btn btn-light border">
+                <i class="fas fa-arrow-left text-muted"></i> Volver
+            </a>
+            <button onclick="window.print()" class="btn btn-primary text-white">
+                <i class="fas fa-print"></i> PDF / Imprimir
+            </button>
+        </div>
+    </div>
+
+    <!-- Contenedor Principal (lo que se imprime) -->
+    <div class="card border-0 shadow form-report-card print-container mx-auto" style="border-radius: 12px; overflow: hidden;">
+        
+        <!-- Cabecera del Reporte -->
+        <div class="report-header position-relative bg-primary-custom text-white p-5 text-center">
+            <div class="position-absolute top-0 start-0 w-100 h-100" style="background: url('https://www.transparenttextures.com/patterns/cubes.png') opacity(0.1);"></div>
+            <h1 class="display-5 fw-bold mb-2 position-relative" style="letter-spacing: 1px; z-index: 1;">
+                INFORME DIARIO
+            </h1>
+            <h4 class="fw-light mb-0 position-relative" style="z-index: 1;">
+                {{ informe.fecha|date:"d DE F DE Y"|upper }}
+            </h4>
+        </div>
+
+        <div class="bg-light border-bottom p-3 text-center mb-4 text-primary-custom d-flex justify-content-center gap-4 fw-bold print-border">
+            <span><i class="fas fa-map-marker-alt opacity-75"></i> Región: {{ informe.region.nombre }}</span>
+            <span><i class="fas fa-clock opacity-75"></i> Turno: {{ informe.get_turno_display }}</span>
+        </div>
+
+        <div class="card-body px-5 pb-5">
+            
+            {% if informe.observaciones_generales %}
+            <div class="mb-4 p-4 bg-light rounded-3 border-start border-4 border-warning print-break-inside-avoid print-border">
+                <h5 class="fw-bold text-dark mb-3"><i class="fas fa-comment-dots text-warning me-2 print-hide"></i> Observaciones Generales</h5>
+                <p class="mb-0 fs-6 text-secondary" style="line-height: 1.6;">{{ informe.observaciones_generales|linebreaksbr }}</p>
+            </div>
+            {% endif %}
+
+            {% if informe.equipos_en_reparacion %}
+            <div class="mb-5 p-4 bg-danger bg-opacity-10 rounded-3 border-start border-4 border-danger print-break-inside-avoid print-border">
+                <h5 class="fw-bold text-danger mb-3"><i class="fas fa-tools me-2 print-hide"></i> Equipos en Reparación</h5>
+                <p class="mb-0 fs-6 text-dark" style="line-height: 1.6;">{{ informe.equipos_en_reparacion|linebreaksbr }}</p>
+            </div>
+            {% endif %}
+
+            <!-- SEÑALES -->
+            <div class="mb-5 print-break-inside-avoid">
+                <h4 class="fw-bold text-primary-custom border-bottom pb-2 mb-4 d-flex align-items-center">
+                    <i class="fas fa-broadcast-tower fa-sm opacity-50 me-2 print-hide"></i> Señales de Monitoreo
+                </h4>
+                <div class="row row-cols-1 row-cols-md-2 g-3">
+                    {% for detalle in informe.detalles_senales.all %}
+                    <div class="col">
+                        <div class="d-flex align-items-center justify-content-between p-3 border rounded-3 bg-white h-100 print-border">
+                            <span class="fw-semibold text-dark">{{ detalle.senal.nombre }}</span>
+                            <div class="text-end ms-3" style="min-width: 140px;">
+                                {% if detalle.estado == 'NORMALIDAD' %}
+                                    <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 print-badge"><i class="fas fa-check-circle print-hide"></i> Con normalidad</span>
+                                {% elif detalle.estado == 'FALLA' %}
+                                    <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 print-badge"><i class="fas fa-times-circle print-hide"></i> Falla</span>
+                                {% elif detalle.estado == 'AUSENCIA' %}
+                                    <span class="badge bg-warning bg-opacity-10 text-dark border border-warning border-opacity-25 print-badge"><i class="fas fa-exclamation-triangle print-hide"></i> Ausencia</span>
+                                {% else %}
+                                    <span class="badge bg-secondary print-badge">-----</span>
+                                {% endif %}
+
+                                {% if detalle.observacion %}
+                                    <div class="mt-1 small text-muted fst-italic"><i class="fas fa-info-circle opacity-50 print-hide"></i> {{ detalle.observacion }}</div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <!-- PROGRAMAS -->
+            <div class="mb-5">
+                {% regroup informe.detalles_programas.all|dictsort:"parametro.programa.orden" by parametro.programa as programas_list %}
+                
+                {% for programa in programas_list %}
+                <div class="mb-4 print-break-inside-avoid">
+                    <h5 class="fw-bold bg-light p-3 rounded-top border text-dark mb-0 d-flex align-items-center print-border">
+                        <i class="fas fa-tv text-primary-custom opacity-75 me-2 print-hide"></i> {{ programa.grouper.nombre|upper }}
+                    </h5>
+                    <div class="border border-top-0 rounded-bottom p-0 overflow-hidden print-border">
+                        <table class="table table-hover mb-0">
+                            <tbody>
+                            {% for detalle in programa.list %}
+                                <tr>
+                                    <td class="{% if detalle.parametro.parent %}ps-5 border-start border-3 border-light{% else %}ps-4 fw-semibold{% endif %} align-middle" style="width: 45%;">
+                                        {% if detalle.parametro.parent %}
+                                            <i class="fas fa-level-up-alt fa-rotate-90 text-muted opacity-50 ms-2 me-2 print-hide"></i>
+                                        {% endif %}
+                                        {{ detalle.parametro.nombre }}
+                                    </td>
+                                    
+                                    <td class="align-middle" style="width: 25%;">
+                                        {% if detalle.estado == 'NORMALIDAD' %}
+                                            <span class="text-success fw-semibold print-badge"><i class="fas fa-check fa-sm print-hide me-1"></i> Con normalidad</span>
+                                        {% elif detalle.estado == 'FALLA' %}
+                                            <span class="text-danger fw-bold print-badge"><i class="fas fa-times fa-sm print-hide me-1"></i> Falla</span>
+                                        {% elif detalle.estado == 'AUSENCIA' %}
+                                            <span class="text-warning text-dark fw-semibold print-badge"><i class="fas fa-minus fa-sm print-hide me-1"></i> Ausente/No hubo</span>
+                                        {% else %}
+                                            <span class="text-muted print-badge">-----</span>
+                                        {% endif %}
+                                    </td>
+
+                                    <td class="text-muted small align-middle fst-italic">
+                                        {% if detalle.observacion %}
+                                            {{ detalle.observacion }}
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+
+            <!-- OPERADORES -->
+            <div class="mb-5 print-break-inside-avoid">
+                <h4 class="fw-bold text-primary-custom border-bottom pb-2 mb-4 d-flex align-items-center">
+                    <i class="fas fa-users-cog fa-sm opacity-50 me-2 print-hide"></i> Operadores en Turno
+                </h4>
+                <div class="table-responsive border rounded-3 overflow-hidden print-border">
+                    <table class="table table-striped table-hover mb-0 align-middle">
+                        <thead class="table-light">
+                            <tr>
+                                <th class="ps-4">Cargo</th>
+                                <th>Responsable</th>
+                                <th>Estado</th>
+                                <th>Observación</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for detalle in informe.detalles_operadores.all %}
+                            <tr>
+                                <td class="ps-4 fw-semibold text-dark" style="width: 30%;">{{ detalle.cargo.nombre }}</td>
+                                <td style="width: 30%;">
+                                    {% if detalle.responsable %}
+                                        <div class="d-flex align-items-center">
+                                            <div class="bg-primary text-white rounded-circle d-inline-flex justify-content-center align-items-center me-2 print-hide" style="width: 24px; height: 24px; font-size: 10px;">
+                                                {{ detalle.responsable.nombre|make_list|first|upper }}
+                                            </div>
+                                            <span>{{ detalle.responsable.nombre }} {{ detalle.responsable.apellido }}</span>
+                                        </div>
+                                    {% else %}
+                                        <span class="text-muted fst-italic">Sin asignar</span>
+                                    {% endif %}
+                                </td>
+                                <td style="width: 15%;">
+                                    {% if detalle.estado == 'NORMALIDAD' %}
+                                        <span class="badge bg-success bg-opacity-75 print-badge">Normal</span>
+                                    {% elif detalle.estado == 'FALLA' %}
+                                        <span class="badge bg-danger print-badge">Remplazo/Otro</span>
+                                    {% elif detalle.estado == 'AUSENCIA' %}
+                                        <span class="badge bg-warning text-dark print-badge">Ausente</span>
+                                    {% else %}
+                                        <span class="badge bg-secondary print-badge">-</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-muted small fst-italic">{{ detalle.observacion }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="mt-5 pt-4 text-center print-break-inside-avoid">
+                <div class="d-inline-block px-5 border-top border-2 pt-3" style="border-color: #ddd !important;">
+                    <p class="fw-bold fs-5 mb-0 text-dark">{{ informe.tecnico.get_full_name|default:informe.tecnico.username }}</p>
+                    <p class="text-primary-custom text-uppercase small fw-semibold tracking-wide" style="letter-spacing: 1px;">Técnico Bolivisión</p>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+<style>
+/* Estilos extra para personalización */
+.text-primary-custom { color: var(--primary); }
+.bg-primary-custom { background-color: var(--primary); }
+
+@media print {
+    body {
+        background-color: white !important;
+    }
+    body * {
+        visibility: hidden;
+    }
+    .print-container, .print-container * {
+        visibility: visible;
+    }
+    .print-container {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        max-width: 100%;
+        margin: 0 !important;
+        box-shadow: none !important;
+        border: none !important;
+    }
+    
+    .no-print, .print-hide { 
+        display: none !important; 
+    }
+    
+    .print-break-inside-avoid {
+        page-break-inside: avoid;
+    }
+
+    .report-header {
+        color: #000 !important;
+        background: transparent !important;
+        border-bottom: 2px solid #000;
+        padding-top: 0 !important;
+        padding-bottom: 20px !important;
+    }
+
+    .report-header h1, .report-header h4 {
+        color: #000 !important;
+    }
+    
+    .report-header .position-absolute {
+        display: none !important;
+    }
+
+    .print-badge {
+        color: #000 !important;
+        background: transparent !important;
+        border: none !important;
+        font-weight: bold !important;
+        padding: 0 !important;
+    }
+
+    .print-border {
+        border-color: #000 !important;
+    }
+}
+</style>
+{% endblock %}

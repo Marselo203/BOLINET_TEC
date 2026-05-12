@@ -1,6 +1,10 @@
 # tecnica/admin.py
 from django.contrib import admin
-from tecnica.models import UbicacionTecnica, EquipoTecnica, Mantenimiento, MantenimientoTecnicos
+from tecnica.models import (
+    UbicacionTecnica, EquipoTecnica, Mantenimiento, MantenimientoTecnicos,
+    SenalMonitoreo, ProgramaTurno, ParametroPrograma, CargoOperador, AsignacionOperadorDefault,
+    InformeTurno, DetalleSenal, DetallePrograma, DetalleOperador
+)
 
 
 @admin.register(UbicacionTecnica)
@@ -17,19 +21,14 @@ class EquipoTecnicaAdmin(admin.ModelAdmin):
         "categoria", "sub_categoria", "estado_equipo", "ubicacion", 
         "region", "area", "responsable"
     )
-    list_editable = ("estado_equipo",)  # Allow quick status updates
+    list_editable = ("estado_equipo",)
     search_fields = (
         "nombre", "marca", "modelo", "serie", "codigo", 
         "descripcion", "categoria", "sub_categoria"
     )
     list_filter = (
-        "categoria", 
-        "sub_categoria", 
-        "estado_equipo",
-        "ubicacion", 
-        "region", 
-        "area",
-        "responsable",
+        "categoria", "sub_categoria", "estado_equipo",
+        "ubicacion", "region", "area", "responsable",
     )
     autocomplete_fields = ("ubicacion", "region", "area", "responsable")
     ordering = ("nombre",)
@@ -69,32 +68,18 @@ class MantenimientoAdmin(admin.ModelAdmin):
         "estado_entrega", "get_tecnicos_asignados"
     )
     list_filter = (
-        "tipo_mantenimiento", 
-        "estado", 
-        "estado_entrega",
-        "firmado_por_jefe", 
-        ("fecha_asignada", admin.DateFieldListFilter),
+        "tipo_mantenimiento", "estado", "estado_entrega",
+        "firmado_por_jefe", ("fecha_asignada", admin.DateFieldListFilter),
         ("fecha_ejecutada", admin.DateFieldListFilter),
         ("fecha_proxima", admin.DateFieldListFilter),
-        "usuario_jefe",
-        "equipo__categoria",
-        "equipo__region",
+        "usuario_jefe", "equipo__categoria", "equipo__region",
     )
     search_fields = (
-        "id",
-        "equipo__nombre", 
-        "equipo__marca",
-        "equipo__modelo",
-        "equipo__codigo",
-        "usuario_jefe__username",
-        "usuario_jefe__first_name",
-        "usuario_jefe__last_name",
-        "descripcion_funcionamiento", 
-        "descripcion_mantenimiento", 
-        "equipo_material_insumos", 
-        "observaciones", 
-        "conclusion",
-        "procedimientos_realizados",
+        "id", "equipo__nombre", "equipo__marca", "equipo__modelo",
+        "equipo__codigo", "usuario_jefe__username", "usuario_jefe__first_name",
+        "usuario_jefe__last_name", "descripcion_funcionamiento", 
+        "descripcion_mantenimiento", "equipo_material_insumos", "observaciones", 
+        "conclusion", "procedimientos_realizados",
     )
     autocomplete_fields = ("equipo", "usuario_jefe", "firma_tecnico")
     date_hierarchy = "fecha_asignada"
@@ -103,12 +88,10 @@ class MantenimientoAdmin(admin.ModelAdmin):
     list_per_page = 50
     list_select_related = ("equipo", "usuario_jefe", "firma_tecnico")
     
-    # Actions
     actions = ["marcar_como_completado", "marcar_como_en_curso", "marcar_como_pendiente"]
     
     def get_tecnicos_asignados(self, obj):
-        """Muestra los técnicos asignados al mantenimiento"""
-        tecnicos = obj.tecnicos_asignados.all()[:3]  # Limit to 3 for display
+        tecnicos = obj.tecnicos_asignados.all()[:3]
         if tecnicos:
             names = ", ".join([t.username for t in tecnicos])
             count = obj.tecnicos_asignados.count()
@@ -135,77 +118,35 @@ class MantenimientoAdmin(admin.ModelAdmin):
     
     fieldsets = (
         ("Información General", {
-            "fields": (
-                ("tipo_mantenimiento", "estado"),
-                "equipo",
-                "usuario_jefe",
-            )
+            "fields": (("tipo_mantenimiento", "estado"), "equipo", "usuario_jefe")
         }),
         ("Fechas", {
-            "fields": (
-                ("fecha_asignada", "fecha_ejecutada", "fecha_proxima"),
-                ("hora_inicio", "hora_fin"),
-            )
+            "fields": (("fecha_asignada", "fecha_ejecutada", "fecha_proxima"), ("hora_inicio", "hora_fin"))
         }),
         ("Descripción y Detalles", {
-            "fields": (
-                "descripcion_funcionamiento",
-                "descripcion_mantenimiento",
-                "equipo_material_insumos",
-                "procedimientos_realizados",
-            )
+            "fields": ("descripcion_funcionamiento", "descripcion_mantenimiento", "equipo_material_insumos", "procedimientos_realizados")
         }),
         ("Estado y Resultados", {
-            "fields": (
-                ("estado_recepcion", "estado_entrega"),
-                "resultados",
-                "observaciones",
-                "conclusion",
-                "contador_horas",
-            )
+            "fields": (("estado_recepcion", "estado_entrega"), "resultados", "observaciones", "conclusion", "contador_horas")
         }),
         ("Firmas y Aprobación", {
-            "fields": (
-                "firma_tecnico",
-                "firmado_por_jefe",
-            )
+            "fields": ("firma_tecnico", "firmado_por_jefe")
         }),
     )
     
     def get_readonly_fields(self, request, obj=None):
-        """
-        Make certain fields readonly based on user permissions or object state
-        """
         readonly = []
-        
-        # If already signed by jefe, make most fields readonly
         if obj and obj.firmado_por_jefe:
-            readonly = [
-                "tipo_mantenimiento", "equipo", "usuario_jefe",
-                "fecha_asignada", "descripcion_funcionamiento"
-            ]
-        
-        # If user is in Técnicos group and mantenimiento is completed, make all fields readonly
-        if obj and request.user.groups.filter(name='Técnicos').exists():
-            if obj.estado == Mantenimiento.COMPLETADO:
-                # Técnicos can only view completed mantenimientos
-                return [f.name for f in self.model._meta.fields]
-        
+            readonly = ["tipo_mantenimiento", "equipo", "usuario_jefe", "fecha_asignada", "descripcion_funcionamiento"]
+        if obj and request.user.groups.filter(name='Técnicos').exists() and obj.estado == Mantenimiento.COMPLETADO:
+            return [f.name for f in self.model._meta.fields]
         return readonly
     
     def has_change_permission(self, request, obj=None):
-        """
-        Técnicos can view but not change completed mantenimientos
-        """
-        # Admins and Jefe de Técnica always have permission
         if request.user.is_superuser or request.user.groups.filter(name__in=['Administradores', 'Jefe de Técnica']).exists():
             return True
-        
-        # Técnicos can't change completed mantenimientos
-        if obj and request.user.groups.filter(name='Técnicos').exists():
-            if obj.estado == Mantenimiento.COMPLETADO:
-                return False
-        
+        if obj and request.user.groups.filter(name='Técnicos').exists() and obj.estado == Mantenimiento.COMPLETADO:
+            return False
         return super().has_change_permission(request, obj)
 
 
@@ -215,21 +156,10 @@ class MantenimientoTecnicosAdmin(admin.ModelAdmin):
         "id", "mantenimiento", "get_equipo", "tecnico", "estado", 
         "fecha_asignacion", "fecha_finalizacion", "get_mantenimiento_estado"
     )
-    list_filter = (
-        "estado", 
-        ("fecha_asignacion", admin.DateFieldListFilter),
-        ("fecha_finalizacion", admin.DateFieldListFilter),
-        "mantenimiento__tipo_mantenimiento",
-        "mantenimiento__estado",
-    )
-    search_fields = (
-        "mantenimiento__id", 
-        "mantenimiento__equipo__nombre",
-        "mantenimiento__equipo__codigo",
-        "tecnico__username", 
-        "tecnico__first_name", 
-        "tecnico__last_name"
-    )
+    list_filter = ("estado", ("fecha_asignacion", admin.DateFieldListFilter), ("fecha_finalizacion", admin.DateFieldListFilter),
+                   "mantenimiento__tipo_mantenimiento", "mantenimiento__estado")
+    search_fields = ("mantenimiento__id", "mantenimiento__equipo__nombre", "mantenimiento__equipo__codigo",
+                     "tecnico__username", "tecnico__first_name", "tecnico__last_name")
     autocomplete_fields = ("mantenimiento", "tecnico")
     date_hierarchy = "fecha_asignacion"
     ordering = ("-fecha_asignacion",)
@@ -238,23 +168,91 @@ class MantenimientoTecnicosAdmin(admin.ModelAdmin):
     list_select_related = ("mantenimiento", "mantenimiento__equipo", "tecnico")
     
     def get_equipo(self, obj):
-        """Muestra el equipo del mantenimiento"""
         return obj.mantenimiento.equipo.nombre if obj.mantenimiento and obj.mantenimiento.equipo else "-"
     get_equipo.short_description = "Equipo"
     get_equipo.admin_order_field = "mantenimiento__equipo__nombre"
     
     def get_mantenimiento_estado(self, obj):
-        """Muestra el estado del mantenimiento"""
         return obj.mantenimiento.estado if obj.mantenimiento else "-"
     get_mantenimiento_estado.short_description = "Estado Mantenimiento"
     get_mantenimiento_estado.admin_order_field = "mantenimiento__estado"
     
-    fieldsets = (
-        (None, {
-            "fields": (
-                "mantenimiento",
-                "tecnico",
-                ("estado", "fecha_asignacion", "fecha_finalizacion"),
-            )
-        }),
-    )
+    fieldsets = ((None, {"fields": ("mantenimiento", "tecnico", ("estado", "fecha_asignacion", "fecha_finalizacion"))}),)
+
+
+# ==========================================
+# MÓDULO DE INFORMES DE TURNO
+# ==========================================
+
+class ParametroProgramaInline(admin.TabularInline):
+    model = ParametroPrograma
+    extra = 1
+
+
+@admin.register(ProgramaTurno)
+class ProgramaTurnoAdmin(admin.ModelAdmin):
+    list_display = ("nombre", "region", "turno", "orden", "activo")
+    list_filter = ("region", "turno", "activo")
+    search_fields = ("nombre",)
+    autocomplete_fields = ("region",)  # Solo 'region' es FK; 'turno' no lo es
+    inlines = [ParametroProgramaInline]
+    ordering = ("region", "turno", "orden")
+
+
+@admin.register(SenalMonitoreo)
+class SenalMonitoreoAdmin(admin.ModelAdmin):
+    list_display = ("nombre", "orden", "activo")
+    list_filter = ("regiones", "activo")
+    search_fields = ("nombre",)
+    autocomplete_fields = ("regiones",)  # ManyToManyField válido
+    ordering = ("orden",)
+
+
+@admin.register(CargoOperador)
+class CargoOperadorAdmin(admin.ModelAdmin):
+    list_display = ("nombre", "region", "orden", "activo")
+    list_filter = ("region", "activo")
+    search_fields = ("nombre",)
+    autocomplete_fields = ("region",)  # FK válido
+    ordering = ("region", "orden")
+
+
+@admin.register(AsignacionOperadorDefault)
+class AsignacionOperadorDefaultAdmin(admin.ModelAdmin):
+    list_display = ("cargo", "responsable", "turno")
+    list_filter = ("turno", "cargo__region")
+    search_fields = ("cargo__nombre", "responsable__nombre", "responsable__apellido")
+    # 'cargo' y 'responsable' son FK; 'turno' no lo es, por eso lo quitamos
+    autocomplete_fields = ("cargo", "responsable")
+
+
+# ===== INLINES para InformeTurno =====
+class DetalleSenalInline(admin.TabularInline):
+    model = DetalleSenal
+    extra = 0
+    autocomplete_fields = ("senal",)  # FK válido
+
+
+class DetalleProgramaInline(admin.TabularInline):
+    model = DetallePrograma
+    extra = 0
+    # 'programa' no es FK, por lo tanto no se pone autocomplete
+    # autocomplete_fields = ("programa",)  # COMENTADO
+
+
+class DetalleOperadorInline(admin.TabularInline):
+    model = DetalleOperador
+    extra = 0
+    # 'operador' y 'persona_asignada' no son FK (o no existen), se comentan
+    # autocomplete_fields = ("operador", "persona_asignada")
+
+
+@admin.register(InformeTurno)
+class InformeTurnoAdmin(admin.ModelAdmin):
+    list_display = ("__str__", "fecha", "region", "turno", "tecnico", "created_at")
+    list_filter = ("region", "turno", "fecha")
+    search_fields = ("tecnico__username", "observaciones_generales")
+    date_hierarchy = "fecha"
+    # 'region' y 'tecnico' son FK; 'turno' no lo es
+    autocomplete_fields = ("region", "tecnico")
+    inlines = [DetalleSenalInline, DetalleProgramaInline, DetalleOperadorInline]

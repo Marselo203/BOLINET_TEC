@@ -38,5 +38,6 @@ urlpatterns = [
     #path("mantenimientos/",include("manteniemiento.urls")),
     path("tecnica/", include("tecnica.urls")),
     path("monitor/", include("Monitores.urls")),
+    path("impresoras/", include("impresoras.urls")),
 ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
 

@@ -1,0 +1,91 @@
+{% extends 'tecnica/base_tecnica.html' %}
+
+{% block title %}Nuevo Informe de Turno - Técnica{% endblock %}
+
+{% block content %}
+<div class="container mt-5">
+    <div class="row justify-content-center">
+        <div class="col-md-6">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-primary text-white">
+                    <h5 class="mb-0"><i class="fas fa-file-signature"></i> Nuevo Informe de Turno</h5>
+                </div>
+                <div class="card-body p-4">
+                    <p class="text-muted mb-4">Paso 1: Selecciona la región, turno y fecha para cargar automáticamente las señales y programas correspondientes.</p>
+                    
+                    <form method="post">
+                        {% csrf_token %}
+                        {% for field in form %}
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">{{ field.label }}</label>
+                            {{ field }}
+                            {% if field.errors %}
+                            <div class="invalid-feedback d-block">{{ field.errors }}</div>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
+                        
+                        <div class="d-grid mt-4">
+                            <button type="submit" class="btn btn-primary btn-lg">Continuar <i class="fas fa-arrow-right ms-2"></i></button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.addEventListener("DOMContentLoaded", function() {
+        const regionSelect = document.getElementById('id_region');
+        const turnoSelect = document.getElementById('id_turno');
+        
+        // Obtenemos el diccionario con JSON
+        const regionTurnos = {{ region_turnos_json|safe }};
+        
+        // Guardamos todas las opciones originales del turno (excepto el placeholder si lo hay)
+        const allTurnoOptions = Array.from(turnoSelect.options).map(opt => ({
+            value: opt.value,
+            text: opt.text
+        }));
+
+        function updateTurnoOptions() {
+            const selectedRegion = regionSelect.value;
+            const currentTurno = turnoSelect.value;
+            
+            // Limpiamos las opciones actuales
+            turnoSelect.innerHTML = '';
+            
+            // Si hay una región seleccionada y tiene turnos disponibles
+            if (selectedRegion && regionTurnos[selectedRegion]) {
+                const availableTurnos = regionTurnos[selectedRegion];
+                
+                // Opción por defecto vacía si se desea
+                turnoSelect.add(new Option('---------', ''));
+                
+                // Agregamos las opciones válidas
+                allTurnoOptions.forEach(opt => {
+                    if (opt.value && availableTurnos.includes(opt.value)) {
+                        turnoSelect.add(new Option(opt.text, opt.value));
+                    }
+                });
+                
+                // Restauramos el valor anterior si aún es válido
+                if (availableTurnos.includes(currentTurno)) {
+                    turnoSelect.value = currentTurno;
+                } else {
+                    turnoSelect.value = '';
+                }
+            } else {
+                turnoSelect.add(new Option('---------', ''));
+            }
+        }
+
+        // Ejecutar al cargar la página y cuando cambie la región
+        regionSelect.addEventListener('change', updateTurnoOptions);
+        updateTurnoOptions();
+    });
+</script>
+{% endblock %}

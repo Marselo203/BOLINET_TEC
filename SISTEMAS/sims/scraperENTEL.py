@@ -494,6 +494,7 @@ def _setup_driver(headless: bool = True, visual_mode: bool = False):
     logger.info(f"Setting up Firefox driver. Headless={headless}, VisualMode={visual_mode}")
     
     display = None
+    vnc_info = None
     
     # Visual mode: start Xvfb virtual display
     if visual_mode:
@@ -503,9 +504,17 @@ def _setup_driver(headless: bool = True, visual_mode: bool = False):
         else:
             try:
                 logger.info("Starting Xvfb virtual display for visual mode...")
-                display = Display(visible=False, size=(1920, 1080))
+                # Agregamos -listen tcp para que firefox-snap pueda conectar por red y saltar el sandbox de sockets unix
+                display = Display(visible=False, size=(1920, 1080), extra_args=['-listen', 'tcp'])
                 display.start()
                 logger.info(f"Xvfb started on DISPLAY={display.display}")
+                
+                from sims.vnc_utils import start_vnc_for_display
+                d_str = getattr(display, 'new_display_var', None) or getattr(display, 'display', None) or os.environ.get('DISPLAY')
+                vnc_port, ws_port, vnc_procs = start_vnc_for_display(str(d_str))
+                vnc_info = {'ws_port': ws_port, 'procs': vnc_procs}
+                logger.info(f"VNC started on port {vnc_port}, WS on {ws_port}")
+                
                 # Force non-headless mode when using visual mode
                 headless = False
             except Exception as e:
@@ -570,8 +579,13 @@ def _setup_driver(headless: bool = True, visual_mode: bool = False):
             # Explicitly disable MOZ_HEADLESS in non-headless mode
             env.pop("MOZ_HEADLESS", None)
             if visual_mode:
-                # Use Xvfb display
-                logger.info(f"Running in VISUAL mode with Xvfb (DISPLAY={display.display})")
+                # Use Xvfb display over TCP to bypass snap /tmp restrictions
+                d_str = str(display.display)
+                if not d_str.startswith(':'):
+                    d_str = ':' + d_str
+                os.environ["DISPLAY"] = f"127.0.0.1{d_str}"
+                env["DISPLAY"] = f"127.0.0.1{d_str}"
+                logger.info(f"Running in VISUAL mode with Xvfb over TCP (DISPLAY={env['DISPLAY']})")
             else:
                 logger.warning("Running in NON-HEADLESS mode (requires X11/Wayland display)")
                 if not env.get("DISPLAY"):
@@ -588,10 +602,18 @@ def _setup_driver(headless: bool = True, visual_mode: bool = False):
         )
         
         logger.info(f"Initializing WebDriver with TMPDIR={local_tmp}, Headless={headless}, Visual={visual_mode}")
-        driver = webdriver.Firefox(service=service, options=opts)
+        try:
+            driver = webdriver.Firefox(service=service, options=opts)
+        except Exception as driver_err:
+            log_tail = ""
+            if os.path.exists(log_path):
+                with open(log_path, "r", encoding="utf-8", errors="replace") as f:
+                    log_tail = "".join(f.readlines()[-20:])
+            raise Exception(f"{driver_err} | GeckoTail:\n{log_tail}")
+            
         driver.set_page_load_timeout(45)
         logger.info("WebDriver initialized successfully.")
-        return driver, display
+        return driver, display, vnc_info
     except Exception as e:
         logger.error(f"Failed to create Firefox driver: {e}")
         if display:
@@ -856,12 +878,15 @@ def run_scraper(url: Optional[str] = None,   # <= ahora opcional
 
     driver = None
     display = None
+    vnc_info = None
     try:
-        driver, display = _setup_driver(headless=headless, visual_mode=visual_mode)
+        driver, display, vnc_info = _setup_driver(headless=headless, visual_mode=visual_mode)
         
         # Capture initial screenshot if visual mode enabled
         if visual_mode:
             _capture_and_send_screenshot(driver, job_id, "Driver initialized", force=True)
+            if vnc_info:
+                progress.update(job_id, {"vnc_ws_port": vnc_info['ws_port']})
         
         # Initialize logger for login process
         login_log = ScraperLogger(job_id or "unknown", "ENTEL-LOGIN", total_items=max_attempts)
@@ -1071,8 +1096,12 @@ def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None) -> list:
     if job_id:
         progress.update(job_id, {"step": f"Encontradas {total} instancias ENTEL", "progress": 6})
 
+    GIGAPLAN_PLANS = {'GIGAPLAN', 'GIGAPLAN 180'}
+
     for idx, sim in enumerate(qs, start=1):
         instancia = (sim.instancia or "").strip()
+        # Leer plan de la DB antes de cualquier interacción browser
+        plan_db = (sim.plan or "").strip().upper()
         step_msg = f"Procesando {instancia or '(vacía)'} ({idx}/{total})"
         scraper_log.log_item_start(f"SIM {instancia}", idx)
         if job_id:
@@ -1091,76 +1120,62 @@ def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None) -> list:
             continue
 
         try:
-            # 1) Menú -> 2) Búsqueda
-            scraper_log.log_step(f"Opening menu for {instancia}", "Navigating to search")
-            click_xpath(driver, X_MENU, pause_after=2.0)
-            click_xpath(driver, X_MENU_SEARCH, pause_after=2.0)
-
-            # 3) Buscar
-            scraper_log.log_step(f"Searching for {instancia}", "Entering instance number")
-            type_xpath(driver, X_INPUT_BUSQUEDA, instancia, pause_after=2.0)
-            safe_click_xpath(driver, X_BTN_BUSCAR, pause_after=2.0)
-            wait_loader_gone(driver)
-            try:
-                wait_rows_stable(driver, '//*[@id="subTable"]/tr', timeout=10, stable_ms=400)
-            except TimeoutException:
-                WebDriverWait(driver, 6).until(EC.presence_of_element_located((By.XPATH, '//*[@id="subTable"]/tr')))
-
-            # 4) Plan
-            scraper_log.log_step(f"Reading plan for {instancia}", "Extracting plan information")
-            plan_text = read_plan_text_hybrid(driver, instancia, timeout=8)
-            plan_upper = plan_text.upper() if plan_text else ""
-
-            # 5) Abrir panel + tabla
-            scraper_log.log_step(f"Opening balance table for {instancia}", f"Plan: {plan_text}")
-            open_instance_balance_table(driver, instancia)
-            wait_balance_table_ready(driver,
-                                     table_xpath='//*[@id="ntl-section-wrapper"]/table',
-                                     rows_xpath='//*[@id="ntl-section-wrapper"]/table//tbody/tr',
-                                     timeout=10)
-
-            if plan_upper == 'GIGAPLAN':
-                # 6) Analizar ILIG
-                result = analyze_ilg_status(
-                    driver,
-                    header_tr_xpath=X_TABLA_HEADER_TR,
-                    body_rows_xpath=X_TABLA_ROWS,
-                    soon_days=7,
-                )
-                fecha_exp_str = result["fecha_exp"]
-                ok_val   = bool(result["ok"])   if result["ok"]   is not None else None
-                soon_val = bool(result["soon"]) if result["soon"] is not None else None
-                days_left = (result["days_left"] if isinstance(result["days_left"], int)
-                             else (int(result["days_left"]) if result["days_left"] not in (None, "") else None))
-
-                row = _row_dict(
-                    instancia=instancia,
-                    plan=plan_text,
-                    fecha_exp=fecha_exp_str,
-                    days_left=days_left,
-                    ok=ok_val,
-                    soon=soon_val,
-                    error=None,
-                )
+            # ── GIGAPLAN / GIGAPLAN 180: no se toca el browser, insertar directo ──
+            if plan_db in GIGAPLAN_PLANS:
+                scraper_log.log_step(f"Plan {plan_db} (DB) para {instancia}", "ILIMITADO directo, sin scraping")
+                row = {
+                    "instancia": instancia,
+                    "plan": sim.plan,
+                    "fecha_exp": None,
+                    "days_left": None,
+                    "ok": None,
+                    "soon": None,
+                    "saldo": "ILIMITADO",
+                    "saldo_mb": None,
+                    "fecha_activacion": None,
+                    "fecha_expiracion": None,
+                    "error": None,
+                }
                 try:
                     _insert_consumo(
-                    id_sims=sim.id_sims,
-                    unidad='MB',
-                    consumo='ILIMITADO',
-                    fecha_exp=result.get("fecha_exp_dt") or result.get("fecha_exp")
+                        id_sims=sim.id_sims,
+                        unidad='MB',
+                        consumo='ILIMITADO',
+                        fecha_exp=None,
                     )
-                    scraper_log.log_item_success(f"SIM {instancia}", f"GIGAPLAN - Expires: {fecha_exp_str}")
+                    scraper_log.log_item_success(f"SIM {instancia}", f"Plan {sim.plan} → ILIMITADO (sin scraping)")
                 except Exception as _e:
                     scraper_log.log_item_error(f"SIM {instancia} (DB insert)", _e, None)
                     logger.exception("Error insertando consumo GIGAPLAN (id_sims=%s, instancia=%s): %s",
                         sim.id_sims, instancia, _e)
+
             else:
-                # No GIGAPLAN → MB3G/fallback
-                ng = handle_non_gigaplan(driver, instancia, plan_text)
+                # ── Otros planes (4GLTE, etc.): navegar y scrapear la tabla ──
+                scraper_log.log_step(f"Navegando para {instancia}", f"Plan DB: {sim.plan or '(sin plan)'}")
+                click_xpath(driver, X_MENU, pause_after=0.5)
+                click_xpath(driver, X_MENU_SEARCH, pause_after=0.5)
+
+                type_xpath(driver, X_INPUT_BUSQUEDA, instancia, pause_after=0.3)
+                safe_click_xpath(driver, X_BTN_BUSCAR, pause_after=0.5)
+                wait_loader_gone(driver)
+                try:
+                    wait_rows_stable(driver, '//*[@id="subTable"]/tr', timeout=10, stable_ms=300)
+                except TimeoutException:
+                    WebDriverWait(driver, 6).until(EC.presence_of_element_located((By.XPATH, '//*[@id="subTable"]/tr')))
+
+                # Abrir panel de saldos de la instancia
+                scraper_log.log_step(f"Abriendo tabla de saldos para {instancia}", f"Plan: {sim.plan}")
+                open_instance_balance_table(driver, instancia)
+                wait_balance_table_ready(driver,
+                                         table_xpath='//*[@id="ntl-section-wrapper"]/table',
+                                         rows_xpath='//*[@id="ntl-section-wrapper"]/table//tbody/tr',
+                                         timeout=10)
+
+                ng = handle_non_gigaplan(driver, instancia, sim.plan or "")
                 row = {
                     "instancia": instancia,
-                    "plan": plan_text,
-                    "fecha_exp": ng.get("fecha_exp"),   # puede venir del fallback ILIG
+                    "plan": sim.plan,
+                    "fecha_exp": ng.get("fecha_exp"),
                     "days_left": ng.get("days_left"),
                     "ok": ng.get("ok"),
                     "soon": ng.get("soon"),
@@ -1171,34 +1186,32 @@ def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None) -> list:
                     "error": ng.get("error"),
                 }
                 try:
-                    if (row.get("saldo_mb") is not None) or (row.get("saldo") not in (None, "")):
-        # Caso MB3G
-                        saldo_mb = row.get("saldo_mb")
-        # Si no calculó saldo_mb, intenta parsear de 'saldo' como texto libre
-                        if saldo_mb is None and row.get("saldo"):
-                            mb_val = _to_mb(row["saldo"])  # ya tienes este helper
-                            saldo_mb = mb_val if mb_val is not None else row["saldo"]
+                    saldo_mb = row.get("saldo_mb")
+                    if saldo_mb is None and row.get("saldo"):
+                        saldo_mb = _to_mb(row["saldo"]) or row["saldo"]
 
+                    if saldo_mb is not None:
                         _insert_consumo(
-                        id_sims=sim.id_sims,
-                        unidad='MB',
-                        consumo=f"{saldo_mb}",
-                        fecha_exp=row.get("fecha_expiracion") or row.get("fecha_exp")
+                            id_sims=sim.id_sims,
+                            unidad='MB',
+                            consumo=f"{saldo_mb}",
+                            fecha_exp=row.get("fecha_expiracion") or row.get("fecha_exp")
                         )
-                    elif row.get("fecha_exp"):  
-        # Fallback ILIG (no MB3G, pero encontró ILIG válido)
+                        scraper_log.log_item_success(f"SIM {instancia}", f"MB={saldo_mb}")
+                    elif row.get("fecha_exp"):
+                        # Fallback ILIG
                         _insert_consumo(
                             id_sims=sim.id_sims,
                             unidad='MB',
                             consumo='ILIMITADO',
                             fecha_exp=row.get("fecha_exp")
                         )
+                        scraper_log.log_item_success(f"SIM {instancia}", "ILIMITADO (fallback ILIG)")
                     else:
-        # No encontró MB3G ni ILIG → no insertamos registro
-                        pass
+                        scraper_log.log_warning(f"SIM {instancia}", "Sin datos MB ni ILIG")
                 except Exception as _e:
                     logger.exception("Error insertando consumo NO-GIGAPLAN (id_sims=%s, instancia=%s): %s",
-                     sim.id_sims, instancia, _e)
+                                     sim.id_sims, instancia, _e)
 
             resultados.append(copy.deepcopy(row))
 
@@ -1240,115 +1253,121 @@ def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None) -> list:
 
     return resultados
 
-# ====== Placeholder para la otra rama (no GIGAPLAN) ======
+# ====== handle_non_gigaplan: busca MB3G con exp más lejana ======
 def handle_non_gigaplan(driver: WebDriver, instancia: str, plan_text: str) -> dict:
     """
-    1) Abre/asegura el submenú de saldos.
-    2) Lee la tabla '//*[@id="ntl-section-wrapper"]/table'
-    3) Busca MB3G con mayor 'Fecha Activación' -> devuelve saldo y fechas.
-    4) Si no hay MB3G: busca ILIG con 'Fecha Expiración' futura -> devuelve days_left.
+    Estructura real de la tabla (tbody id="balTableTbody"):
+      td[0] → Tipo Balance     (th[1])
+      td[1] → Saldo            (th[2])
+      td[2] → Tipo Unidad      (th[3])
+      td[3] → Fecha Activacion (th[4])
+      td[4] → Fecha Expiracion (th[5])
+
+    Lógica:
+      1) Busca en balTableTbody todas las filas donde td[0] == 'MB3G'
+      2) De esas, elige la de FECHA EXPIRACION MÁS LEJANA (td[4])
+      3) De esa fila toma el SALDO (td[1])
+      Fallback: si no hay MB3G, busca ILIG con Fecha Expiracion futura.
     """
     TABLE_XP = '//*[@id="ntl-section-wrapper"]/table'
-    ROWS_XP  = '//*[@id="ntl-section-wrapper"]/table//tbody/tr'
-    HEADER_TR_XP = '//*[@id="ntl-section-wrapper"]/table/thead/tr'
+    ROWS_XP  = '//*[@id="balTableTbody"]/tr'
 
-    # 1) garantizar que el panel correcto esté abierto y la tabla fresca
+    # 1) Garantizar panel abierto y tabla lista
     wait_loader_gone(driver)
-    open_balance_submenu1(driver)  # tu helper que abre li[4]/ul/li[4]
+    open_balance_submenu1(driver)
     wait_balance_table_ready(driver, table_xpath=TABLE_XP, rows_xpath=ROWS_XP, timeout=12)
 
-    # 2) encabezados + filas
-    headers = _get_header_cells(driver, HEADER_TR_XP)
-    idxs = _map_header_idxs(headers)
-    rows = _read_table_rows(driver, ROWS_XP)
+    # 2) Leer filas del tbody correcto (balTableTbody, no balShareTableTbody)
+    trs = driver.find_elements(By.XPATH, ROWS_XP)
+    today = datetime.now()
 
-    # --- 3) MB3G más reciente por Fecha Activación ---
-    best_mb3g = None  # (act_dt, row)
-    for cells in rows:
-        if idxs["tipo"] < 0 or idxs["act"] < 0:
-            break  # sin columnas útiles
-        tipo = (cells[idxs["tipo"]] if idxs["tipo"] < len(cells) else '').upper()
+    # --- 3) MB3G: elige la fila con Fecha Expiracion más lejana ---
+    best_mb3g = None  # (exp_dt, saldo_txt, saldo_mb, act_txt, exp_str)
+
+    for tr in trs:
+        tds = tr.find_elements(By.XPATH, './td')
+        if len(tds) < 5:
+            continue
+
+        tipo = tds[0].text.strip()       # td[0] → Tipo Balance
         if tipo != 'MB3G':
             continue
-        act_str = cells[idxs["act"]] if idxs["act"] < len(cells) else ''
-        act_dt  = parse_date_any(act_str)
-        if not act_dt:
-            continue
-        if best_mb3g is None or act_dt > best_mb3g[0]:
-            best_mb3g = (act_dt, cells)
 
-    if best_mb3g:
-        _, cells = best_mb3g
-        saldo_txt = cells[idxs["saldo"]] if idxs["saldo"] < len(cells) else ''
-        exp_txt   = cells[idxs["exp"]]   if idxs["exp"]   < len(cells) else ''
-        act_txt   = cells[idxs["act"]]   if idxs["act"]   < len(cells) else ''
-        saldo_mb  = _to_mb(saldo_txt)
-        return {
-            "instancia": instancia,
-            "plan": plan_text,
-            "fecha_exp": None,          # no aplica GIGAPLAN aquí
-            "days_left": None,
-            "ok": None,
-            "soon": None,
-            "saldo": saldo_txt,
-            "saldo_mb": saldo_mb,
-            "fecha_activacion": act_txt,
-            "fecha_expiracion": exp_txt,
-            "error": None
-        }
+        saldo_txt = tds[1].text.strip()  # td[1] → Saldo
+        act_txt   = tds[3].text.strip()  # td[3] → Fecha Activacion
+        exp_str   = tds[4].text.strip()  # td[4] → Fecha Expiracion
 
-    # --- 4) Fallback: ILIG no vencido más cercano (por Expiración) ---
-    # Reutilizamos la lógica de analyze_ilg_status pero local aquí para no mover el driver.
-    idx_tipo = idxs["tipo"]
-    idx_exp  = idxs["exp"]
-    today = datetime.now()
-    best_ilig = None  # (exp_dt, cells)
-    for cells in rows:
-        if idx_tipo < 0 or idx_exp < 0 or idx_exp >= len(cells):
-            continue
-        tipo = (cells[idx_tipo] if idx_tipo < len(cells) else '').upper()
-        if 'ILIG' not in tipo:
-            continue
-        exp_str = cells[idx_exp]
-        exp_dt  = parse_date_any(exp_str)
+        exp_dt = parse_date_any(exp_str)
         if not exp_dt:
             continue
-        if exp_dt <= today:
-            continue  # vencidos no interesan en el fallback
-        # Queremos el que expira más pronto (el menor exp_dt > hoy)
-        if best_ilig is None or exp_dt < best_ilig[0]:
-            best_ilig = (exp_dt, cells)
 
-    if best_ilig:
-        exp_dt, cells = best_ilig
-        days_left = int((exp_dt - today).total_seconds() // 86400)
+        # Quedarse con la Fecha Expiracion más lejana
+        if best_mb3g is None or exp_dt > best_mb3g[0]:
+            best_mb3g = (exp_dt, saldo_txt, _to_mb(saldo_txt), act_txt, exp_str)
+
+    if best_mb3g:
+        exp_dt, saldo_txt, saldo_mb, act_txt, exp_str = best_mb3g
         return {
-            "instancia": instancia,
-            "plan": plan_text,
-            "fecha_exp": exp_dt.strftime('%Y-%m-%d'),
-            "days_left": days_left,
-            "ok": days_left > 0,
-            "soon": 0 < days_left <= 7,
-            "saldo": None,
-            "saldo_mb": None,
-            "fecha_activacion": None,
-            "fecha_expiracion": exp_dt.strftime('%Y-%m-%d'),
-            "error": None
+            "instancia":        instancia,
+            "plan":             plan_text,
+            "fecha_exp":        None,
+            "days_left":        None,
+            "ok":               None,
+            "soon":             None,
+            "saldo":            saldo_txt,
+            "saldo_mb":         saldo_mb,
+            "fecha_activacion": act_txt,
+            "fecha_expiracion": exp_str,
+            "error":            None,
         }
 
-    # --- 5) Nada encontrado (ni MB3G ni ILIG válido) ---
+    # --- 4) Fallback: ILIG con Fecha Expiracion futura más próxima ---
+    best_ilig = None  # (exp_dt, exp_str)
+
+    for tr in trs:
+        tds = tr.find_elements(By.XPATH, './td')
+        if len(tds) < 5:
+            continue
+        tipo    = tds[0].text.strip().upper()
+        exp_str = tds[4].text.strip()
+        if 'ILIG' not in tipo:
+            continue
+        exp_dt = parse_date_any(exp_str)
+        if not exp_dt or exp_dt <= today:
+            continue
+        if best_ilig is None or exp_dt < best_ilig[0]:
+            best_ilig = (exp_dt, exp_str)
+
+    if best_ilig:
+        exp_dt, exp_str = best_ilig
+        days_left = int((exp_dt - today).total_seconds() // 86400)
+        return {
+            "instancia":        instancia,
+            "plan":             plan_text,
+            "fecha_exp":        exp_dt.strftime('%Y-%m-%d'),
+            "days_left":        days_left,
+            "ok":               days_left > 0,
+            "soon":             0 < days_left <= 7,
+            "saldo":            None,
+            "saldo_mb":         None,
+            "fecha_activacion": None,
+            "fecha_expiracion": exp_str,
+            "error":            None,
+        }
+
+    # --- 5) Sin datos ---
     return {
-        "instancia": instancia,
-        "plan": plan_text,
-        "fecha_exp": None,
-        "days_left": None,
-        "ok": None,
-        "soon": None,
-        "saldo": None,
-        "saldo_mb": None,
+        "instancia":        instancia,
+        "plan":             plan_text,
+        "fecha_exp":        None,
+        "days_left":        None,
+        "ok":               None,
+        "soon":             None,
+        "saldo":            None,
+        "saldo_mb":         None,
         "fecha_activacion": None,
         "fecha_expiracion": None,
-        "error": "MB3G e ILIG no encontrados"
+        "error":            "Sin filas MB3G ni ILIG válido",
     }
 
 def wait_loader_gone(driver, loader_xpath='//*[contains(@class,"loading") or @id="loading"]', timeout=8):
@@ -1375,8 +1394,7 @@ def open_balance_submenu1(driver: WebDriver,
             try:
                 driver.find_element(By.XPATH, parent_li)
             except Exception:
-                frames = driver.find_elements(By.TAG_NAME, "iframe")
-                for fr in frames:
+                for fr in driver.find_elements(By.TAG_NAME, "iframe"):
                     try:
                         driver.switch_to.default_content()
                         driver.switch_to.frame(fr)
@@ -1387,41 +1405,37 @@ def open_balance_submenu1(driver: WebDriver,
                         continue
 
             # expandir el li[4]
-            toggle = WebDriverWait(driver, 6).until(
+            toggle = WebDriverWait(driver, 4).until(
                 EC.presence_of_element_located((By.XPATH, parent_toggle))
             )
             driver.execute_script("arguments[0].scrollIntoView({block:'center'});", toggle)
-            time.sleep(0.1)
             try:
                 toggle.click()
             except Exception:
                 driver.execute_script("arguments[0].click();", toggle)
 
             # esperar ul interno
-            WebDriverWait(driver, 6).until(
+            WebDriverWait(driver, 4).until(
                 EC.presence_of_element_located((By.XPATH, parent_li + "/ul"))
             )
-            
 
             # click a la opción
-            el = WebDriverWait(driver, 6).until(
+            el = WebDriverWait(driver, 4).until(
                 EC.element_to_be_clickable((By.XPATH, item_xpath))
             )
             driver.execute_script("arguments[0].scrollIntoView({block:'center'});", el)
-            time.sleep(0.1)
             try:
                 el.click()
             except Exception:
                 driver.execute_script("arguments[0].click();", el)
 
-            # salir del iframe si entramos
             if in_iframe:
                 driver.switch_to.default_content()
 
             return  # OK
         except Exception as e:
             last_err = e
-            time.sleep(0.5)
+            time.sleep(0.3)
 
     raise TimeoutException(f"No se pudo abrir el submenú (li[4]/ul/li[4]): {last_err}")
 
@@ -1429,7 +1443,7 @@ def open_balance_submenu1(driver: WebDriver,
 def wait_balance_table_ready(driver: WebDriver,
                              table_xpath='//*[@id="ntl-section-wrapper"]/table',
                              rows_xpath='//*[@id="ntl-section-wrapper"]/table//tbody/tr',
-                             timeout: int = 12):
+                             timeout: int = 10):
     """
     1) Busca la tabla en el documento actual; si no está, prueba en iframes.
     2) Espera visibilidad de la tabla y al menos 1 fila estable.
@@ -1437,15 +1451,13 @@ def wait_balance_table_ready(driver: WebDriver,
     end = time.time() + timeout
 
     def _try_here():
-        tbl = WebDriverWait(driver, 3).until(
+        WebDriverWait(driver, 3).until(
             EC.visibility_of_element_located((By.XPATH, table_xpath))
         )
-        # esperar filas y estabilización mínima
-        WebDriverWait(driver, 6).until(
+        WebDriverWait(driver, 4).until(
             EC.presence_of_element_located((By.XPATH, rows_xpath))
         )
-        # estabiliza conteo (usa tu helper)
-        wait_rows_stable(driver, rows_xpath, timeout=6, stable_ms=500)
+        wait_rows_stable(driver, rows_xpath, timeout=4, stable_ms=300)
         return True
 
     while time.time() < end:
@@ -1456,9 +1468,7 @@ def wait_balance_table_ready(driver: WebDriver,
         except Exception:
             pass
 
-        # probar cada iframe
-        frames = driver.find_elements(By.TAG_NAME, "iframe")
-        for fr in frames:
+        for fr in driver.find_elements(By.TAG_NAME, "iframe"):
             try:
                 driver.switch_to.default_content()
                 driver.switch_to.frame(fr)
@@ -1468,7 +1478,7 @@ def wait_balance_table_ready(driver: WebDriver,
             except Exception:
                 continue
 
-        time.sleep(0.3)
+        time.sleep(0.2)
 
     driver.switch_to.default_content()
     raise TimeoutException("La tabla de balances no apareció/está vacía")
@@ -1493,7 +1503,6 @@ def open_balance_submenu_strict(
         try:
             driver.switch_to.default_content()
 
-            # Si el menú vive en un iframe, detectarlo:
             in_iframe = False
             try:
                 driver.find_element(By.XPATH, parent_li)
@@ -1508,28 +1517,23 @@ def open_balance_submenu_strict(
                     except Exception:
                         continue
 
-            # Asegurar expansión del li[4]
-            toggle = WebDriverWait(driver, 8).until(
+            toggle = WebDriverWait(driver, 5).until(
                 EC.presence_of_element_located((By.XPATH, parent_toggle))
             )
             driver.execute_script("arguments[0].scrollIntoView({block:'center'});", toggle)
-            time.sleep(0.1)
             try:
                 toggle.click()
             except Exception:
                 driver.execute_script("arguments[0].click();", toggle)
 
-            # Esperar el UL interno y la opción
-            WebDriverWait(driver, 8).until(
+            WebDriverWait(driver, 5).until(
                 EC.presence_of_element_located((By.XPATH, parent_li + '/ul'))
             )
-            link = WebDriverWait(driver, 8).until(
+            link = WebDriverWait(driver, 5).until(
                 EC.element_to_be_clickable((By.XPATH, item_link))
             )
 
-            # Clic directo al <a> (no al <span>)
             driver.execute_script("arguments[0].scrollIntoView({block:'center'});", link)
-            time.sleep(0.05)
             try:
                 link.click()
             except Exception:
@@ -1541,23 +1545,23 @@ def open_balance_submenu_strict(
             return  # OK
         except Exception as e:
             last_err = e
-            time.sleep(0.4)
+            time.sleep(0.3)
 
     raise TimeoutException(f"No se pudo abrir el submenú li[4]/ul/li[4]: {last_err}")
 def wait_balance_table_ready_strict(driver: WebDriver,
                                     table_xpath='//*[@id="ntl-section-wrapper"]/table',
                                     rows_xpath='//*[@id="ntl-section-wrapper"]/table//tbody/tr',
-                                    timeout: int = 14):
+                                    timeout: int = 12):
     end = time.time() + timeout
 
     def _try_here():
-        tbl = WebDriverWait(driver, 6).until(
+        WebDriverWait(driver, 4).until(
             EC.visibility_of_element_located((By.XPATH, table_xpath))
         )
-        WebDriverWait(driver, 6).until(
+        WebDriverWait(driver, 4).until(
             EC.presence_of_element_located((By.XPATH, rows_xpath))
         )
-        wait_rows_stable(driver, rows_xpath, timeout=6, stable_ms=500)
+        wait_rows_stable(driver, rows_xpath, timeout=4, stable_ms=300)
         return True
 
     while time.time() < end:
@@ -1578,33 +1582,25 @@ def wait_balance_table_ready_strict(driver: WebDriver,
             except Exception:
                 continue
 
-        time.sleep(0.25)
+        time.sleep(0.2)
 
     driver.switch_to.default_content()
     raise TimeoutException("Tabla de balances no lista/visible")
-def reset_after_instance(driver: WebDriver,
-                         x_menu='//*[@id="ntl-section-wrapper"]/div[1]/nav/ul/li[1]/a',
-                         x_menu_search='//*[@id="menu-search"]/a/span[1]'):
-    """Vuelve a estado 'búsqueda' seguro para la próxima instancia."""
+def reset_after_instance(driver: WebDriver):
+    """
+    Limpia el estado del driver entre instancias:
+    - Vuelve al contenido principal (default_content)
+    - Cierra overlays con ESC
+    NO navega al menú/búsqueda — eso ya lo hace el inicio del siguiente loop.
+    """
     try:
         driver.switch_to.default_content()
     except Exception:
         pass
-    # cierra overlays con ESC por si acaso
     try:
         from selenium.webdriver.common.keys import Keys
         body = driver.find_element(By.TAG_NAME, 'body')
         body.send_keys(Keys.ESCAPE)
-        time.sleep(0.1)
-    except Exception:
-        pass
-    # re-entra al menú y al panel de búsqueda
-    try:
-        click_xpath(driver, x_menu, pause_after=2.0)
-    except Exception:
-        pass
-    try:
-        click_xpath(driver, x_menu_search, pause_after=2.0)
     except Exception:
         pass
 
@@ -1672,7 +1668,7 @@ def open_instance_balance_table(
     4) Espera la tabla de balances visible y estable.
     """
     # --- 1) subtabla lista + fila por instancia ---
-    wait_rows_stable(driver, rows_xpath, timeout=timeout, stable_ms=700)
+    wait_rows_stable(driver, rows_xpath, timeout=timeout, stable_ms=300)
     tr = find_row_for_instancia_robust(driver, instancia, rows_xpath=rows_xpath)
     if tr is None:
         raise TimeoutException(f"No se encontró la fila de la instancia {instancia}")
@@ -1691,7 +1687,6 @@ def open_instance_balance_table(
         except NoSuchElementException:
             btn = tr.find_element(By.XPATH, './td[4]//button|./td[4]//span/..')
         driver.execute_script("arguments[0].scrollIntoView({block:'center',inline:'center'});", btn)
-        time.sleep(0.05)
         try:
             btn.click()
         except Exception:
@@ -1699,7 +1694,7 @@ def open_instance_balance_table(
     except Exception as e:
         raise TimeoutException(f"No pude clickear el botón de la fila de {instancia}: {e}")
 
-    # espera: prioridad menú lateral; si no, staleness del wrapper
+    # espera: menú lateral visible (indica que la instancia cargó)
     try:
         WebDriverWait(driver, timeout).until(
             EC.visibility_of_element_located((By.XPATH, side_menu_xpath))
@@ -1707,13 +1702,12 @@ def open_instance_balance_table(
     except Exception:
         if old_wrapper is not None:
             try:
-                WebDriverWait(driver, timeout).until(EC.staleness_of(old_wrapper))
+                WebDriverWait(driver, 5).until(EC.staleness_of(old_wrapper))
             except Exception:
                 pass
         WebDriverWait(driver, timeout).until(
             EC.presence_of_element_located((By.XPATH, side_menu_xpath))
         )
-    time.sleep(0.2)  # anti-race
 
     # --- 3) abrir submenú de saldos (li[4]/ul/li[4]) ---
     open_balance_submenu_strict(

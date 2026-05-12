@@ -164,6 +164,51 @@ class ForcePasswordChangeMiddleware:
         return self.get_response(request)
 
 
+class LoginRequiredMiddleware:
+    """
+    Redirige a la página de login a cualquier usuario NO autenticado que intente
+    acceder a cualquier URL del proyecto, excepto las URLs públicas exentas.
+
+    Para evitar el bucle infinito de redirección, resolvemos la URL real del
+    login durante la inicialización (usando reverse_lazy) en lugar de usar el
+    nombre de URL directamente como cadena de texto.
+    """
+
+    # Prefijos de URL adicionales que nunca requieren login
+    EXTRA_EXEMPT_PREFIXES = (
+        '/admin/',
+        '/static/',
+        '/media/',
+    )
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+        # Resolvemos el path real de login y logout durante la inicialización
+        # para evitar comparar contra un nombre simbólico como "login"
+        from django.urls import reverse_lazy
+        self._login_path  = str(reverse_lazy('login'))
+        self._logout_path = str(reverse_lazy('logout'))
+
+    def __call__(self, request):
+        if not request.user.is_authenticated:
+            path = request.path_info
+
+            # ¿Es la URL de login o logout? → siempre exenta
+            if path.startswith(self._login_path) or path.startswith(self._logout_path):
+                return self.get_response(request)
+
+            # ¿Es una URL extra exenta (admin, /static/, /media/)?
+            if any(path.startswith(p) for p in self.EXTRA_EXEMPT_PREFIXES):
+                return self.get_response(request)
+
+            # Usuario no autenticado intentando acceder a ruta protegida → login
+            from urllib.parse import quote
+            next_url = quote(request.get_full_path())
+            return redirect(f"{self._login_path}?next={next_url}")
+
+        return self.get_response(request)
+
+
 class NoCacheMiddleware:
     """
     Evita que el navegador cachee páginas de sesión.

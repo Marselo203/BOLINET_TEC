@@ -34,6 +34,8 @@ urlpatterns = [
     path('tecnico/inventario/<int:pk>/', views.detalle_equipo, name='tecnico_detalle_equipo'),
     path('tecnico/inventario/<int:pk>/editar/', views.tecnico_editar_equipo, name='tecnico_editar_equipo'),
     path('tecnico/inventario/<int:pk>/eliminar/', views.tecnico_eliminar_equipo, name='tecnico_eliminar_equipo'),
+    path('tecnico/inventario/<int:pk>/mantenimiento/correctivo/', views.tecnico_crear_mantenimiento_correctivo, name='tecnico_crear_mantenimiento_correctivo'),
+    path('tecnico/inventario/<int:pk>/mantenimiento/programar/', views.tecnico_programar_mantenimiento, name='tecnico_programar_mantenimiento'),
     
     # Rutas para Técnico
     path('tecnico/dashboard/', views.tecnico_dashboard, name='tecnico_dashboard'),
@@ -79,4 +81,12 @@ urlpatterns = [
     path('api/modal/responsable/<int:pk>/', views_api.modal_responsable_form, name='modal_responsable_edit'),
     path('api/modal/equipo/', views_api.modal_equipo_form, name='modal_equipo_form'),
     path('api/modal/equipo/<int:pk>/', views_api.modal_equipo_form, name='modal_equipo_edit'),
+    
+    # ============================================
+    # Informes de Turno Routes
+    # ============================================
+    path('tecnico/informes/', views.InformeTurnoListView.as_view(), name='informe_list'),
+    path('tecnico/informes/crear/', views.InformeTurnoCreateView.as_view(), name='informe_create'),
+    path('tecnico/informes/<int:pk>/editar/', views.InformeTurnoUpdateView.as_view(), name='informe_editar'),
+    path('tecnico/informes/<int:pk>/', views.InformeTurnoDetailView.as_view(), name='informe_detalle'),
 ]

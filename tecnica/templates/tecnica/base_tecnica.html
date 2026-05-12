@@ -237,12 +237,18 @@
                 <a href="{% url 'tecnica:asignacion_list' %}" class="nav-link {% if 'asignacion' in request.resolver_match.url_name %}active{% endif %}">
                     <i class="fas fa-tasks"></i> Asignaciones
                 </a>
+                <a href="{% url 'tecnica:informe_list' %}" class="nav-link {% if 'informe' in request.resolver_match.url_name %}active{% endif %}">
+                    <i class="fas fa-file-alt"></i> Informes de Turno
+                </a>
             {% elif user.groups.all.0.name == 'Técnicos' %}
                 <a href="{% url 'tecnica:tecnico_dashboard' %}" class="nav-link {% if request.resolver_match.url_name == 'tecnico_dashboard' %}active{% endif %}">
                     <i class="fas fa-clipboard-list"></i> Mis Tareas
                 </a>
                 <a href="{% url 'tecnica:tecnico_inventario_list' %}" class="nav-link {% if 'inventario' in request.resolver_match.url_name %}active{% endif %}">
                     <i class="fas fa-box-open"></i> Mi Inventario
+                </a>
+                <a href="{% url 'tecnica:informe_list' %}" class="nav-link {% if 'informe' in request.resolver_match.url_name %}active{% endif %}">
+                    <i class="fas fa-file-signature"></i> Reportar Turno
                 </a>
             {% endif %}
         </div>

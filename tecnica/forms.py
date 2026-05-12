@@ -152,6 +152,33 @@ class ProgramarMantenimientoForm(forms.ModelForm):
         }
 
 
+class ProgramarMantenimientoTecnicoForm(forms.ModelForm):
+    class Meta:
+        model = Mantenimiento
+        fields = [
+            'tipo_mantenimiento',
+            'equipo',
+            'fecha_asignada',
+            'descripcion_funcionamiento',
+        ]
+        labels = {
+            'fecha_asignada': 'Fecha de Mantenimiento',
+            'tipo_mantenimiento': 'Tipo de Mantenimiento',
+            'equipo': 'Equipo',
+            'descripcion_funcionamiento': 'Descripción del Problema/Motivo',
+        }
+        widgets = {
+            'fecha_asignada': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
+            'equipo': forms.Select(attrs={
+                'class': 'form-control advanced-select',
+                'data-search-url': '/tecnica/api/search/equipo/',
+                'data-placeholder': 'Buscar equipo por nombre, código o serie…',
+            }),
+            'tipo_mantenimiento': forms.Select(attrs={'class': 'form-control'}),
+            'descripcion_funcionamiento': forms.Textarea(attrs={'rows': 3, 'class': 'form-control'}),
+        }
+
+
 class EditarMantenimientoJefeForm(forms.ModelForm):
     """
     Restricted edit form for Jefe:
@@ -353,3 +380,71 @@ FotoMantenimientoFormSet = inlineformset_factory(
     validate_max=True,
 )
 
+
+# ============================================
+# Informes de Turno Forms
+# ============================================
+
+from .models import InformeTurno, DetalleSenal, DetallePrograma, DetalleOperador
+
+class InformeTurnoCreateForm(forms.ModelForm):
+    """Primer paso: seleccionar los datos base del informe"""
+    class Meta:
+        model = InformeTurno
+        fields = ['fecha', 'region', 'turno']
+        widgets = {
+            'fecha': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
+            'region': forms.Select(attrs={'class': 'form-control', 'required': 'required'}),
+            'turno': forms.Select(attrs={'class': 'form-control', 'required': 'required'}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        from .models import ProgramaTurno
+        regiones_con_programas = ProgramaTurno.objects.filter(activo=True).values_list('region_id', flat=True).distinct()
+        self.fields['region'].queryset = self.fields['region'].queryset.filter(id__in=regiones_con_programas)
+
+class InformeTurnoUpdateForm(forms.ModelForm):
+    """Segundo paso: rellenar los datos (observaciones e inline formsets)"""
+    class Meta:
+        model = InformeTurno
+        fields = ['observaciones_generales', 'equipos_en_reparacion']
+        widgets = {
+            'observaciones_generales': forms.Textarea(attrs={'rows': 4, 'class': 'form-control'}),
+            'equipos_en_reparacion': forms.Textarea(attrs={'rows': 3, 'class': 'form-control'}),
+        }
+
+DetalleSenalFormSet = inlineformset_factory(
+    InformeTurno, DetalleSenal, 
+    fields=['senal', 'estado', 'observacion'], 
+    extra=0, can_delete=False,
+    widgets={
+        # Read-only visually using JS or by displaying the instance, but form-control for layout
+        'senal': forms.Select(attrs={'class': 'form-control', 'style': 'pointer-events: none; background-color: #e9ecef;'}),
+        'estado': forms.Select(attrs={'class': 'form-control'}),
+        'observacion': forms.TextInput(attrs={'class': 'form-control'}),
+    }
+)
+
+DetalleProgramaFormSet = inlineformset_factory(
+    InformeTurno, DetallePrograma, 
+    fields=['parametro', 'estado', 'observacion'], 
+    extra=0, can_delete=False,
+    widgets={
+        'parametro': forms.Select(attrs={'class': 'form-control', 'style': 'pointer-events: none; background-color: #e9ecef;'}),
+        'estado': forms.Select(attrs={'class': 'form-control'}),
+        'observacion': forms.TextInput(attrs={'class': 'form-control'}),
+    }
+)
+
+DetalleOperadorFormSet = inlineformset_factory(
+    InformeTurno, DetalleOperador, 
+    fields=['cargo', 'responsable', 'estado', 'observacion'], 
+    extra=0, can_delete=False,
+    widgets={
+        'cargo': forms.Select(attrs={'class': 'form-control', 'style': 'pointer-events: none; background-color: #e9ecef;'}),
+        'responsable': forms.Select(attrs={'class': 'form-control advanced-select', 'data-placeholder': 'Buscar responsable...'}),
+        'estado': forms.Select(attrs={'class': 'form-control'}),
+        'observacion': forms.TextInput(attrs={'class': 'form-control'}),
+    }
+)

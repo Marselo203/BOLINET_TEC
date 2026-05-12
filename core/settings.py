@@ -66,6 +66,7 @@ INSTALLED_APPS = [
     "tecnica.apps.TecnicaConfig",
     "django.contrib.postgres",
     "Monitores",
+    "impresoras.apps.ImpresorasConfig",
 ]
 
 CRONJOBS = [
@@ -86,6 +87,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "core.middleware.LoginRequiredMiddleware",       # ← requiere login en toda la app
     "core.middleware.TokenMiddleware",
     "core.middleware.UnauthorizedRedirectMiddleware",
     "core.middleware.ForcePasswordChangeMiddleware",  # ← fuerza cambio de contraseña

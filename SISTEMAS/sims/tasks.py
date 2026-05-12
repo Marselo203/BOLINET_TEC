@@ -23,10 +23,14 @@ def start_entel(*, headless=True, engine="selenium", actor="manual", sync=False)
     # Select scraper based on engine
     scraper_fn = run_entel_playwright if engine == "playwright" else run_scraper
     
+    kwargs = {"headless": headless}
+    if engine == "selenium":
+        kwargs["visual_mode"] = not headless
+        
     if sync:
-        _safe(scraper_fn, job_id, headless=headless)  # BLOQUEA hasta terminar
+        _safe(scraper_fn, job_id, **kwargs)  # BLOQUEA hasta terminar
         return job_id
-    t = Thread(target=_safe, args=(scraper_fn, job_id), kwargs={"headless": headless})
+    t = Thread(target=_safe, args=(scraper_fn, job_id), kwargs=kwargs)
     t.daemon = False  # en gunicorn el proceso sigue vivo; no lo mates al salir
     t.start()
     logger.info("ENTEL (%s) lanzado por %s con job_id=%s (background=%s)", engine, actor, job_id, not sync)
@@ -38,10 +42,14 @@ def start_tigo(*, headless=True, engine="selenium", actor="manual", sync=False):
     # Select scraper based on engine
     scraper_fn = run_tigo_playwright if engine == "playwright" else run_tigo
     
+    kwargs = {"headless": headless}
+    if engine == "selenium":
+        kwargs["visual_mode"] = not headless
+        
     if sync:
-        _safe(scraper_fn, job_id, headless=headless)      # BLOQUEA hasta terminar
+        _safe(scraper_fn, job_id, **kwargs)      # BLOQUEA hasta terminar
         return job_id
-    t = Thread(target=_safe, args=(scraper_fn, job_id), kwargs={"headless": headless})
+    t = Thread(target=_safe, args=(scraper_fn, job_id), kwargs=kwargs)
     t.daemon = False
     t.start()
     logger.info("TIGO (%s) lanzado por %s con job_id=%s (background=%s)", engine, actor, job_id, not sync)

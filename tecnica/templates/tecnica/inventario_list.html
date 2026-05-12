@@ -302,6 +302,12 @@
                                     <a href="{% url 'tecnica:tecnico_editar_equipo' pk=equipo.pk %}" class="btn btn-sm btn-light text-primary" title="Editar">
                                         <i class="fas fa-edit"></i>
                                     </a>
+                                    <a href="{% url 'tecnica:tecnico_crear_mantenimiento_correctivo' pk=equipo.pk %}" class="btn btn-sm btn-light text-warning" title="Hacer Mantenimiento Correctivo">
+                                        <i class="fas fa-tools"></i>
+                                    </a>
+                                    <a href="{% url 'tecnica:tecnico_programar_mantenimiento' pk=equipo.pk %}" class="btn btn-sm btn-light text-success" title="Programar Mantenimiento Siguiente">
+                                        <i class="fas fa-calendar-plus"></i>
+                                    </a>
                                 {% else %}
                                     <a href="{% url 'tecnica:detalle_equipo' pk=equipo.pk %}" class="btn btn-sm btn-light text-info" title="Ver Detalle">
                                         <i class="fas fa-eye"></i>

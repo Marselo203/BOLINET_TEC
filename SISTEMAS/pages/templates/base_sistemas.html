@@ -250,6 +250,13 @@
             {% endfor %}
 
             {% if user.is_staff or user_token.is_superuser or 'Sistemas' in user_token.groups or 'Jefe_de_Sistemas' in user_token.groups or 'Admin' in user_token.groups %}
+            <a href="{% url 'impresoras:panel' %}" class="nav-link {% if 'impresoras' in request.path %}active{% endif %}">
+                <i class="fas fa-print"></i> Impresoras
+            </a>
+            {% endif %}
+
+
+            {% if user.is_staff or user_token.is_superuser or 'Sistemas' in user_token.groups or 'Jefe_de_Sistemas' in user_token.groups or 'Admin' in user_token.groups %}
             
             <div style="font-size: 0.75rem; text-transform: uppercase; color: rgba(255,255,255,0.5); margin: 1rem 0 0.5rem 1rem; font-weight: 600;">
                 Utilidades

@@ -1,0 +1,76 @@
+{% extends "base_sistemas.html" %}
+{% block title %}Toneres / Tintas{% endblock %}
+
+{% block extra_css %}
+<style>
+    .stock-badge { font-size: 0.85rem; padding: 0.35em 0.75em; border-radius: 8px; font-weight: 600; }
+    .stock-ok { background: #dcfce7; color: #166534; }
+    .stock-low { background: #fef9c3; color: #854d0e; }
+    .stock-out { background: #fee2e2; color: #991b1b; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+    <div>
+        <h1 class="h3 fw-bold"><i class="fas fa-fill-drip me-2 text-primary"></i>Toneres / Tintas</h1>
+        <p class="text-muted mb-0">Inventario de insumos de impresión</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'impresoras:panel' %}" class="btn btn-outline-secondary"><i class="fas fa-arrow-left me-1"></i> Panel</a>
+        <a href="{% url 'impresoras:toner_create' %}" class="btn btn-primary shadow-sm"><i class="fas fa-plus me-1"></i> Nuevo Producto</a>
+    </div>
+</div>
+
+<div class="card shadow-sm border-0">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Código</th>
+                        <th>Categoría</th>
+                        <th>Producto</th>
+                        <th>Medida</th>
+                        <th class="text-center">Stock</th>
+                        <th>Proveedor</th>
+                        <th class="text-center">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in items %}
+                    <tr>
+                        <td><code class="fw-bold">{{ item.codigo }}</code></td>
+                        <td>
+                            {% if item.categoria == 'Toner' %}
+                            <span class="badge bg-primary">Toner</span>
+                            {% else %}
+                            <span class="badge bg-info">Tinta</span>
+                            {% endif %}
+                        </td>
+                        <td class="fw-medium">{{ item.nombre_pro }}</td>
+                        <td>{{ item.medida|default:"—" }}</td>
+                        <td class="text-center">
+                            {% if item.cantidad == 0 %}
+                            <span class="stock-badge stock-out">0 - AGOTADO</span>
+                            {% elif item.cantidad <= 2 %}
+                            <span class="stock-badge stock-low">{{ item.cantidad }}</span>
+                            {% else %}
+                            <span class="stock-badge stock-ok">{{ item.cantidad }}</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ item.proveedor|default:"—" }}</td>
+                        <td class="text-center">
+                            <a href="{% url 'impresoras:toner_update' item.pk %}" class="btn btn-sm btn-outline-primary" title="Editar"><i class="fas fa-edit"></i></a>
+                            <a href="{% url 'impresoras:toner_delete' item.pk %}" class="btn btn-sm btn-outline-danger" title="Eliminar"><i class="fas fa-trash"></i></a>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="7" class="text-center text-muted py-4"><i class="fas fa-inbox fa-2x mb-2 d-block"></i>No hay productos registrados.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

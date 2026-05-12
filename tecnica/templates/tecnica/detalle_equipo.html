@@ -342,13 +342,21 @@
                         {% endif %}
                     </div>
                 </div>
-                {% if is_jefe_user %}
-                <div class="mt-auto pt-2">
+                <div class="mt-auto pt-2 d-flex flex-column gap-2">
+                    {% if is_jefe_user %}
                     <a href="{% url 'tecnica:editar_equipo' pk=equipo.pk %}" class="btn btn-sm btn-outline-primary w-100">
                         <i class="fas fa-edit me-2"></i>Editar Equipo
                     </a>
+                    {% endif %}
+                    {% if is_tecnico_user %}
+                    <a href="{% url 'tecnica:tecnico_crear_mantenimiento_correctivo' pk=equipo.pk %}" class="btn btn-sm btn-warning w-100 text-dark fw-medium">
+                        <i class="fas fa-tools me-2"></i>Hacer Mant. Correctivo
+                    </a>
+                    <a href="{% url 'tecnica:tecnico_programar_mantenimiento' pk=equipo.pk %}" class="btn btn-sm btn-outline-success w-100 fw-medium">
+                        <i class="fas fa-calendar-plus me-2"></i>Programar Siguiente
+                    </a>
+                    {% endif %}
                 </div>
-                {% endif %}
             </div>
         </div>
     </div>

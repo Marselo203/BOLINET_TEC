@@ -348,7 +348,7 @@ class TarjetasVideosAdmin(AuditFieldsAdminMixin):
 # Admin para Responsables
 @admin.register(Responsables)
 class ResponsablesAdmin(AuditFieldsAdminMixin):
-    list_display = ("id_responsable", "nombre", "apellido", "region", 'created_at', 'created_by_display', 'updated_at', 'updated_by_display')
+    list_display = ("id_responsable", "nombre", "apellido", "region","area","cargo","cedula", 'created_at', 'created_by_display', 'updated_at', 'updated_by_display')
     search_fields = ("nombre", "apellido")
     list_filter = ("region",)
     ordering = ("id_responsable",)
@@ -746,32 +746,90 @@ class EnDeCoderAdmin(AuditFieldsAdminMixin, SoftDeleteAdminMixin):
 
 @admin.register(Impresora)
 class ImpresoraAdmin(AuditFieldsAdminMixin, SoftDeleteAdminMixin):
-    list_display = ("id", "marca", "modelo", "serie", "estado", "disponibilidad", "area", "region", "responsable", "codigo_qr", 'created_at', 'created_by_display', 'updated_at', 'updated_by_display', "is_deleted")
-    list_filter = ("disponibilidad", "estado", "area", "region", "responsable", "is_deleted")
-    search_fields = ("marca", "modelo", "serie", "descripcion", "codigo_qr", "created_by__username", "updated_by__username")
-    autocomplete_fields = ("area", "region", "responsable")
+    list_display = (
+        "id", "nombre", "marca", "modelo", "serie",
+        "tipo", "ip", "estado", "disponibilidad",
+        "proveedor_imp",
+        "area", "region", "responsable",
+        "codigo_qr",
+        "created_at", "created_by_display",
+        "updated_at", "updated_by_display",
+        "is_deleted",
+    )
+    list_filter = (
+        "tipo", "disponibilidad", "estado",
+        "proveedor_imp",
+        "area", "region", "responsable", "is_deleted",
+    )
+    search_fields = (
+        "nombre", "marca", "modelo", "serie", "ip",
+        "descripcion", "observacion", "codigo_qr",
+        "proveedor_imp__nombre",
+        "created_by__username", "updated_by__username",
+    )
+    autocomplete_fields = ("area", "region", "responsable", "proveedor_imp", "toneres_compatibles")
     date_hierarchy = "comprado_en"
     ordering = ("-created_at",)
     list_per_page = 50
-    list_select_related = ("area", "region", "responsable", "created_by", "updated_by")
+    list_select_related = (
+        "area", "region", "responsable",
+        "proveedor_imp",
+        "created_by", "updated_by",
+    )
+    readonly_fields = (
+        'created_at', 'updated_at',
+        'created_by_display', 'updated_by_display',
+        'preview_foto',
+    )
 
     fieldsets = (
-        (None, {
-            "fields": (("marca", "modelo"),
-                       ("serie", "estado", "disponibilidad"),
-                       ("comprado_en", "codigo_qr"),
-                       "descripcion",
-                       "foto_upload", "limpiar_foto", "preview_foto"
-                       )
+        ("Identificación", {
+            "fields": (
+                ("nombre", "marca", "modelo"),
+                ("serie", "tipo", "ip"),
+                ("estado", "disponibilidad"),
+            )
         }),
-        ("Asignación", {
+        ("Control de Toner/Tinta", {
+            "fields": (
+                "proveedor_imp",
+                "toneres_compatibles",
+                "observacion",
+            )
+        }),
+        ("Asignación general", {
             "fields": (("area", "region", "responsable"),)
         }),
+        ("Inventario", {
+            "fields": (
+                ("comprado_en", "codigo_qr"),
+                "descripcion",
+                "foto_upload", "limpiar_foto", "preview_foto",
+            )
+        }),
         ("Metadatos de Auditoría", {
-            "fields": (("created_at", "created_by_display"), ("updated_at", "updated_by_display"), "is_deleted")
+            "classes": ("collapse",),
+            "fields": (
+                ("created_at", "created_by_display"),
+                ("updated_at", "updated_by_display"),
+                "is_deleted",
+            ),
         }),
     )
     form = PCAdminForm
+
+    def preview_foto(self, obj):
+        if not obj.foto:
+            return "-"
+        from base64 import b64encode
+        from django.utils.html import format_html
+        data = b64encode(obj.foto).decode("utf-8")
+        return format_html(
+            '<img src="data:image/*;base64,{}" style="max-width:240px;max-height:240px;border-radius:4px;" />',
+            data
+        )
+    preview_foto.short_description = "Vista previa"
+
     def save_model(self, request, obj, form, change):
         if hasattr(obj, 'foto'):
             up = form.cleaned_data.get("foto_upload")

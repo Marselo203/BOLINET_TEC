@@ -344,6 +344,7 @@ def dashboard(request):
         "can_mant": u.has_perm("mantenimiento.view_*") or u.groups.filter(name__in=["Sistemas", "Jefe_de_Sistemas", "Admin"]).exists(),
         "can_sims": u.has_perm("sims.view_sims") or u.groups.filter(name__in=["Sistemas", "Jefe_de_Sistemas", "Admin"]).exists(),
         "can_inv": u.has_perm("core.view_pc") or u.groups.filter(name__in=["Sistemas", "Jefe_de_Sistemas", "Admin"]).exists(),
+        "can_imp": u.has_perm("impresoras.view_tonertinta") or u.groups.filter(name__in=["Sistemas", "Jefe_de_Sistemas", "Admin"]).exists(),
         "can_tec_reg": u.groups.filter(name__in=["Tecnica", "Jefe de Técnica", "Admin"]).exists(),
         "is_staff": u.is_staff,
         "uptimerobot": _get_uptimerobot_summary(),
