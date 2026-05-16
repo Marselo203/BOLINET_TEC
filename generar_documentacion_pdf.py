@@ -298,7 +298,7 @@ def build_content():
         ["Consumos", "consumos", "fecha, hora, id_sims(FK), unidad, consumo, activo"],
         ["Regiones", "regiones", "nombre, codigo, activo"],
         ["Area", "area", "nombre, codigo, region(FK)"],
-        ["Responsables", "responsables", "nombre, apellido, region(FK)"],
+        ["Responsables", "responsables", "nombre (completo), region(FK), cedula, cargo, area"],
         ["Proveedor", "proveedores", "nombre, activo"],
     ]
     el.append(table(inv_data, [3.5*cm, 3.5*cm, 9.5*cm]))

@@ -221,7 +221,7 @@ class CargoOperadorAdmin(admin.ModelAdmin):
 class AsignacionOperadorDefaultAdmin(admin.ModelAdmin):
     list_display = ("cargo", "responsable", "turno")
     list_filter = ("turno", "cargo__region")
-    search_fields = ("cargo__nombre", "responsable__nombre", "responsable__apellido")
+    search_fields = ("cargo__nombre", "responsable__nombre", "responsable__cedula")
     # 'cargo' y 'responsable' son FK; 'turno' no lo es, por eso lo quitamos
     autocomplete_fields = ("cargo", "responsable")
 

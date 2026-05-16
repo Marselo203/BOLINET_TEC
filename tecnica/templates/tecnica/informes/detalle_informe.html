@@ -47,6 +47,25 @@
             </div>
             {% endif %}
 
+            {% if informe.adelantos_noticias %}
+            <div class="mb-4 p-4 bg-white rounded-3 border print-break-inside-avoid print-border">
+                <h5 class="fw-bold text-dark mb-3"><i class="fas fa-newspaper text-primary me-2 print-hide"></i> Noticias extras / adelanto inf.</h5>
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered mb-0">
+                        <thead class="table-light"><tr><th style="width: 9rem;">Hora</th><th>Observaciones</th></tr></thead>
+                        <tbody>
+                            {% for fila in informe.adelantos_noticias %}
+                            <tr>
+                                <td class="text-nowrap">{{ fila.hora|default:"—" }}</td>
+                                <td>{{ fila.observaciones|default:""|linebreaksbr }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            {% endif %}
+
             {% if informe.equipos_en_reparacion %}
             <div class="mb-5 p-4 bg-danger bg-opacity-10 rounded-3 border-start border-4 border-danger print-break-inside-avoid print-border">
                 <h5 class="fw-bold text-danger mb-3"><i class="fas fa-tools me-2 print-hide"></i> Equipos en Reparación</h5>
@@ -157,7 +176,7 @@
                                             <div class="bg-primary text-white rounded-circle d-inline-flex justify-content-center align-items-center me-2 print-hide" style="width: 24px; height: 24px; font-size: 10px;">
                                                 {{ detalle.responsable.nombre|make_list|first|upper }}
                                             </div>
-                                            <span>{{ detalle.responsable.nombre }} {{ detalle.responsable.apellido }}</span>
+                                            <span>{{ detalle.responsable.nombre }}</span>
                                         </div>
                                     {% else %}
                                         <span class="text-muted fst-italic">Sin asignar</span>

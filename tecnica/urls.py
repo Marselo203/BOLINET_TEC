@@ -40,6 +40,7 @@ urlpatterns = [
     # Rutas para Técnico
     path('tecnico/dashboard/', views.tecnico_dashboard, name='tecnico_dashboard'),
     path('tecnico/mantenimiento/<int:pk>/llenar/', views.llenar_mantenimiento, name='llenar_mantenimiento'),
+    path('tecnico/mantenimiento/siguiente-preventivo/', views.tecnico_opcional_siguiente_preventivo, name='opcional_siguiente_preventivo'),
     
     # ============================================
     # Ubicacion CRUD Routes

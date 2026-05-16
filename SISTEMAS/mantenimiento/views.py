@@ -44,7 +44,7 @@ def inventario(request):
         PC.objects
         .select_related("gpu", "area", "responsable", "region")
         .prefetch_related(Prefetch("accesorios", queryset=acc_qs))
-        .order_by("area__nombre", "responsable__apellido", "nombre")
+        .order_by("area__nombre", "responsable__nombre", "nombre")
     )
 
     items = []

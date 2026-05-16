@@ -1,6 +1,7 @@
 # impresoras/forms.py
 from django import forms
-from core.models import Impresora
+from core.models import Impresora, Responsables
+from core.forms import ResponsableModelChoiceField
 from .models import ProveedorImp, TonerTinta, MovimientoToner
 
 
@@ -48,6 +49,17 @@ class ImpresoraForm(forms.ModelForm):
             'area': 'El área o departamento donde se encuentra ubicada actualmente',
             'proveedor_imp': 'La empresa que nos vendió o hace el mantenimiento de este equipo'
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _r = self.fields.get('responsable')
+        if _r is not None:
+            self.fields['responsable'] = ResponsableModelChoiceField(
+                queryset=Responsables.objects.select_related('region').order_by('nombre'),
+                required=_r.required,
+                widget=_r.widget,
+                label=_r.label,
+            )
 
 
 class ProveedorImpForm(forms.ModelForm):

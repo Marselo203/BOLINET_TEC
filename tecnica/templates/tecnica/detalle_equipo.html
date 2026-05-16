@@ -353,7 +353,7 @@
                         <i class="fas fa-tools me-2"></i>Hacer Mant. Correctivo
                     </a>
                     <a href="{% url 'tecnica:tecnico_programar_mantenimiento' pk=equipo.pk %}" class="btn btn-sm btn-outline-success w-100 fw-medium">
-                        <i class="fas fa-calendar-plus me-2"></i>Programar Siguiente
+                        <i class="fas fa-calendar-plus me-2"></i>Programar preventivo
                     </a>
                     {% endif %}
                 </div>
@@ -593,7 +593,7 @@
     <h5 class="text-muted">Sin mantenimientos registrados</h5>
     {% if is_jefe_user %}
     <a href="{% url 'tecnica:programar_mantenimiento' %}" class="btn btn-primary mt-2">
-        <i class="fas fa-plus me-2"></i>Programar primer mantenimiento
+        <i class="fas fa-plus me-2"></i>Programar mantenimiento preventivo
     </a>
     {% endif %}
 </div>

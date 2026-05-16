@@ -31,6 +31,18 @@ class UserProfile(models.Model):
             'la próxima vez que inicie sesión.'
         ),
     )
+    region = models.ForeignKey(
+        'Regiones',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='usuarios_perfil',
+        verbose_name='Región asignada',
+        help_text=(
+            'Para usuarios en grupos Técnicos o Visualizadores: limita inventario, '
+            'mantenimientos e informes de turno a esta región. Dejar vacío hasta asignar.'
+        ),
+    )
 
     class Meta:
         verbose_name = 'Perfil de usuario'
@@ -413,20 +425,34 @@ class Parlantes(AuditFieldsMixin, models.Model):
 
 class Responsables(AuditFieldsMixin, models.Model):
     id_responsable = models.BigAutoField(primary_key=True)
-    nombre = models.TextField(blank=True, null=True)
-    apellido = models.TextField(blank=True, null=True)
+    nombre = models.TextField(
+        blank=True,
+        null=True,
+        verbose_name='Nombre completo',
+        help_text='Nombre y apellidos en un solo campo.',
+    )
     region = models.ForeignKey(Regiones, models.DO_NOTHING, blank=True, null=True)
-    # Nuevos campos
     cedula = models.CharField(max_length=20, blank=True, null=True)
     cargo = models.TextField(blank=True, null=True)
     area = models.TextField(blank=True, null=True)
 
     class Meta:
         db_table = 'responsables'
-        unique_together = [['nombre', 'apellido']]
+        unique_together = [['nombre', 'region']]
 
     def __str__(self):
-        return f"{self.nombre} {self.apellido} ({self.region})"
+        base = (self.nombre or '').strip() or '—'
+        bits = [base]
+        if self.cedula:
+            bits.append(f'CI {self.cedula}')
+        if self.cargo:
+            bits.append(self.cargo)
+        if self.area:
+            bits.append(self.area)
+        label = ' · '.join(bits)
+        if self.region:
+            return f'{label} ({self.region})'
+        return label
 
 class TarjetaVideo(AuditFieldsMixin, models.Model):
     id_tvideo = models.BigAutoField(primary_key=True)

@@ -70,6 +70,30 @@
                             {% endif %}
                         </div>
 
+                        <div class="mb-4">
+                            <label class="form-label fw-bold d-block mb-2">Noticias extras / adelanto inf.</label>
+                            <p class="text-muted small">Registre la hora y la observación de cada avance o adelanto. Puede agregar o quitar filas según necesite.</p>
+                            {{ form.adelantos_noticias }}
+                            {% if form.adelantos_noticias.errors %}
+                            <div class="invalid-feedback d-block">{{ form.adelantos_noticias.errors }}</div>
+                            {% endif %}
+                            <div class="table-responsive border rounded">
+                                <table class="table table-sm table-bordered mb-0 align-middle" id="tabla-adelantos">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th style="width: 9rem;">Hora</th>
+                                            <th>Observaciones</th>
+                                            <th style="width: 4rem;" class="text-center"> </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="adelantos-tbody"></tbody>
+                                </table>
+                            </div>
+                            <button type="button" class="btn btn-outline-primary btn-sm mt-2" id="btn-adelanto-agregar">
+                                <i class="fas fa-plus"></i> Agregar fila
+                            </button>
+                        </div>
+
                         <div class="mb-3 mt-4">
                             <label class="form-label fw-bold text-danger"><i class="fas fa-tools"></i> Equipos en Reparación</label>
                             <p class="text-muted small mb-2"><i class="fas fa-info-circle"></i> Detalle de los equipos que no se están usando actualmente por encontrarse en estado de reparación o fallo.</p>
@@ -174,13 +198,119 @@
 
 {% block extra_js %}
 <script>
+(function() {
+    const hidden = document.getElementById('id_adelantos_noticias');
+    const tbody = document.getElementById('adelantos-tbody');
+    const btnAdd = document.getElementById('btn-adelanto-agregar');
+    const form = document.querySelector('form[method="post"]');
+
+    function readData() {
+        if (!hidden || !hidden.value) return [];
+        try {
+            const parsed = JSON.parse(hidden.value);
+            return Array.isArray(parsed) ? parsed : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function writeData(rows) {
+        hidden.value = JSON.stringify(rows);
+    }
+
+    function syncFromDom() {
+        const rows = [];
+        tbody.querySelectorAll('tr[data-adelanto-row]').forEach(function(tr) {
+            const hora = tr.querySelector('.adelanto-hora').value.trim();
+            const obs = tr.querySelector('.adelanto-obs').value.trim();
+            rows.push({ hora: hora, observaciones: obs });
+        });
+        writeData(rows);
+    }
+
+    function wireRow(tr) {
+        tr.querySelector('.adelanto-quitar').addEventListener('click', function() {
+            tr.remove();
+            if (!tbody.querySelectorAll('tr[data-adelanto-row]').length) {
+                addRow('', '');
+            }
+            syncFromDom();
+        });
+        tr.querySelectorAll('input').forEach(function(inp) {
+            inp.addEventListener('input', syncFromDom);
+            inp.addEventListener('change', syncFromDom);
+        });
+    }
+
+    function addRow(hora, obs) {
+        const tr = document.createElement('tr');
+        tr.setAttribute('data-adelanto-row', '1');
+
+        const tdH = document.createElement('td');
+        const inpH = document.createElement('input');
+        inpH.type = 'text';
+        inpH.className = 'form-control form-control-sm adelanto-hora';
+        inpH.placeholder = 'ej. 17:30';
+        inpH.setAttribute('maxlength', '32');
+        inpH.value = hora || '';
+        tdH.appendChild(inpH);
+
+        const tdO = document.createElement('td');
+        const inpO = document.createElement('input');
+        inpO.type = 'text';
+        inpO.className = 'form-control form-control-sm adelanto-obs';
+        inpO.placeholder = 'Observación o adelanto';
+        inpO.value = obs || '';
+        tdO.appendChild(inpO);
+
+        const tdQ = document.createElement('td');
+        tdQ.className = 'text-center';
+        const btnQ = document.createElement('button');
+        btnQ.type = 'button';
+        btnQ.className = 'btn btn-outline-danger btn-sm adelanto-quitar';
+        btnQ.title = 'Quitar fila';
+        btnQ.innerHTML = '<i class="fas fa-times"></i>';
+        tdQ.appendChild(btnQ);
+
+        tr.appendChild(tdH);
+        tr.appendChild(tdO);
+        tr.appendChild(tdQ);
+        tbody.appendChild(tr);
+        wireRow(tr);
+    }
+
+    function buildTable() {
+        tbody.innerHTML = '';
+        let data = readData();
+        if (!data.length) {
+            data = [{ hora: '', observaciones: '' }, { hora: '', observaciones: '' }];
+        }
+        data.forEach(function(row) {
+            addRow(row.hora || '', row.observaciones || '');
+        });
+        syncFromDom();
+    }
+
+    if (hidden && tbody) {
+        buildTable();
+        btnAdd.addEventListener('click', function() {
+            addRow('', '');
+            syncFromDom();
+        });
+        if (form) {
+            form.addEventListener('submit', function() {
+                syncFromDom();
+            });
+        }
+    }
+
     $(document).ready(function() {
-        // Inicializar Select2 en los campos de responsable en la pestaña de Operadores
         $('select[id$="-responsable"]').select2({
             width: '100%',
             placeholder: "Buscar responsable...",
             allowClear: true
         });
     });
+})();
 </script>
 {% endblock %}

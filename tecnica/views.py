@@ -5,8 +5,6 @@ from django.contrib.auth.models import Group, User
 import logging
 import json
 
-from .models import Mantenimiento
-from .forms import MantenimientoForm, MantenimientoTecnicoForm, TecnicoCreationForm
 from .forms import TecnicoEditForm
 from django.http import JsonResponse, HttpResponseBadRequest
 from django.db.models import Q
@@ -14,7 +12,14 @@ from django.views.generic import ListView, CreateView, UpdateView, DeleteView
 from django.urls import reverse_lazy
 from django.contrib.auth.mixins import LoginRequiredMixin
 from .models import Mantenimiento, MantenimientoTecnicos
-from .forms import MantenimientoForm, MantenimientoTecnicoForm, TecnicoCreationForm, MantenimientoTecnicosForm, EditarMantenimientoJefeForm
+from .forms import (
+    MantenimientoForm,
+    MantenimientoTecnicoForm,
+    TecnicoCreationForm,
+    MantenimientoTecnicosForm,
+    EditarMantenimientoJefeForm,
+    OpcionalSiguientePreventivoForm,
+)
 
 EQUIPO_SEARCH_FIELDS = [
     "nombre",
@@ -27,6 +32,9 @@ EQUIPO_SEARCH_FIELDS = [
     "ubicacion__nombre",
     "region__nombre",
     "responsable__nombre",
+    "responsable__cedula",
+    "responsable__cargo",
+    "responsable__area",
     # Si tienes más campos útiles, agrégalos aquí:
     # "area__nombre",
 ]
@@ -52,21 +60,52 @@ def build_multi_term_search(q: str, fields: list[str]) -> Q:
 
 logger = logging.getLogger(__name__)
 
+# Tras completar un preventivo, ofrecer programar el siguiente (opcional)
+OFERTA_SIGUIENTE_PREVENTIVO_SESSION_KEY = 'oferta_siguiente_preventivo_id'
+
+from tecnica.region_scope import (
+    user_has_full_tecnica_scope,
+    user_is_region_scoped,
+    user_is_visualizador,
+    user_is_tecnico_writer,
+    can_view_tecnica_inventory,
+    can_view_informes_turno,
+    can_edit_informes_turno,
+    filter_equipo_qs,
+    filter_mantenimiento_qs,
+    filter_informe_turno_qs,
+    filter_ubicacion_qs,
+    filter_mantenimiento_tecnicos_qs,
+    filter_regiones_qs,
+    ensure_equipo_visible,
+    ensure_mantenimiento_visible,
+    ensure_informe_turno_visible,
+    get_profile_region_id,
+)
+
 def is_sistemas(user):
     """
-    Access guard for tecnica views only.
-    Jefe_de_Sistemas can supervise everything (including tecnica).
-    Regular 'Sistemas' CANNOT access tecnica — they only see SISTEMAS modules.
+    Acceso supervisión global en técnica (solo Jefe_de_Sistemas / superusuario).
     """
     return user.is_superuser or user.groups.filter(name='Jefe_de_Sistemas').exists()
 
 def is_jefe(user):
-    """Access guard: Jefe de Técnica OR Jefe_de_Sistemas (for supervision)."""
-    return is_sistemas(user) or user.groups.filter(name='Jefe de Técnica').exists()
+    """Panel jefe: visión global en todas las regiones."""
+    if not user.is_authenticated:
+        return False
+    if user.is_superuser:
+        return True
+    if user.groups.filter(name='Jefe_de_Sistemas').exists():
+        return True
+    if user.groups.filter(name='Jefe de Técnica').exists():
+        return True
+    if user.groups.filter(name__in=['Administradores', 'Sistemas', 'Admin']).exists():
+        return True
+    return False
 
 def is_tecnico(user):
-    """Access guard: Técnicos OR Jefe_de_Sistemas (for supervision)."""
-    return is_sistemas(user) or user.groups.filter(name='Técnicos').exists()
+    """Técnico que ejecuta mantenimientos (no incluye Visualizadores)."""
+    return user_is_tecnico_writer(user)
 
 @login_required
 def redirect_portal(request):
@@ -87,6 +126,7 @@ def jefe_dashboard(request):
     mantenimientos = Mantenimiento.objects.select_related(
         'equipo', 'usuario_jefe'
     ).prefetch_related('tecnicos_asignados').order_by('-fecha_asignada')
+    mantenimientos = filter_mantenimiento_qs(mantenimientos, request.user)
 
     # Search filter
     q = request.GET.get('q', '').strip()
@@ -120,9 +160,12 @@ def jefe_dashboard(request):
 
     # Count of completed maintenances pending Jefe review
     TERMINAL_STATES = [Mantenimiento.COMPLETADO, Mantenimiento.COMPLETADO_CON_RETRASO]
-    pendientes_revision = Mantenimiento.objects.filter(
-        estado__in=TERMINAL_STATES,
-        aprobacion_jefe='PENDIENTE_REVISION'
+    pendientes_revision = filter_mantenimiento_qs(
+        Mantenimiento.objects.filter(
+            estado__in=TERMINAL_STATES,
+            aprobacion_jefe='PENDIENTE_REVISION',
+        ),
+        request.user,
     ).count()
 
     # Pagination
@@ -235,16 +278,17 @@ from .forms import MantenimientoForm, MantenimientoTecnicoForm, TecnicoCreationF
 def programar_mantenimiento(request):
     logger.info("Entré a la vista programar_mantenimiento con el usuario %s", request.user)
     if request.method == 'POST':
-        form = ProgramarMantenimientoForm(request.POST)
+        form = ProgramarMantenimientoForm(request.POST, user=request.user)
         if form.is_valid():
             mantenimiento = form.save(commit=False)
+            mantenimiento.tipo_mantenimiento = 'PREVENTIVO'
             mantenimiento.usuario_jefe = request.user
             mantenimiento.estado = Mantenimiento.PENDIENTE
             mantenimiento.save()
             form.save_m2m()
             return redirect('tecnica:jefe_dashboard')
     else:
-        form = ProgramarMantenimientoForm()
+        form = ProgramarMantenimientoForm(user=request.user)
 
     # Build technician list for the JS picker (safe JSON from Python, not template)
     tecnicos_qs = User.objects.filter(groups__name='Técnicos').order_by('first_name', 'last_name')
@@ -263,10 +307,27 @@ def programar_mantenimiento(request):
     })
 
 
-@role_required(is_jefe)
+@login_required
 def detalle_mantenimiento(request, pk):
     logger.info("Entré a la vista detalle_mantenimiento con el usuario %s", request.user)
-    mantenimiento = get_object_or_404(Mantenimiento, pk=pk)
+    mantenimiento = get_object_or_404(
+        Mantenimiento.objects.select_related('equipo', 'equipo__region'),
+        pk=pk,
+    )
+    ensure_mantenimiento_visible(request.user, mantenimiento)
+    if not (
+        is_jefe(request.user)
+        or request.user in mantenimiento.tecnicos_asignados.all()
+        or user_is_visualizador(request.user)
+    ):
+        messages.error(request, 'No tiene permiso para ver este mantenimiento.')
+        from django.urls import reverse
+        target = (
+            reverse('tecnica:tecnico_dashboard')
+            if (is_tecnico(request.user) or user_is_visualizador(request.user))
+            else reverse('tecnica:jefe_dashboard')
+        )
+        return redirect(target)
     # Pre-process estado_recepcion tags so the template doesn't need .split(",")
     raw = mantenimiento.estado_recepcion or ''
     estado_recepcion_tags = [t.strip() for t in raw.split(',') if t.strip()]
@@ -279,6 +340,7 @@ def detalle_mantenimiento(request, pk):
 def editar_mantenimiento(request, pk):
     logger.info("Entré a la vista editar_mantenimiento con el usuario %s", request.user)
     mantenimiento = get_object_or_404(Mantenimiento, pk=pk)
+    ensure_mantenimiento_visible(request.user, mantenimiento)
 
     # Only PENDIENTE or EN_CURSO records are editable
     EDITABLE_STATES = [Mantenimiento.PENDIENTE, Mantenimiento.EN_CURSO]
@@ -321,6 +383,7 @@ def editar_mantenimiento(request, pk):
 def eliminar_mantenimiento(request, pk):
     """Delete a maintenance record — only allowed when estado == PENDIENTE."""
     mantenimiento = get_object_or_404(Mantenimiento, pk=pk)
+    ensure_mantenimiento_visible(request.user, mantenimiento)
 
     if mantenimiento.estado != Mantenimiento.PENDIENTE:
         messages.error(
@@ -342,11 +405,14 @@ def eliminar_mantenimiento(request, pk):
     # GET — should not normally be reached; redirect for safety
     return redirect('tecnica:jefe_dashboard')
 
-@role_required(is_tecnico)
+@role_required(lambda u: is_tecnico(u) or user_is_visualizador(u))
 def tecnico_dashboard(request):
     logger.info("Entré a la vista tecnico_dashboard con el usuario %s", request.user)
-    # Filter maintenances assigned to this technician
-    mantenimientos = Mantenimiento.objects.filter(tecnicos_asignados=request.user).select_related('equipo').order_by('-fecha_asignada')
+    if user_is_visualizador(request.user):
+        mantenimientos = Mantenimiento.objects.select_related('equipo').order_by('-fecha_asignada')
+    else:
+        mantenimientos = Mantenimiento.objects.filter(tecnicos_asignados=request.user).select_related('equipo').order_by('-fecha_asignada')
+    mantenimientos = filter_mantenimiento_qs(mantenimientos, request.user)
 
     # Search filter
     q = request.GET.get('q', '').strip()
@@ -388,14 +454,14 @@ def tecnico_dashboard(request):
     }
     return render(request, 'tecnica/tecnico_dashboard.html', context)
 
-from datetime import date
-from dateutil.relativedelta import relativedelta
+from datetime import date, timedelta
 from .forms import FotoMantenimientoFormSet
 
 @role_required(is_tecnico)
 def llenar_mantenimiento(request, pk):
     logger.info("Entré a la vista llenar_mantenimiento con el usuario %s", request.user)
     mantenimiento = get_object_or_404(Mantenimiento, pk=pk)
+    ensure_mantenimiento_visible(request.user, mantenimiento)
     # Ensure the technician is assigned to this maintenance
     if request.user not in mantenimiento.tecnicos_asignados.all():
          return redirect('tecnica:tecnico_dashboard')
@@ -424,7 +490,7 @@ def llenar_mantenimiento(request, pk):
             mant = form.save(commit=False)
 
             if 'completar' in request.POST:
-                # Mark as completed — Jefe must review before scheduling next
+                # Mark as completed — el jefe revisa (aprobación); no se crea el siguiente automáticamente aquí
                 mant.fecha_ejecutada = date.today()
                 if mant.fecha_ejecutada > mant.fecha_asignada:
                     mant.estado = Mantenimiento.COMPLETADO_CON_RETRASO
@@ -432,17 +498,22 @@ def llenar_mantenimiento(request, pk):
                     mant.estado = Mantenimiento.COMPLETADO
                 # Set pending review flag so Jefe is notified
                 mant.aprobacion_jefe = 'PENDIENTE_REVISION'
+                es_preventivo = mant.tipo_mantenimiento == 'PREVENTIVO'
                 mant.save()
             else:
                 # Saving in-progress work
                 if mant.estado == Mantenimiento.PENDIENTE:
                     mant.estado = Mantenimiento.EN_CURSO
                 mant.save()
+                es_preventivo = False
 
             # Save photo formset (only non-empty files)
             foto_formset.instance = mant
             foto_formset.save()
 
+            if 'completar' in request.POST and es_preventivo:
+                request.session[OFERTA_SIGUIENTE_PREVENTIVO_SESSION_KEY] = mant.pk
+                return redirect('tecnica:opcional_siguiente_preventivo')
             return redirect('tecnica:tecnico_dashboard')
     else:
         form = MantenimientoTecnicoForm(instance=mantenimiento)
@@ -462,8 +533,9 @@ def llenar_mantenimiento(request, pk):
 
 @role_required(is_jefe)
 def revisar_mantenimiento(request, pk):
-    """Allow Jefe to approve or reject a completed maintenance and optionally schedule the next one."""
+    """El jefe aprueba o rechaza el informe; no se crea ningún mantenimiento siguiente automáticamente."""
     mantenimiento = get_object_or_404(Mantenimiento, pk=pk)
+    ensure_mantenimiento_visible(request.user, mantenimiento)
 
     # Only completed maintenances pending review can be acted upon
     TERMINAL_STATES = [Mantenimiento.COMPLETADO, Mantenimiento.COMPLETADO_CON_RETRASO]
@@ -476,49 +548,24 @@ def revisar_mantenimiento(request, pk):
 
     accion = request.POST.get('accion', '').strip()
     observaciones = request.POST.get('observaciones_jefe', '').strip()
-    intervalo_str = request.POST.get('intervalo_meses', '1').strip()
 
-    try:
-        intervalo = max(1, int(intervalo_str))
-    except (ValueError, TypeError):
-        intervalo = 1
-
-    # Save review notes and interval regardless of action
     mantenimiento.observaciones_jefe = observaciones
-    mantenimiento.intervalo_proximo_meses = intervalo
 
     if accion == 'aprobar':
         mantenimiento.aprobacion_jefe = 'APROBADO'
         mantenimiento.save()
-
-        # Schedule next preventive maintenance using the chosen interval
-        next_date = mantenimiento.fecha_ejecutada + relativedelta(months=intervalo)
-        nuevo_mant = Mantenimiento.objects.create(
-            tipo_mantenimiento=mantenimiento.tipo_mantenimiento,
-            estado=Mantenimiento.PENDIENTE,
-            equipo=mantenimiento.equipo,
-            usuario_jefe=mantenimiento.usuario_jefe,
-            fecha_asignada=next_date,
-        )
-        nuevo_mant.tecnicos_asignados.set(mantenimiento.tecnicos_asignados.all())
-
-        messages.success(
-            request,
-            f'Mantenimiento #{pk} aprobado. '
-            f'Próximo mantenimiento programado para el {next_date.strftime("%d/%m/%Y")} '
-            f'({intervalo} mes(es)).'
-        )
+        messages.success(request, f'Mantenimiento #{pk} aprobado.')
     elif accion == 'rechazar':
         mantenimiento.aprobacion_jefe = 'RECHAZADO'
         mantenimiento.save()
-        messages.warning(request, f'Mantenimiento #{pk} rechazado. No se programará el siguiente.')
+        messages.warning(request, f'Mantenimiento #{pk} rechazado.')
     else:
         messages.error(request, 'Acción no reconocida.')
 
     return redirect('tecnica:detalle_mantenimiento', pk=pk)
 
 
-@role_required(lambda u: is_jefe(u) or is_tecnico(u))
+@role_required(can_view_tecnica_inventory)
 def detalle_equipo(request, pk):
     """Equipment detail view: full equipment info + complete maintenance history."""
     logger.info("Entré a la vista detalle_equipo con el usuario %s", request.user)
@@ -526,9 +573,11 @@ def detalle_equipo(request, pk):
         EquipoTecnica.objects.select_related('ubicacion', 'region', 'area', 'responsable'),
         pk=pk
     )
+    ensure_equipo_visible(request.user, equipo)
     todos_mantenimientos = Mantenimiento.objects.filter(
         equipo=equipo
     ).select_related('usuario_jefe', 'completado_por').prefetch_related('tecnicos_asignados').order_by('-fecha_asignada')
+    todos_mantenimientos = filter_mantenimiento_qs(todos_mantenimientos, request.user)
 
     TERMINAL_STATES = [Mantenimiento.COMPLETADO, Mantenimiento.COMPLETADO_CON_RETRASO, Mantenimiento.EXPIRADO]
     mantenimientos_activos = todos_mantenimientos.filter(estado__in=[Mantenimiento.PENDIENTE, Mantenimiento.EN_CURSO])
@@ -546,15 +595,18 @@ def detalle_equipo(request, pk):
     }
     return render(request, 'tecnica/detalle_equipo.html', context)
 
-from .models import EquipoTecnica
+from .models import EquipoTecnica, UbicacionTecnica
 from .forms import EquipoForm
 
 @role_required(is_jefe)
 def inventario_list(request):
     logger.info("Entré a la vista inventario_list con el usuario %s", request.user)
     """List all equipos - Server Side Filtering enabled"""
-    equipos = EquipoTecnica.objects.filter(activo=True).select_related(
-        'ubicacion', 'region', 'area', 'responsable'
+    equipos = filter_equipo_qs(
+        EquipoTecnica.objects.filter(activo=True).select_related(
+            'ubicacion', 'region', 'area', 'responsable'
+        ),
+        request.user,
     ).order_by('nombre', 'id')
     
     # --- Server-Side Filtering ---
@@ -592,16 +644,17 @@ def inventario_list(request):
     page_obj = paginator.get_page(page_number)
     
     # Get filter options for dropdowns
-    categorias = EquipoTecnica.objects.values_list(
+    eq_meta = filter_equipo_qs(EquipoTecnica.objects.filter(activo=True), request.user)
+    categorias = eq_meta.values_list(
         'categoria', flat=True
     ).distinct().order_by('categoria')
     
-    ubicaciones = UbicacionTecnica.objects.all().order_by('nombre')
+    ubicaciones = filter_ubicacion_qs(UbicacionTecnica.objects.all(), request.user).order_by('nombre')
     
     from core.models import Regiones
-    regiones = Regiones.objects.filter(activo=True).order_by('nombre')
+    regiones = filter_regiones_qs(Regiones.objects.filter(activo=True), request.user).order_by('nombre')
     
-    estados = EquipoTecnica.objects.values_list(
+    estados = eq_meta.values_list(
         'estado_equipo', flat=True
     ).distinct().order_by('estado_equipo')
     
@@ -627,21 +680,22 @@ def inventario_list(request):
 def crear_equipo(request):
     logger.info("Entré a la vista crear_equipo con el usuario %s", request.user)
     if request.method == 'POST':
-        form = EquipoForm(request.POST, request.FILES)
+        form = EquipoForm(request.POST, request.FILES, user=request.user)
         if form.is_valid():
             form.save()
             return redirect('tecnica:inventario_list')
     else:
-        form = EquipoForm()
+        form = EquipoForm(user=request.user)
     return render(request, 'tecnica/equipo_form.html', {'form': form, 'titulo': 'Crear Equipo'})
 
 @role_required(is_jefe)
 def editar_equipo(request, pk):
     logger.info("Entré a la vista editar_equipo con el usuario %s", request.user)
     equipo = get_object_or_404(EquipoTecnica, pk=pk)
+    ensure_equipo_visible(request.user, equipo)
     if request.method == 'POST':
         foto_anterior = equipo.foto  # guardar por si no hay nueva foto
-        form = EquipoForm(request.POST, request.FILES, instance=equipo)
+        form = EquipoForm(request.POST, request.FILES, instance=equipo, user=request.user)
         if form.is_valid():
             equipo = form.save(commit=False)
             # Si no se subio una nueva foto, conservar la existente
@@ -650,13 +704,14 @@ def editar_equipo(request, pk):
             equipo.save()
             return redirect('tecnica:inventario_list')
     else:
-        form = EquipoForm(instance=equipo)
+        form = EquipoForm(instance=equipo, user=request.user)
     return render(request, 'tecnica/equipo_form.html', {'form': form, 'titulo': 'Editar Equipo'})
 
 @role_required(is_jefe)
 def eliminar_equipo(request, pk):
     logger.info("Entré a la vista eliminar_equipo con el usuario %s", request.user)
     equipo = get_object_or_404(EquipoTecnica, pk=pk)
+    ensure_equipo_visible(request.user, equipo)
     if request.method == 'POST':
         equipo.activo = False
         equipo.save()
@@ -665,12 +720,15 @@ def eliminar_equipo(request, pk):
 
 # Technician Inventory Views
 
-@role_required(is_tecnico)
+@role_required(can_view_tecnica_inventory)
 def tecnico_inventario_list(request):
     logger.info("Entré a la vista tecnico_inventario_list con el usuario %s", request.user)
     """List all equipos (Technician view) - Server Side Filtering"""
-    equipos = EquipoTecnica.objects.filter(activo=True).select_related(
-        'ubicacion', 'region', 'area', 'responsable'
+    equipos = filter_equipo_qs(
+        EquipoTecnica.objects.filter(activo=True).select_related(
+            'ubicacion', 'region', 'area', 'responsable'
+        ),
+        request.user,
     ).order_by('nombre', 'id')
     
     # --- Server-Side Filtering ---
@@ -707,16 +765,17 @@ def tecnico_inventario_list(request):
     page_obj = paginator.get_page(page_number)
     
     # Get filter options
-    categorias = EquipoTecnica.objects.values_list(
+    eq_meta = filter_equipo_qs(EquipoTecnica.objects.filter(activo=True), request.user)
+    categorias = eq_meta.values_list(
         'categoria', flat=True
     ).distinct().order_by('categoria')
     
-    ubicaciones = UbicacionTecnica.objects.all().order_by('nombre')
+    ubicaciones = filter_ubicacion_qs(UbicacionTecnica.objects.all(), request.user).order_by('nombre')
     
     from core.models import Regiones
-    regiones = Regiones.objects.filter(activo=True).order_by('nombre')
+    regiones = filter_regiones_qs(Regiones.objects.filter(activo=True), request.user).order_by('nombre')
     
-    estados = EquipoTecnica.objects.values_list(
+    estados = eq_meta.values_list(
         'estado_equipo', flat=True
     ).distinct().order_by('estado_equipo')
     
@@ -742,21 +801,22 @@ def tecnico_inventario_list(request):
 def tecnico_crear_equipo(request):
     logger.info("Entré a la vista tecnico_crear_equipo con el usuario %s", request.user)
     if request.method == 'POST':
-        form = EquipoForm(request.POST, request.FILES)
+        form = EquipoForm(request.POST, request.FILES, user=request.user)
         if form.is_valid():
             form.save()
             return redirect('tecnica:tecnico_inventario_list')
     else:
-        form = EquipoForm()
+        form = EquipoForm(user=request.user)
     return render(request, 'tecnica/equipo_form.html', {'form': form, 'titulo': 'Crear Equipo', 'is_tecnico': True})
 
 @role_required(is_tecnico)
 def tecnico_editar_equipo(request, pk):
     logger.info("Entré a la vista tecnico_editar_equipo con el usuario %s", request.user)
     equipo = get_object_or_404(EquipoTecnica, pk=pk)
+    ensure_equipo_visible(request.user, equipo)
     if request.method == 'POST':
         foto_anterior = equipo.foto
-        form = EquipoForm(request.POST, request.FILES, instance=equipo)
+        form = EquipoForm(request.POST, request.FILES, instance=equipo, user=request.user)
         if form.is_valid():
             equipo = form.save(commit=False)
             if not request.FILES.get('foto'):
@@ -764,13 +824,14 @@ def tecnico_editar_equipo(request, pk):
             equipo.save()
             return redirect('tecnica:tecnico_inventario_list')
     else:
-        form = EquipoForm(instance=equipo)
+        form = EquipoForm(instance=equipo, user=request.user)
     return render(request, 'tecnica/equipo_form.html', {'form': form, 'titulo': 'Editar Equipo', 'is_tecnico': True})
 
 @role_required(is_tecnico)
 def tecnico_eliminar_equipo(request, pk):
     logger.info("Entré a la vista tecnico_eliminar_equipo con el usuario %s", request.user)
     equipo = get_object_or_404(EquipoTecnica, pk=pk)
+    ensure_equipo_visible(request.user, equipo)
     if request.method == 'POST':
         equipo.activo = False
         equipo.save()
@@ -782,18 +843,17 @@ def tecnico_eliminar_equipo(request, pk):
 # UbicacionTecnica CRUD Views
 # ============================================
 
-from .models import UbicacionTecnica
 from .forms import UbicacionTecnicaForm
 from django.contrib import messages
 from django.core.paginator import Paginator
 
-@role_required(lambda u: is_jefe(u) or is_tecnico(u))
+@role_required(lambda u: is_jefe(u) or is_tecnico(u) or user_is_visualizador(u))
 def ubicacion_list(request):
     logger.info("Entré a la vista ubicacion_list con el usuario %s", request.user)
     """List all ubicaciones with search and pagination"""
     query = request.GET.get('q', '').strip()
     
-    ubicaciones = UbicacionTecnica.objects.all().order_by('nombre')
+    ubicaciones = filter_ubicacion_qs(UbicacionTecnica.objects.all(), request.user).order_by('nombre')
     
     # Search filter
     if query:
@@ -908,6 +968,7 @@ class AsignacionListView(LoginRequiredMixin, RoleRequiredMixin, ListView):
         queryset = super().get_queryset().select_related(
             'mantenimiento__equipo', 'tecnico'
         ).order_by('-fecha_asignacion')
+        queryset = filter_mantenimiento_tecnicos_qs(queryset, self.request.user)
 
         q = self.request.GET.get('q')
         if q:
@@ -937,6 +998,12 @@ class AsignacionCreateView(LoginRequiredMixin, RoleRequiredMixin, CreateView):
     def test_func(self):
         return is_jefe(self.request.user)
 
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs['user'] = self.request.user
+        return kwargs
+
+
 class AsignacionUpdateView(LoginRequiredMixin, RoleRequiredMixin, UpdateView):
     model = MantenimientoTecnicos
     form_class = MantenimientoTecnicosForm
@@ -946,9 +1013,19 @@ class AsignacionUpdateView(LoginRequiredMixin, RoleRequiredMixin, UpdateView):
     def test_func(self):
         return is_jefe(self.request.user)
 
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs['user'] = self.request.user
+        return kwargs
+
+
 class AsignacionDeleteView(LoginRequiredMixin, RoleRequiredMixin, DeleteView):
     model = MantenimientoTecnicos
     success_url = reverse_lazy('tecnica:asignacion_list')
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        return filter_mantenimiento_tecnicos_qs(qs, self.request.user)
 
     def test_func(self):
         return is_jefe(self.request.user)
@@ -966,6 +1043,7 @@ def tecnico_crear_mantenimiento_correctivo(request, pk):
     logger.info("Entré a la vista tecnico_crear_mantenimiento_correctivo con el usuario %s", request.user)
     from django.utils import timezone
     equipo = get_object_or_404(EquipoTecnica, pk=pk)
+    ensure_equipo_visible(request.user, equipo)
     
     nuevo_mant = Mantenimiento.objects.create(
         tipo_mantenimiento='CORRECTIVO',
@@ -985,11 +1063,13 @@ def tecnico_programar_mantenimiento(request, pk):
     logger.info("Entré a la vista tecnico_programar_mantenimiento con el usuario %s", request.user)
     from .forms import ProgramarMantenimientoTecnicoForm
     equipo = get_object_or_404(EquipoTecnica, pk=pk)
+    ensure_equipo_visible(request.user, equipo)
     
     if request.method == 'POST':
-        form = ProgramarMantenimientoTecnicoForm(request.POST)
+        form = ProgramarMantenimientoTecnicoForm(request.POST, user=request.user)
         if form.is_valid():
             mantenimiento = form.save(commit=False)
+            mantenimiento.tipo_mantenimiento = 'PREVENTIVO'
             mantenimiento.usuario_jefe = request.user
             mantenimiento.estado = Mantenimiento.PENDIENTE
             mantenimiento.save()
@@ -997,15 +1077,81 @@ def tecnico_programar_mantenimiento(request, pk):
             # Asignar automáticamente al técnico que lo programó
             mantenimiento.tecnicos_asignados.add(request.user)
             
-            messages.success(request, f'Mantenimiento programado para {equipo.nombre}.')
+            messages.success(request, f'Preventivo programado para {equipo.nombre}.')
             return redirect('tecnica:tecnico_dashboard')
     else:
         # Pre-seleccionar el equipo
-        form = ProgramarMantenimientoTecnicoForm(initial={'equipo': equipo})
+        form = ProgramarMantenimientoTecnicoForm(initial={'equipo': equipo}, user=request.user)
 
     return render(request, 'tecnica/tecnico_programar_mantenimiento.html', {
         'form': form,
         'equipo': equipo,
+    })
+
+
+@role_required(is_tecnico)
+def tecnico_opcional_siguiente_preventivo(request):
+    """
+    Tras marcar como completado un mantenimiento preventivo, el técnico puede
+    programar otro preventivo para el mismo equipo o omitir.
+    """
+    from django.utils import timezone
+
+    pk = request.session.get(OFERTA_SIGUIENTE_PREVENTIVO_SESSION_KEY)
+    if not pk:
+        messages.info(request, 'No hay un paso opcional de programación pendiente.')
+        return redirect('tecnica:tecnico_dashboard')
+
+    mant = get_object_or_404(
+        Mantenimiento.objects.select_related('equipo', 'equipo__region'),
+        pk=pk,
+    )
+    ensure_mantenimiento_visible(request.user, mant)
+    if request.user not in mant.tecnicos_asignados.all():
+        request.session.pop(OFERTA_SIGUIENTE_PREVENTIVO_SESSION_KEY, None)
+        messages.warning(request, 'No tiene permiso para esta acción.')
+        return redirect('tecnica:tecnico_dashboard')
+    if mant.tipo_mantenimiento != 'PREVENTIVO':
+        request.session.pop(OFERTA_SIGUIENTE_PREVENTIVO_SESSION_KEY, None)
+        return redirect('tecnica:tecnico_dashboard')
+    if mant.estado not in (Mantenimiento.COMPLETADO, Mantenimiento.COMPLETADO_CON_RETRASO):
+        request.session.pop(OFERTA_SIGUIENTE_PREVENTIVO_SESSION_KEY, None)
+        return redirect('tecnica:tecnico_dashboard')
+    if mant.aprobacion_jefe != 'PENDIENTE_REVISION':
+        request.session.pop(OFERTA_SIGUIENTE_PREVENTIVO_SESSION_KEY, None)
+        return redirect('tecnica:tecnico_dashboard')
+
+    if request.method == 'POST':
+        if request.POST.get('omitir'):
+            request.session.pop(OFERTA_SIGUIENTE_PREVENTIVO_SESSION_KEY, None)
+            messages.success(request, 'No se programó un nuevo preventivo.')
+            return redirect('tecnica:tecnico_dashboard')
+        form = OpcionalSiguientePreventivoForm(request.POST)
+        if form.is_valid():
+            nuevo = Mantenimiento.objects.create(
+                tipo_mantenimiento='PREVENTIVO',
+                estado=Mantenimiento.PENDIENTE,
+                equipo=mant.equipo,
+                usuario_jefe=mant.usuario_jefe,
+                fecha_asignada=form.cleaned_data['fecha_asignada'],
+                descripcion_funcionamiento=form.cleaned_data.get('descripcion_funcionamiento') or '',
+            )
+            nuevo.tecnicos_asignados.set(mant.tecnicos_asignados.all())
+            request.session.pop(OFERTA_SIGUIENTE_PREVENTIVO_SESSION_KEY, None)
+            messages.success(
+                request,
+                f'Se programó el preventivo #{nuevo.pk} para el {nuevo.fecha_asignada.strftime("%d/%m/%Y")}.',
+            )
+            return redirect('tecnica:tecnico_dashboard')
+    else:
+        form = OpcionalSiguientePreventivoForm(initial={
+            'fecha_asignada': timezone.localdate() + timedelta(days=30),
+        })
+
+    return render(request, 'tecnica/opcional_siguiente_preventivo.html', {
+        'form': form,
+        'mantenimiento': mant,
+        'equipo': mant.equipo,
     })
 
 
@@ -1027,14 +1173,20 @@ from .forms import (
     DetalleSenalFormSet, DetalleProgramaFormSet, DetalleOperadorFormSet
 )
 
-class InformeTurnoListView(LoginRequiredMixin, ListView):
+class InformeTurnoListView(LoginRequiredMixin, RoleRequiredMixin, ListView):
     model = InformeTurno
     template_name = 'tecnica/informes/lista.html'
     context_object_name = 'informes'
     paginate_by = 20
 
+    def test_func(self):
+        return can_view_informes_turno(self.request.user)
+
     def get_queryset(self):
-        qs = super().get_queryset().select_related('region', 'tecnico').order_by('-fecha', '-created_at')
+        qs = filter_informe_turno_qs(
+            super().get_queryset().select_related('region', 'tecnico'),
+            self.request.user,
+        ).order_by('-fecha', '-created_at')
         
         region = self.request.GET.get('region')
         turno = self.request.GET.get('turno')
@@ -1057,7 +1209,7 @@ class InformeTurnoListView(LoginRequiredMixin, ListView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         from core.models import Regiones
-        context['regiones'] = Regiones.objects.filter(activo=True)
+        context['regiones'] = filter_regiones_qs(Regiones.objects.filter(activo=True), self.request.user)
         from .models import TurnoChoices, ProgramaTurno
         context['turnos'] = TurnoChoices.choices
         
@@ -1068,13 +1220,41 @@ class InformeTurnoListView(LoginRequiredMixin, ListView):
                 region_turnos[p.region_id] = set()
             region_turnos[p.region_id].add(p.turno)
         
-        context['region_turnos_json'] = json.dumps({k: list(v) for k, v in region_turnos.items()})
+        context['region_turnos_json'] = json.dumps({str(k): list(v) for k, v in region_turnos.items()})
         return context
 
-class InformeTurnoCreateView(LoginRequiredMixin, CreateView):
+class InformeTurnoCreateView(LoginRequiredMixin, RoleRequiredMixin, CreateView):
     model = InformeTurno
     form_class = InformeTurnoCreateForm
     template_name = 'tecnica/informes/crear_informe_step1.html'
+
+    def test_func(self):
+        return can_edit_informes_turno(self.request.user)
+
+    def get_initial(self):
+        from django.utils import timezone
+        initial = super().get_initial()
+        initial.setdefault('fecha', timezone.localdate())
+        return initial
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        from .models import ProgramaTurno
+        region_turnos = {}
+        programas = ProgramaTurno.objects.filter(activo=True)
+        for p in programas:
+            if p.region_id not in region_turnos:
+                region_turnos[p.region_id] = set()
+            region_turnos[p.region_id].add(p.turno)
+        context['region_turnos_json'] = json.dumps({str(k): list(v) for k, v in region_turnos.items()})
+        from .models import TurnoChoices
+        context['turno_labels_json'] = json.dumps(dict(TurnoChoices.choices))
+        return context
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs['user'] = self.request.user
+        return kwargs
 
     def post(self, request, *args, **kwargs):
         region_id = request.POST.get('region')
@@ -1082,7 +1262,10 @@ class InformeTurnoCreateView(LoginRequiredMixin, CreateView):
         fecha = request.POST.get('fecha')
         
         if region_id and turno and fecha:
-            existing = InformeTurno.objects.filter(region_id=region_id, turno=turno, fecha=fecha).first()
+            existing = filter_informe_turno_qs(
+                InformeTurno.objects.filter(region_id=region_id, turno=turno, fecha=fecha),
+                request.user,
+            ).first()
             if existing:
                 messages.warning(request, "Ya existe un informe para esta región y turno en esta fecha. Redirigiendo para su edición.")
                 from django.shortcuts import redirect
@@ -1091,8 +1274,13 @@ class InformeTurnoCreateView(LoginRequiredMixin, CreateView):
         return super().post(request, *args, **kwargs)
 
     def form_valid(self, form):
+        informe = form.save(commit=False)
+        if user_is_region_scoped(self.request.user) and not user_has_full_tecnica_scope(self.request.user):
+            rid = get_profile_region_id(self.request.user)
+            if rid is None or informe.region_id != rid:
+                messages.error(self.request, 'Solo puede crear informes en su región asignada.')
+                return self.form_invalid(form)
         with transaction.atomic():
-            informe = form.save(commit=False)
             informe.tecnico = self.request.user
             informe.save()
 
@@ -1117,10 +1305,16 @@ class InformeTurnoCreateView(LoginRequiredMixin, CreateView):
 
         return redirect(f"{reverse_lazy('tecnica:informe_editar', kwargs={'pk': informe.pk})}?new=1")
 
-class InformeTurnoUpdateView(LoginRequiredMixin, UpdateView):
+class InformeTurnoUpdateView(LoginRequiredMixin, RoleRequiredMixin, UpdateView):
     model = InformeTurno
     form_class = InformeTurnoUpdateForm
     template_name = 'tecnica/informes/crear_informe_step2.html'
+
+    def test_func(self):
+        return can_edit_informes_turno(self.request.user)
+
+    def get_queryset(self):
+        return filter_informe_turno_qs(super().get_queryset(), self.request.user)
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -1190,7 +1384,13 @@ class InformeTurnoUpdateView(LoginRequiredMixin, UpdateView):
                 
             return redirect('tecnica:informe_detalle', pk=self.object.pk)
 
-class InformeTurnoDetailView(LoginRequiredMixin, DetailView):
+class InformeTurnoDetailView(LoginRequiredMixin, RoleRequiredMixin, DetailView):
     model = InformeTurno
     template_name = 'tecnica/informes/detalle_informe.html'
     context_object_name = 'informe'
+
+    def test_func(self):
+        return can_view_informes_turno(self.request.user)
+
+    def get_queryset(self):
+        return filter_informe_turno_qs(super().get_queryset(), self.request.user)

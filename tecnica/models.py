@@ -255,12 +255,22 @@ class AsignacionOperadorDefault(models.Model):
     def __str__(self):
         return f"{self.cargo} - {self.responsable} para {self.get_turno_display()}"
 
+def _default_adelantos_noticias():
+    return []
+
+
 class InformeTurno(models.Model):
     fecha = models.DateField(default=timezone.now)
     region = models.ForeignKey('core.Regiones', on_delete=models.CASCADE, related_name='informes_turno')
     turno = models.CharField(max_length=20, choices=TurnoChoices.choices)
     tecnico = models.ForeignKey('auth.User', on_delete=models.SET_NULL, null=True, related_name='informes_creados')
     observaciones_generales = models.TextField(blank=True, null=True)
+    adelantos_noticias = models.JSONField(
+        default=_default_adelantos_noticias,
+        blank=True,
+        verbose_name='Noticias extras / adelanto inf.',
+        help_text='Filas dinámicas: hora y observaciones (ej. adelantos de noticiero).',
+    )
     equipos_en_reparacion = models.TextField(blank=True, null=True, verbose_name="Equipos en Reparación", help_text="Detalle de equipos que no se están usando")
     completado = models.BooleanField(default=False, verbose_name="Completado")
     created_at = models.DateTimeField(auto_now_add=True)

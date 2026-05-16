@@ -1,0 +1,51 @@
+{% extends 'tecnica/base_tecnica.html' %}
+
+{% block title %}Siguiente preventivo (opcional) - Técnica{% endblock %}
+
+{% block content %}
+<div class="container mt-4" style="max-width: 640px;">
+    <div class="card shadow-sm border-0">
+        <div class="card-header bg-light">
+            <h5 class="mb-0"><i class="fas fa-calendar-check text-success me-2"></i> Preventivo completado</h5>
+        </div>
+        <div class="card-body">
+            <p class="text-muted">
+                Completó el preventivo <strong>#{{ mantenimiento.pk }}</strong> del equipo
+                <strong>{{ equipo.nombre }}</strong>.
+                ¿Desea programar <strong>otro mantenimiento preventivo</strong> para el mismo equipo?
+            </p>
+            <p class="small text-secondary mb-4">Es opcional. Los correctivos no se programan: se registran en el momento desde el inventario.</p>
+
+            <form method="post" class="mb-3">
+                {% csrf_token %}
+                <input type="hidden" name="omitir" value="1">
+                <button type="submit" class="btn btn-outline-secondary">
+                    <i class="fas fa-times me-1"></i> No, volver al panel
+                </button>
+            </form>
+
+            <form method="post" class="border rounded p-3 bg-white">
+                {% csrf_token %}
+                <div class="mb-3">
+                    <label class="form-label fw-bold" for="{{ form.fecha_asignada.id_for_label }}">{{ form.fecha_asignada.label }}</label>
+                    {{ form.fecha_asignada }}
+                    {% if form.fecha_asignada.errors %}
+                    <div class="invalid-feedback d-block">{{ form.fecha_asignada.errors }}</div>
+                    {% endif %}
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold" for="{{ form.descripcion_funcionamiento.id_for_label }}">{{ form.descripcion_funcionamiento.label }}</label>
+                    {{ form.descripcion_funcionamiento }}
+                </div>
+                {% if form.non_field_errors %}
+                <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+                {% endif %}
+                <button type="submit" class="btn btn-success">
+                    <i class="fas fa-save me-1"></i> Programar preventivo
+                </button>
+            </form>
+            <p class="small text-muted mb-0 mt-3">El mantenimiento recién cerrado sigue pendiente de revisión del jefe como siempre.</p>
+        </div>
+    </div>
+</div>
+{% endblock %}

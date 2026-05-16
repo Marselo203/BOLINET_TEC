@@ -12,6 +12,15 @@ from django.shortcuts import get_object_or_404
 from django.db.models import Q
 
 from .models import UbicacionTecnica, EquipoTecnica, Mantenimiento, MantenimientoTecnicos
+from tecnica.region_scope import (
+    filter_equipo_qs,
+    filter_mantenimiento_qs,
+    filter_regiones_qs,
+    filter_area_qs,
+    filter_responsables_qs,
+    filter_ubicacion_qs,
+    ensure_equipo_visible,
+)
 from core.models import Regiones, Area, Responsables
 from django.contrib.auth.models import User
 from .forms import (
@@ -31,7 +40,7 @@ def ubicacion_search_ajax(request):
     """Search ubicaciones for advanced select"""
     query = request.GET.get('q', '').strip()
     
-    ubicaciones = UbicacionTecnica.objects.all()
+    ubicaciones = filter_ubicacion_qs(UbicacionTecnica.objects.all(), request.user)
     
     if query:
         ubicaciones = ubicaciones.filter(
@@ -54,7 +63,10 @@ def equipo_search_ajax(request):
     """Search equipos for advanced select"""
     query = request.GET.get('q', '').strip()
     
-    equipos = EquipoTecnica.objects.select_related('ubicacion', 'region')
+    equipos = filter_equipo_qs(
+        EquipoTecnica.objects.select_related('ubicacion', 'region'),
+        request.user,
+    )
     
     if query:
         equipos = equipos.filter(
@@ -117,7 +129,10 @@ def mantenimiento_search_ajax(request):
     """Search mantenimientos for advanced select"""
     query = request.GET.get('q', '').strip()
     
-    mantenimientos = Mantenimiento.objects.select_related('equipo')
+    mantenimientos = filter_mantenimiento_qs(
+        Mantenimiento.objects.select_related('equipo'),
+        request.user,
+    )
     
     if query:
         mantenimientos = mantenimientos.filter(
@@ -145,7 +160,7 @@ def region_search_ajax(request):
     """Search regiones for advanced select"""
     query = request.GET.get('q', '').strip()
     
-    regiones = Regiones.objects.filter(activo=True)
+    regiones = filter_regiones_qs(Regiones.objects.filter(activo=True), request.user)
     
     if query:
         regiones = regiones.filter(
@@ -155,7 +170,7 @@ def region_search_ajax(request):
     regiones = regiones[:20]
     
     results = [
-        {'id': reg.id, 'text': reg.nombre}
+        {'id': reg.pk, 'text': reg.nombre}
         for reg in regiones
     ]
     
@@ -169,7 +184,7 @@ def area_search_ajax(request):
     query = request.GET.get('q', '').strip()
     region_id = request.GET.get('region_id')
     
-    areas = Area.objects.select_related('region')
+    areas = filter_area_qs(Area.objects.select_related('region'), request.user)
     
     if region_id:
         areas = areas.filter(region_id=region_id)
@@ -182,7 +197,7 @@ def area_search_ajax(request):
     areas = areas[:20]
     
     results = [
-        {'id': area.id, 'text': f"{area.nombre} ({area.region.nombre})"}
+        {'id': area.pk, 'text': f"{area.nombre} ({area.region.nombre})"}
         for area in areas
     ]
     
@@ -195,19 +210,25 @@ def responsable_search_ajax(request):
     """Search responsables for advanced select"""
     query = request.GET.get('q', '').strip()
     
-    responsables = Responsables.objects.select_related('region')
+    responsables = filter_responsables_qs(
+        Responsables.objects.select_related('region'),
+        request.user,
+    )
     
     if query:
         responsables = responsables.filter(
-            Q(nombre__icontains=query) | Q(apellido__icontains=query)
+            Q(nombre__icontains=query)
+            | Q(cedula__icontains=query)
+            | Q(cargo__icontains=query)
+            | Q(area__icontains=query)
         )
     
     responsables = responsables[:20]
     
     results = [
         {
-            'id': resp.id,
-            'text': f"{resp.nombre} {resp.apellido}" + 
+            'id': resp.pk,
+            'text': (resp.nombre or '').strip() +
                    (f" ({resp.region.nombre})" if resp.region else "")
         }
         for resp in responsables
@@ -224,7 +245,10 @@ def responsable_search_ajax(request):
 def modal_ubicacion_form(request, pk=None):
     """Handle ubicacion create/edit in modal"""
     if pk:
-        ubicacion = get_object_or_404(UbicacionTecnica, pk=pk)
+        ubicacion = get_object_or_404(
+            filter_ubicacion_qs(UbicacionTecnica.objects.all(), request.user),
+            pk=pk,
+        )
         form = UbicacionTecnicaForm(instance=ubicacion)
         title = "Editar Ubicación"
     else:
@@ -263,7 +287,10 @@ def modal_ubicacion_form(request, pk=None):
 def modal_region_form(request, pk=None):
     """Handle region create/edit in modal"""
     if pk:
-        region = get_object_or_404(Regiones, pk=pk)
+        region = get_object_or_404(
+            filter_regiones_qs(Regiones.objects.all(), request.user),
+            pk=pk,
+        )
         form = RegionesForm(instance=region)
         title = "Editar Región"
     else:
@@ -301,7 +328,10 @@ def modal_region_form(request, pk=None):
 def modal_area_form(request, pk=None):
     """Handle area create/edit in modal"""
     if pk:
-        area = get_object_or_404(Area, pk=pk)
+        area = get_object_or_404(
+            filter_area_qs(Area.objects.select_related('region'), request.user),
+            pk=pk,
+        )
         form = AreaForm(instance=area)
         title = "Editar Área"
     else:
@@ -339,7 +369,10 @@ def modal_area_form(request, pk=None):
 def modal_responsable_form(request, pk=None):
     """Handle responsable create/edit in modal"""
     if pk:
-        responsable = get_object_or_404(Responsables, pk=pk)
+        responsable = get_object_or_404(
+            filter_responsables_qs(Responsables.objects.all(), request.user),
+            pk=pk,
+        )
         form = ResponsablesForm(instance=responsable)
         title = "Editar Responsable"
     else:
@@ -354,7 +387,7 @@ def modal_responsable_form(request, pk=None):
             return JsonResponse({
                 'success': True,
                 'id': obj.id,
-                'text': f"{obj.nombre} {obj.apellido}",
+                'text': (obj.nombre or '').strip(),
                 'message': 'Responsable guardado exitosamente'
             })
         else:
@@ -378,20 +411,21 @@ def modal_equipo_form(request, pk=None):
     """Handle equipo create/edit in modal"""
     if pk:
         equipo = get_object_or_404(EquipoTecnica, pk=pk)
-        form = EquipoForm(instance=equipo)
+        ensure_equipo_visible(request.user, equipo)
+        form = EquipoForm(instance=equipo, user=request.user)
         title = "Editar Equipo"
     else:
         equipo = None
-        form = EquipoForm()
+        form = EquipoForm(user=request.user)
         title = "Nuevo Equipo"
     
     if request.method == 'POST':
-        form = EquipoForm(request.POST, instance=equipo)
+        form = EquipoForm(request.POST, request.FILES, instance=equipo, user=request.user)
         if form.is_valid():
             obj = form.save()
             return JsonResponse({
                 'success': True,
-                'id': obj.id,
+                'id': obj.pk,
                 'text': f"{obj.nombre} - {obj.marca} {obj.modelo}",
                 'message': 'Equipo guardado exitosamente'
             })
@@ -408,7 +442,6 @@ def modal_equipo_form(request, pk=None):
         'object': equipo,
     }, request=request)
     
-    return JsonResponse({'html': html})
     return JsonResponse({'html': html})
 
 

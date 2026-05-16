@@ -101,7 +101,7 @@
         </div>
         <div class="btn-group flex-wrap">
             <a href="{% url 'tecnica:programar_mantenimiento' %}" class="btn btn-primary">
-                <i class="fas fa-calendar-plus"></i> Programar Mantenimiento
+                <i class="fas fa-calendar-plus"></i> Programar preventivo
             </a>
             <a href="{% url 'tecnica:inventario_list' %}" class="btn btn-info text-white">
                 <i class="fas fa-boxes"></i> Inventario
@@ -202,7 +202,7 @@
                 {{ pendientes_revision }} mantenimiento{{ pendientes_revision|pluralize }} completado{{ pendientes_revision|pluralize }} pendiente{{ pendientes_revision|pluralize }} de revisión
             </strong>
             <div style="font-size:.82rem;color:#92400e;margin-top:.15rem;">
-                Abre cada mantenimiento para aprobar o rechazar y decidir cuándo programar el siguiente.
+                Abre cada mantenimiento para aprobar o rechazar. No se genera un mantenimiento siguiente automáticamente; el técnico puede programar otro preventivo al cerrar el anterior si lo desea.
             </div>
         </div>
         <a href="?estado=COMPLETADO"

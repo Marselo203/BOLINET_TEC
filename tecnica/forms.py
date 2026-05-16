@@ -3,6 +3,7 @@ from django.contrib.auth.models import User, Group
 from django.contrib.auth.forms import UserCreationForm
 from .models import Mantenimiento, EquipoTecnica, UbicacionTecnica, MantenimientoTecnicos, FotoMantenimiento
 from core.models import Regiones, Area, Responsables
+from core.forms import ResponsableModelChoiceField
 from django.forms import inlineformset_factory
 
 
@@ -70,9 +71,29 @@ class EquipoForm(forms.ModelForm):
             'foto': 'Foto del equipo',
         }
     
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, user=None, **kwargs):
+        self._user = user
         super().__init__(*args, **kwargs)
-        # Make foto optional visually too
+        from tecnica.region_scope import filter_regiones_qs, filter_area_qs, filter_responsables_qs
+        if user is not None:
+            if 'region' in self.fields:
+                self.fields['region'].queryset = filter_regiones_qs(
+                    Regiones.objects.filter(activo=True), user
+                )
+            if 'area' in self.fields:
+                self.fields['area'].queryset = filter_area_qs(
+                    Area.objects.select_related('region'), user
+                )
+        _r = self.fields['responsable']
+        rq = Responsables.objects.select_related('region').order_by('nombre')
+        if user is not None:
+            rq = filter_responsables_qs(rq, user)
+        self.fields['responsable'] = ResponsableModelChoiceField(
+            queryset=rq,
+            required=_r.required,
+            widget=_r.widget,
+            label=_r.label,
+        )
         self.fields['foto'].required = False
         self.fields['foto'].widget.attrs.update({'class': 'form-control', 'accept': 'image/*'})
 
@@ -111,13 +132,14 @@ class MantenimientoForm(forms.ModelForm):
 
 
 class TecnicoMultipleChoiceField(forms.ModelMultipleChoiceField):
-    """Shows 'Nombre Apellido (username)' in the widget options."""
+    """Muestra el nombre completo del usuario de Django (get_full_name) y el username."""
     def label_from_instance(self, obj):
         full = obj.get_full_name()
         return f"{full} ({obj.username})" if full.strip() else obj.username
 
 
 class ProgramarMantenimientoForm(forms.ModelForm):
+    """Solo mantenimientos preventivos (el correctivo se registra en el momento, no se programa)."""
     tecnicos_asignados = TecnicoMultipleChoiceField(
         queryset=User.objects.filter(groups__name='Técnicos').order_by('first_name', 'last_name'),
         widget=forms.SelectMultiple(attrs={'class': 'form-control'}),
@@ -128,7 +150,6 @@ class ProgramarMantenimientoForm(forms.ModelForm):
     class Meta:
         model = Mantenimiento
         fields = [
-            'tipo_mantenimiento',
             'equipo',
             'fecha_asignada',
             'tecnicos_asignados',
@@ -136,7 +157,6 @@ class ProgramarMantenimientoForm(forms.ModelForm):
         ]
         labels = {
             'fecha_asignada': 'Fecha de Mantenimiento',
-            'tipo_mantenimiento': 'Tipo de Mantenimiento',
             'equipo': 'Equipo',
             'descripcion_funcionamiento': 'Descripción del Funcionamiento',
         }
@@ -147,25 +167,29 @@ class ProgramarMantenimientoForm(forms.ModelForm):
                 'data-search-url': '/tecnica/api/search/equipo/',
                 'data-placeholder': 'Buscar equipo por nombre, código o serie…',
             }),
-            'tipo_mantenimiento': forms.Select(attrs={'class': 'form-control'}),
             'descripcion_funcionamiento': forms.Textarea(attrs={'rows': 3, 'class': 'form-control'}),
         }
 
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if user is not None and 'equipo' in self.fields:
+            from tecnica.region_scope import filter_equipo_qs
+            self.fields['equipo'].queryset = filter_equipo_qs(self.fields['equipo'].queryset, user)
+
 
 class ProgramarMantenimientoTecnicoForm(forms.ModelForm):
+    """Solo preventivo programable; el correctivo se abre con la acción rápida del equipo."""
     class Meta:
         model = Mantenimiento
         fields = [
-            'tipo_mantenimiento',
             'equipo',
             'fecha_asignada',
             'descripcion_funcionamiento',
         ]
         labels = {
             'fecha_asignada': 'Fecha de Mantenimiento',
-            'tipo_mantenimiento': 'Tipo de Mantenimiento',
             'equipo': 'Equipo',
-            'descripcion_funcionamiento': 'Descripción del Problema/Motivo',
+            'descripcion_funcionamiento': 'Descripción / motivo del preventivo',
         }
         widgets = {
             'fecha_asignada': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
@@ -174,9 +198,46 @@ class ProgramarMantenimientoTecnicoForm(forms.ModelForm):
                 'data-search-url': '/tecnica/api/search/equipo/',
                 'data-placeholder': 'Buscar equipo por nombre, código o serie…',
             }),
-            'tipo_mantenimiento': forms.Select(attrs={'class': 'form-control'}),
             'descripcion_funcionamiento': forms.Textarea(attrs={'rows': 3, 'class': 'form-control'}),
         }
+
+    def __init__(self, *args, user=None, **kwargs):
+        inst = kwargs.get('instance')
+        initial = kwargs.get('initial') or {}
+        super().__init__(*args, **kwargs)
+        if user is not None and 'equipo' in self.fields:
+            from django.db.models import Q
+            from tecnica.region_scope import filter_equipo_qs
+            base = filter_equipo_qs(EquipoTecnica.objects.all(), user)
+            eid = getattr(inst, 'equipo_id', None) if inst else None
+            if eid is None and initial.get('equipo') is not None:
+                try:
+                    eid = int(initial['equipo'])
+                except (TypeError, ValueError):
+                    eid = None
+            if eid is not None:
+                base = EquipoTecnica.objects.filter(Q(pk__in=base.values('pk')) | Q(pk=eid))
+            self.fields['equipo'].queryset = base
+
+
+class OpcionalSiguientePreventivoForm(forms.Form):
+    """Tras completar un preventivo: programar otro para el mismo equipo (opcional)."""
+    fecha_asignada = forms.DateField(
+        label='Fecha del próximo preventivo',
+        widget=forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
+    )
+    descripcion_funcionamiento = forms.CharField(
+        label='Notas (opcional)',
+        required=False,
+        widget=forms.Textarea(attrs={'rows': 2, 'class': 'form-control'}),
+    )
+
+    def clean_fecha_asignada(self):
+        from django.utils import timezone
+        d = self.cleaned_data['fecha_asignada']
+        if d < timezone.localdate():
+            raise forms.ValidationError('La fecha debe ser hoy o una fecha futura.')
+        return d
 
 
 class EditarMantenimientoJefeForm(forms.ModelForm):
@@ -273,6 +334,15 @@ class MantenimientoTecnicosForm(forms.ModelForm):
             'fecha_finalizacion': 'Fecha de Finalización',
         }
 
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if user is not None and 'mantenimiento' in self.fields:
+            from tecnica.region_scope import filter_mantenimiento_qs
+            self.fields['mantenimiento'].queryset = filter_mantenimiento_qs(
+                self.fields['mantenimiento'].queryset.select_related('equipo'),
+                user,
+            )
+
 
 # ============================================
 # User Creation Form
@@ -345,11 +415,16 @@ class AreaForm(forms.ModelForm):
 class ResponsablesForm(forms.ModelForm):
     class Meta:
         model = Responsables
-        fields = ['nombre', 'apellido', 'region']
+        fields = ['nombre', 'region', 'cedula', 'cargo', 'area']
         widgets = {
-            'nombre': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Nombre'}),
-            'apellido': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Apellido'}),
+            'nombre': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'Nombre completo (nombres y apellidos)',
+            }),
             'region': forms.Select(attrs={'class': 'form-control'}),
+            'cedula': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Cédula de identidad'}),
+            'cargo': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Cargo'}),
+            'area': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Área'}),
         }
 
 
@@ -394,25 +469,67 @@ class InformeTurnoCreateForm(forms.ModelForm):
         fields = ['fecha', 'region', 'turno']
         widgets = {
             'fecha': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
-            'region': forms.Select(attrs={'class': 'form-control', 'required': 'required'}),
-            'turno': forms.Select(attrs={'class': 'form-control', 'required': 'required'}),
+            'region': forms.Select(attrs={'class': 'form-control'}),
+            'turno': forms.Select(attrs={'class': 'form-control'}),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, user=None, **kwargs):
+        self._user = user
         super().__init__(*args, **kwargs)
-        from .models import ProgramaTurno
-        regiones_con_programas = ProgramaTurno.objects.filter(activo=True).values_list('region_id', flat=True).distinct()
-        self.fields['region'].queryset = self.fields['region'].queryset.filter(id__in=regiones_con_programas)
+        from .models import ProgramaTurno, TurnoChoices
+        from tecnica.region_scope import filter_regiones_qs
+
+        self.fields['region'].empty_label = 'Seleccione una región'
+        self.fields['turno'].choices = [('', '— Elija región para ver turnos —')] + list(TurnoChoices.choices)
+        self.fields['turno'].required = True
+
+        regiones_con_programas = ProgramaTurno.objects.filter(activo=True).values_list(
+            'region_id', flat=True
+        ).distinct()
+        base = self.fields['region'].queryset.filter(region_id__in=regiones_con_programas)
+        if user is not None:
+            base = filter_regiones_qs(base, user)
+        self.fields['region'].queryset = base
+
+    def clean(self):
+        cleaned_data = super().clean()
+        region = cleaned_data.get('region')
+        turno = cleaned_data.get('turno')
+        if region and turno:
+            from .models import ProgramaTurno
+            if not ProgramaTurno.objects.filter(region=region, turno=turno, activo=True).exists():
+                raise forms.ValidationError(
+                    'El turno elegido no tiene programas activos para la región seleccionada.'
+                )
+        return cleaned_data
 
 class InformeTurnoUpdateForm(forms.ModelForm):
     """Segundo paso: rellenar los datos (observaciones e inline formsets)"""
     class Meta:
         model = InformeTurno
-        fields = ['observaciones_generales', 'equipos_en_reparacion']
+        fields = ['observaciones_generales', 'adelantos_noticias', 'equipos_en_reparacion']
         widgets = {
             'observaciones_generales': forms.Textarea(attrs={'rows': 4, 'class': 'form-control'}),
+            'adelantos_noticias': forms.HiddenInput(attrs={'id': 'id_adelantos_noticias'}),
             'equipos_en_reparacion': forms.Textarea(attrs={'rows': 3, 'class': 'form-control'}),
         }
+
+    def clean_adelantos_noticias(self):
+        raw = self.cleaned_data.get('adelantos_noticias')
+        if raw is None:
+            return []
+        if not isinstance(raw, list):
+            return []
+        out = []
+        for item in raw:
+            if not isinstance(item, dict):
+                continue
+            hora = str(item.get('hora', '') or '').strip()[:32]
+            obs = str(item.get('observaciones', '') or '').strip()
+            if not hora and not obs:
+                continue
+            out.append({'hora': hora, 'observaciones': obs})
+        return out
 
 DetalleSenalFormSet = inlineformset_factory(
     InformeTurno, DetalleSenal, 
@@ -437,14 +554,32 @@ DetalleProgramaFormSet = inlineformset_factory(
     }
 )
 
+class _DetalleOperadorForm(forms.ModelForm):
+    class Meta:
+        model = DetalleOperador
+        fields = ['cargo', 'responsable', 'estado', 'observacion']
+        widgets = {
+            'cargo': forms.Select(attrs={'class': 'form-control', 'style': 'pointer-events: none; background-color: #e9ecef;'}),
+            'responsable': forms.Select(attrs={'class': 'form-control advanced-select', 'data-placeholder': 'Buscar responsable...'}),
+            'estado': forms.Select(attrs={'class': 'form-control'}),
+            'observacion': forms.TextInput(attrs={'class': 'form-control'}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _r = self.fields.get('responsable')
+        if _r is not None:
+            self.fields['responsable'] = ResponsableModelChoiceField(
+                queryset=Responsables.objects.select_related('region').order_by('nombre'),
+                required=_r.required,
+                widget=_r.widget,
+                label=_r.label,
+            )
+
+
 DetalleOperadorFormSet = inlineformset_factory(
-    InformeTurno, DetalleOperador, 
-    fields=['cargo', 'responsable', 'estado', 'observacion'], 
+    InformeTurno, DetalleOperador,
+    form=_DetalleOperadorForm,
+    fields=['cargo', 'responsable', 'estado', 'observacion'],
     extra=0, can_delete=False,
-    widgets={
-        'cargo': forms.Select(attrs={'class': 'form-control', 'style': 'pointer-events: none; background-color: #e9ecef;'}),
-        'responsable': forms.Select(attrs={'class': 'form-control advanced-select', 'data-placeholder': 'Buscar responsable...'}),
-        'estado': forms.Select(attrs={'class': 'form-control'}),
-        'observacion': forms.TextInput(attrs={'class': 'form-control'}),
-    }
 )

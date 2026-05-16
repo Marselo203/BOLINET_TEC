@@ -23,6 +23,7 @@ from reportlab.platypus import (
 from reportlab.platypus.flowables import HRFlowable
 
 from .models import Mantenimiento
+from tecnica.region_scope import ensure_mantenimiento_visible, user_is_visualizador
 
 # ── Color palette ──────────────────────────────────────────────────────────
 PURPLE    = colors.HexColor('#5E2D96')
@@ -493,7 +494,7 @@ def generate_mantenimiento_pdf(mantenimiento):
 @login_required
 def exportar_mantenimiento_pdf(request, pk):
     """Serve a PDF report for the given Mantenimiento (completed records only)."""
-    from .views import is_jefe, is_tecnico
+    from .views import is_jefe
 
     mant = get_object_or_404(
         Mantenimiento.objects.select_related(
@@ -504,8 +505,13 @@ def exportar_mantenimiento_pdf(request, pk):
         pk=pk
     )
 
-    # Access control: Jefe or assigned technician
-    if not (is_jefe(request.user) or request.user in mant.tecnicos_asignados.all()):
+    ensure_mantenimiento_visible(request.user, mant)
+    # Same visibility rule as detalle_mantenimiento (region + role)
+    if not (
+        is_jefe(request.user)
+        or request.user in mant.tecnicos_asignados.all()
+        or user_is_visualizador(request.user)
+    ):
         raise Http404
 
     buffer = generate_mantenimiento_pdf(mant)

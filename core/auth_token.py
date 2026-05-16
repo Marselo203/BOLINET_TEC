@@ -13,6 +13,7 @@ GROUP_REDIRECT_MAP = [
     # (group_name,         redirect_url_name,             is_role_jefe)
     ('Jefe de Técnica',    'tecnica:jefe_dashboard',       True),
     ('Técnicos',           'tecnica:tecnico_dashboard',    False),
+    ('Visualizadores',     'tecnica:tecnico_dashboard',    False),
     ('Jefe_de_Sistemas',   'dashboard',                    True),
     ('Sistemas',           'dashboard',                    False),
     # ── Add new areas below ──
@@ -110,8 +111,10 @@ GROUP_MODULE_MAP = {
     'Jefe_de_Sistemas': ['sistemas', 'tecnica', 'admin'],
     'Sistemas':          ['sistemas'],
     'Admin':             ['sistemas', 'tecnica', 'admin'],
+    'Administradores':   ['sistemas', 'tecnica', 'admin'],
     'Jefe de Técnica':   ['tecnica'],
     'Técnicos':          ['tecnica'],
+    'Visualizadores':    ['tecnica'],
 }
 
 

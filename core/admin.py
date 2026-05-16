@@ -23,7 +23,7 @@ class UserProfileInline(admin.StackedInline):
     can_delete = False
     verbose_name = 'Perfil de Seguridad'
     verbose_name_plural = 'Perfil de Seguridad'
-    fields = ('force_password_change',)
+    fields = ('force_password_change', 'region')
 
 
 class UserAdmin(BaseUserAdmin):
@@ -348,8 +348,8 @@ class TarjetasVideosAdmin(AuditFieldsAdminMixin):
 # Admin para Responsables
 @admin.register(Responsables)
 class ResponsablesAdmin(AuditFieldsAdminMixin):
-    list_display = ("id_responsable", "nombre", "apellido", "region","area","cargo","cedula", 'created_at', 'created_by_display', 'updated_at', 'updated_by_display')
-    search_fields = ("nombre", "apellido")
+    list_display = ("id_responsable", "nombre", "region", "area", "cargo", "cedula", 'created_at', 'created_by_display', 'updated_at', 'updated_by_display')
+    search_fields = ("nombre", "cedula", "cargo", "area")
     list_filter = ("region",)
     ordering = ("id_responsable",)
     autocomplete_fields = ("region",)
@@ -413,7 +413,7 @@ class PCAdmin(AuditFieldsAdminMixin, SoftDeleteAdminMixin):
     search_fields = (
         "nombre", "procesador", "so", "tipo", "categoria",
         "descripcion", "codigo_qr",
-        "responsable__nombre", "responsable__apellido",
+        "responsable__nombre", "responsable__cedula",
         "created_by__username", "updated_by__username"
     )
     autocomplete_fields = ("gpu", "area", "responsable", "region")
