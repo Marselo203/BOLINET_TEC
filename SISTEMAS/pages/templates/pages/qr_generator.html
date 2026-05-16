@@ -1,0 +1,214 @@
+{% extends "base_sistemas.html" %}
+{% block title %}Generador QR – BOLINET{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-between align-center mb-4">
+    <div>
+        <h1 class="h3 fw-bold mb-1">Generador de QR</h1>
+        <p class="text-muted m-0">Crea nuevos códigos QR.</p>
+    </div>
+    <a href="{% url 'dashboard' %}" class="btn btn-secondary">
+        <i class="fas fa-arrow-left"></i> Volver
+    </a>
+</div>
+
+{% include "pages/includes/qr_nav.html" %}
+
+<div class="grid-with-sidebar">
+    <!-- FORM -->
+    <div class="card">
+        <div class="card-header">
+            <h5 class="card-title mb-0">Configuración</h5>
+            <!-- Template Loader -->
+            <div style="min-width: 250px;">
+                <select id="templateSelect" class="form-select form-select-sm">
+                    <option value="">-- Cargar Plantilla --</option>
+                    {% for t in templates %}
+                        <option value="{{ t.id }}">{{ t.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+        <div class="card-body">
+            <div id="uiAlert" class="alert alert-info" style="display:none;"></div>
+
+            <!-- QUICK ADD -->
+             <div class="bg-light p-2 mb-3 rounded border">
+                <div class="small fw-bold text-muted mb-2">AGREGAR RÁPIDO</div>
+                <div class="d-flex flex-wrap gap-2">
+                  <button type="button" class="btn btn-sm btn-outline-secondary" onclick="addField('Nombre','')">Nombre</button>
+                  <button type="button" class="btn btn-sm btn-outline-secondary" onclick="addField('IP','')">IP</button>
+                  <button type="button" class="btn btn-sm btn-outline-secondary" onclick="addField('Ubicación','')">Ubicación</button>
+                  <button type="button" class="btn btn-sm btn-outline-secondary" onclick="addField('Usuario','')">Usuario</button>
+                  <button type="button" class="btn btn-sm btn-outline-secondary" onclick="addField('Contraseña','')">Contraseña</button>
+                </div>
+            </div>
+
+            <div id="fields-container" class="mb-3"></div>
+            
+            <button type="button" class="btn btn-info btn-sm mb-4" onclick="addField()">
+                <i class="fas fa-plus"></i> Agregar campo
+            </button>
+
+            <!-- SAVE TEMPLATE -->
+            <div class="bg-light p-3 rounded border mb-4">
+                <label class="small fw-bold text-muted d-block mb-2">GUARDAR COMO PLANTILLA</label>
+                <div class="input-group">
+                    <input type="text" id="templateName" class="form-control" placeholder="Nombre de plantilla">
+                    <button class="btn btn-success" type="button" onclick="saveTemplate()">Guardar</button>
+                </div>
+            </div>
+
+            <button id="generateBtn" class="btn btn-primary w-100 py-3 fw-bold" onclick="generateQR()">
+                <i class="fas fa-qrcode"></i> GENERAR QR
+            </button>
+        </div>
+    </div>
+
+    <!-- PREVIEW -->
+    <div class="card h-100">
+        <div class="card-header text-center">
+            <h5 class="card-title mb-0">Resultado</h5>
+        </div>
+        <div class="card-body d-flex flex-column align-items-center justify-content-center">
+             <div id="initial-state" class="text-center text-muted py-5">
+                <i class="fas fa-qrcode fa-4x mb-3 text-light-gray"></i>
+                <p>Configura y genera tu QR</p>
+            </div>
+            
+            <div id="loading" class="text-center py-5" style="display:none">
+                <div class="spinner-border text-primary" role="status"></div>
+                <p class="mt-2 text-muted">Procesando...</p>
+            </div>
+
+            <div id="result-container" class="text-center w-100" style="display:none">
+                <div class="bg-white p-3 border rounded shadow-sm d-inline-block mb-3">
+                    <img id="qrResult" src="" class="img-fluid" style="max-height: 400px;">
+                </div>
+                <div>
+                     <a id="downloadBtn" href="#" download="qr.png" class="btn btn-success px-4 block w-100">
+                        <i class="fas fa-download me-2"></i> Descargar
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        resetForm();
+        
+        const tplSel = document.getElementById('templateSelect');
+        if(tplSel) {
+            tplSel.addEventListener('change', function() {
+                if(this.value) fetchTemplate(this.value);
+            });
+        }
+    });
+
+    function showAlert(msg, type='info') {
+        const el = document.getElementById('uiAlert');
+        el.className = `alert alert-${type}`;
+        el.textContent = msg;
+        el.style.display = 'block';
+        setTimeout(() => el.style.display = 'none', 3000);
+    }
+
+    function addField(key='', val='') {
+        const div = document.createElement('div');
+        div.className = 'd-flex gap-2 mb-2 align-items-center bg-white p-2 border rounded';
+        div.innerHTML = `
+            <div class="flex-grow-1">
+                <input type="text" class="form-control form-control-sm" placeholder="Campo" value="${key}">
+            </div>
+            <div class="flex-grow-1">
+                <input type="text" class="form-control form-control-sm" placeholder="Valor" value="${val}">
+            </div>
+            <button class="btn btn-link text-danger p-0" onclick="this.parentElement.remove()"><i class="fas fa-trash"></i></button>
+        `;
+        document.getElementById('fields-container').appendChild(div);
+    }
+
+    function getFields() {
+        // ... same logic as before ...
+        const rows = document.getElementById('fields-container').children;
+        const data = [];
+        for(let row of rows) {
+            const inputs = row.querySelectorAll('input');
+            if(inputs[0].value.trim()) {
+                data.push({name: inputs[0].value.trim(), value: inputs[1].value.trim()});
+            }
+        }
+        return data;
+    }
+    
+    function resetForm() {
+        document.getElementById('fields-container').innerHTML = '';
+        addField('Nombre', '');
+        addField('IP', '');
+    }
+
+    function fetchTemplate(id) {
+        fetch('{% url "qr_template_api" %}')
+        .then(r=>r.json())
+        .then(d => {
+            const t = d.templates.find(x => x.id == id);
+            if(t) {
+                document.getElementById('fields-container').innerHTML = '';
+                t.data.forEach(item => {
+                     let k = item.name || item[0];
+                     let v = item.value || item[1];
+                     addField(k,v);
+                });
+                showAlert('Plantilla cargada', 'success');
+            }
+        });
+    }
+
+    function generateQR() {
+        const campos = getFields();
+        if(campos.length===0) return showAlert('Agrega campos', 'warning');
+        
+        document.getElementById('loading').style.display = 'block';
+        document.getElementById('initial-state').style.display = 'none';
+        document.getElementById('result-container').style.display = 'none';
+
+        fetch('{% url "qr_generate_api" %}', {
+            method: 'POST',
+            headers: {'Content-Type':'application/json', 'X-CSRFToken':'{{ csrf_token }}'},
+            body: JSON.stringify({campos: campos})
+        })
+        .then(r=>r.json())
+        .then(d => {
+            document.getElementById('loading').style.display = 'none';
+            if(d.success) {
+                document.getElementById('result-container').style.display = 'block';
+                document.getElementById('qrResult').src = d.image_url;
+                document.getElementById('downloadBtn').href = d.image_url;
+                showAlert('QR Generado', 'success');
+            } else {
+                document.getElementById('initial-state').style.display = 'block';
+                showAlert(d.error, 'danger');
+            }
+        });
+    }
+
+    function saveTemplate() {
+        const name = document.getElementById('templateName').value;
+        const campos = getFields();
+        if(!name || !campos.length) return showAlert('Nombre y campos requeridos', 'warning');
+        
+        fetch('{% url "qr_template_api" %}', {
+             method: 'POST',
+             headers: {'Content-Type':'application/json', 'X-CSRFToken':'{{ csrf_token }}'},
+             body: JSON.stringify({name, campos})
+        }).then(r=>r.json()).then(d=>{
+            if(d.success) {
+                showAlert('Plantilla guardada', 'success');
+                setTimeout(()=>location.reload(), 1000);
+            } else showAlert(d.error, 'danger');
+        })
+    }
+</script>
+{% endblock %}

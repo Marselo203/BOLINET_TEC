@@ -1,8 +1,16 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 """Django's command-line utility for administrative tasks."""
 import os
 import sys
 
+
+import sys
+import os
+
+# Add SISTEMAS to sys.path
+sys.path.append(os.path.join(os.path.dirname(__file__), 'SISTEMAS'))
+
+sys.setrecursionlimit(5000)
 
 def main():
     """Run administrative tasks."""

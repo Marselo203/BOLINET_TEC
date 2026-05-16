@@ -6,292 +6,322 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Portal Técnica{% endblock %}</title>
+    
+    <!-- Select2 -->
     <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+    
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css" />
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Theme System -->
+    <link rel="stylesheet" href="{% static 'css/theme-vars.css' %}">
+    <script src="{% static 'js/theme.js' %}"></script>
+
+    <!-- jQuery & Select2 JS -->
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+
     <style>
         :root {
-            --primary: #2563eb;
-            --primary-dark: #1e40af;
+            --primary: #5E2D96; /* Bolivision Purple */
+            --primary-dark: #4a2375;
             --secondary: #64748b;
-            --bg-light: #f1f5f9;
-            --white: #ffffff;
-            --text-dark: #1e293b;
-            --text-light: #64748b;
-            --success: #10b981;
-            --warning: #f59e0b;
-            --danger: #ef4444;
-            --radius: 0.5rem;
-            --shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+            --accent: #00A7FF; /* Bolivision Blue */
+            --success: #00D17A;
+            --warning: #F6E400;
+            --danger: #FF4C4C;
+            --light: #f8fafc;
+            --dark: #0f172a;
+            --glass-bg: rgba(255, 255, 255, 0.95);
+            --sidebar-width: 280px;
+            --header-height: 70px;
+            --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
         }
 
         body {
-            font-family: 'Inter', system-ui, -apple-system, sans-serif;
-            background-color: var(--bg-light);
+            font-family: 'Inter', sans-serif;
+            background-color: #f1f5f9;
             color: var(--text-dark);
-            margin: 0;
-            line-height: 1.5;
+            overflow-x: hidden;
         }
 
-        /* Navbar */
-        .navbar {
-            background-color: var(--white);
-            box-shadow: var(--shadow);
-            padding: 1rem 2rem;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            position: sticky;
+        /* Glassmorphism Sidebar */
+        .sidebar {
+            width: var(--sidebar-width);
+            height: 100vh;
+            position: fixed;
             top: 0;
-            z-index: 10;
-        }
-
-        .navbar-brand {
-            font-size: 1.25rem;
-            font-weight: 700;
-            color: var(--primary);
-            text-decoration: none;
-        }
-
-        .navbar-menu {
+            left: 0;
+            background: linear-gradient(135deg, var(--primary) 0%, #2e1065 100%);
+            color: white;
+            z-index: 1000;
+            transition: var(--transition);
+            box-shadow: 4px 0 24px rgba(0,0,0,0.15);
+            padding: 1.5rem;
             display: flex;
-            gap: 1.5rem;
+            flex-direction: column;
+        }
+
+        .sidebar-brand {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: white;
+            text-decoration: none;
+            display: flex;
             align-items: center;
+            gap: 12px;
+            margin-bottom: 2.5rem;
+            padding-bottom: 1rem;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
         }
 
         .nav-link {
-            color: var(--text-dark);
-            text-decoration: none;
+            color: rgba(255,255,255,0.7);
+            padding: 0.85rem 1rem;
+            border-radius: 12px;
+            margin-bottom: 0.5rem;
+            transition: var(--transition);
+            display: flex;
+            align-items: center;
+            gap: 12px;
             font-weight: 500;
-            transition: color 0.2s;
         }
 
-        .nav-link:hover {
-            color: var(--primary);
+        .nav-link:hover, .nav-link.active {
+            background: rgba(255,255,255,0.15);
+            color: white;
+            padding-left: 1.25rem;
+            backdrop-filter: blur(10px);
         }
 
-        .btn-logout {
-            background-color: var(--danger);
-            color: var(--white);
-            padding: 0.5rem 1rem;
-            border-radius: var(--radius);
-            text-decoration: none;
-            font-size: 0.875rem;
-            transition: opacity 0.2s;
+        .nav-link i {
+            width: 24px;
+            text-align: center;
         }
 
-        .btn-logout:hover {
-            opacity: 0.9;
+        /* Main Content */
+        .main-content {
+            margin-left: var(--sidebar-width);
+            padding: 2rem;
+            min-height: 100vh;
+            transition: var(--transition);
         }
 
-        /* Container */
-        .container {
-            max-width: 1200px;
-            margin: 2rem auto;
-            padding: 0 1rem;
+        /* Header */
+        .top-header {
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            border-bottom: 1px solid rgba(0,0,0,0.05);
+            padding: 0 2rem;
+            height: var(--header-height);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: sticky;
+            top: 0;
+            z-index: 900;
+            margin: -2rem -2rem 2rem -2rem;
         }
 
         /* Cards */
         .card {
-            background: var(--white);
-            border-radius: var(--radius);
-            box-shadow: var(--shadow);
-            padding: 1.5rem;
-            margin-bottom: 1.5rem;
+            background: white;
+            border: none;
+            border-radius: 16px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+            transition: var(--transition);
+            overflow: hidden;
+        }
+
+        .card:hover {
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05), 0 4px 6px -2px rgba(0, 0, 0, 0.025);
+            transform: translateY(-2px);
         }
 
         .card-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 1rem;
-            border-bottom: 1px solid #e2e8f0;
-            padding-bottom: 1rem;
-        }
-
-        .card-title {
-            font-size: 1.25rem;
+            background: white;
+            border-bottom: 1px solid #f1f5f9;
+            padding: 1.5rem;
             font-weight: 600;
-            margin: 0;
         }
 
-        /* Buttons */
-        .btn {
-            display: inline-block;
-            padding: 0.5rem 1rem;
-            border-radius: var(--radius);
-            font-weight: 500;
-            text-decoration: none;
+        /* Mobile Toggle */
+        .menu-toggle {
+            display: none;
+            color: var(--dark);
+            font-size: 1.5rem;
             cursor: pointer;
             border: none;
-            transition: background-color 0.2s;
+            background: none;
         }
 
+        /* Utility Classes */
+        .text-primary-custom { color: var(--primary); }
+        .bg-primary-custom { background-color: var(--primary); }
+        
         .btn-primary {
             background-color: var(--primary);
-            color: var(--white);
+            border-color: var(--primary);
+            box-shadow: 0 4px 6px -1px rgba(94, 45, 150, 0.3);
         }
-
+        
         .btn-primary:hover {
             background-color: var(--primary-dark);
+            border-color: var(--primary-dark);
+            transform: translateY(-1px);
         }
 
-        .btn-secondary {
-            background-color: var(--secondary);
-            color: var(--white);
-        }
-
-        .btn-secondary:hover {
-            opacity: 0.9;
-        }
-
-        .btn-success {
-            background-color: var(--success);
-            color: var(--white);
-        }
-
-        /* Tables */
-        .table-container {
-            overflow-x: auto;
-        }
-
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-top: 1rem;
-        }
-
-        th,
-        td {
-            padding: 0.75rem;
-            text-align: left;
-            border-bottom: 1px solid #e2e8f0;
-        }
-
-        th {
-            background-color: #f8fafc;
-            font-weight: 600;
-            color: var(--text-light);
-        }
-
-        tr:hover {
-            background-color: #f8fafc;
-        }
-
-        /* Status Badges */
-        .badge {
-            padding: 0.25rem 0.5rem;
-            border-radius: 9999px;
-            font-size: 0.75rem;
-            font-weight: 600;
-        }
-
-        .badge-pendiente {
-            background-color: #fef3c7;
-            color: #92400e;
-        }
-
-        .badge-en-curso {
-            background-color: #dbeafe;
-            color: #1e40af;
-        }
-
-        .badge-completado {
-            background-color: #d1fae5;
-            color: #065f46;
-        }
-
-        .badge-expirado {
-            background-color: #fee2e2;
-            color: #991b1b;
-        }
-
-        /* Forms */
-        .form-group {
-            margin-bottom: 1rem;
-        }
-
-        .form-group label {
-            display: block;
-            margin-bottom: 0.5rem;
-            font-weight: 500;
-        }
-
-        .form-control {
-            width: 100%;
-            padding: 0.5rem;
-            border: 1px solid #cbd5e1;
-            border-radius: var(--radius);
-            font-size: 1rem;
-        }
-
-        .form-control:focus {
-            outline: none;
-            border-color: var(--primary);
-            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
-        }
-
-        .helptext {
-            font-size: 0.875rem;
-            color: var(--text-light);
-        }
-
-        /* Select2 Customization */
-        .select2-container .select2-selection--single {
-            height: 38px;
-            border: 1px solid #cbd5e1;
-            border-radius: var(--radius);
-        }
-
-        .select2-container--default .select2-selection--single .select2-selection__rendered {
-            line-height: 36px;
-            padding-left: 0.75rem;
-        }
-
-        .select2-container--default .select2-selection--single .select2-selection__arrow {
-            height: 36px;
+        /* Responsive */
+        @media (max-width: 991.98px) {
+            .sidebar {
+                transform: translateX(-100%);
+            }
+            .sidebar.active {
+                transform: translateX(0);
+            }
+            .main-content {
+                margin-left: 0;
+            }
+            .menu-toggle {
+                display: block;
+            }
+            .overlay {
+                display: none;
+                position: fixed;
+                inset: 0;
+                background: rgba(0,0,0,0.5);
+                z-index: 999;
+                backdrop-filter: blur(2px);
+            }
+            .overlay.active {
+                display: block;
+            }
         }
     </style>
-    <script>
-        $(document).ready(function () {
-            $('select').select2({
-                width: '100%',
-                language: {
-                    noResults: function () {
-                        return "No se encontraron resultados";
-                    }
-                }
-            });
-        });
-    </script>
+    {% block extra_css %}{% endblock %}
 </head>
 
 <body>
-    <nav class="navbar">
-        <a href="{% url 'tecnica:portal' %}" class="navbar-brand">Portal Técnica</a>
-        <div class="navbar-menu">
+
+    <!-- Mobile Overlay -->
+    <div class="overlay" id="sidebarOverlay"></div>
+
+    <!-- Sidebar -->
+    <nav class="sidebar" id="sidebar">
+        <a href="{% url 'tecnica:portal' %}" class="sidebar-brand">
+            <i class="fas fa-network-wired"></i>
+            Portal Técnica
+        </a>
+
+        <div class="nav flex-column mb-auto">
+            {% if user.groups.all.0.name == 'Sistemas' or user.groups.all.0.name == 'Jefe de Técnica' or user.is_superuser %}
+                <a href="{% url 'tecnica:jefe_dashboard' %}" class="nav-link {% if request.resolver_match.url_name == 'jefe_dashboard' %}active{% endif %}">
+                    <i class="fas fa-chart-pie"></i> Dashboard
+                </a>
+                <a href="{% url 'tecnica:inventario_list' %}" class="nav-link {% if 'inventario' in request.resolver_match.url_name %}active{% endif %}">
+                    <i class="fas fa-boxes"></i> Inventario
+                </a>
+                <a href="{% url 'tecnica:tecnico_list' %}" class="nav-link {% if 'tecnico' in request.resolver_match.url_name and 'dashboard' not in request.resolver_match.url_name %}active{% endif %}">
+                    <i class="fas fa-users-cog"></i> Personal
+                </a>
+                <a href="{% url 'tecnica:ubicacion_list' %}" class="nav-link {% if 'ubicacion' in request.resolver_match.url_name %}active{% endif %}">
+                    <i class="fas fa-map-marker-alt"></i> Ubicaciones
+                </a>
+                <a href="{% url 'tecnica:asignacion_list' %}" class="nav-link {% if 'asignacion' in request.resolver_match.url_name %}active{% endif %}">
+                    <i class="fas fa-tasks"></i> Asignaciones
+                </a>
+                <a href="{% url 'tecnica:informe_list' %}" class="nav-link {% if 'informe' in request.resolver_match.url_name %}active{% endif %}">
+                    <i class="fas fa-file-alt"></i> Informes de Turno
+                </a>
+            {% elif user.groups.all.0.name == 'Técnicos' %}
+                <a href="{% url 'tecnica:tecnico_dashboard' %}" class="nav-link {% if request.resolver_match.url_name == 'tecnico_dashboard' %}active{% endif %}">
+                    <i class="fas fa-clipboard-list"></i> Mis Tareas
+                </a>
+                <a href="{% url 'tecnica:tecnico_inventario_list' %}" class="nav-link {% if 'inventario' in request.resolver_match.url_name %}active{% endif %}">
+                    <i class="fas fa-box-open"></i> Mi Inventario
+                </a>
+                <a href="{% url 'tecnica:informe_list' %}" class="nav-link {% if 'informe' in request.resolver_match.url_name %}active{% endif %}">
+                    <i class="fas fa-file-signature"></i> Reportar Turno
+                </a>
+            {% endif %}
+        </div>
+
+        <div class="mt-auto pt-3 border-top border-white-50">
             {% if user.is_authenticated %}
-            <span>Hola, {{ user.first_name }} {{ user.last_name }}</span>
-            <form action="{% url 'logout' %}" method="post" style="display:inline;">
-                {% csrf_token %}
-                <button type="submit" class="btn-logout">Cerrar Sesión</button>
-            </form>
+                <div class="d-flex align-items-center gap-3 mb-3 px-2 text-white-50">
+                    <div class="avatar bg-white text-primary rounded-circle d-flex align-items-center justify-content-center" style="width: 35px; height: 35px;">
+                        {{ user.first_name|make_list|first|upper }}
+                    </div>
+                    <div>
+                        <small class="d-block text-white fw-bold">{{ user.first_name }}</small>
+                        <small style="font-size: 0.75rem;">{{ user.groups.all.0.name }}</small>
+                    </div>
+                </div>
+                <form action="{% url 'logout' %}" method="post">
+                    {% csrf_token %}
+                    <button type="submit" class="nav-link text-danger w-100 border-0 bg-transparent">
+                        <i class="fas fa-sign-out-alt"></i> Cerrar Sesión
+                    </button>
+                </form>
             {% endif %}
         </div>
     </nav>
 
-    <div class="container">
+    <!-- Main Content -->
+    <main class="main-content">
+        <header class="top-header">
+            <button class="menu-toggle" id="menuToggle">
+                <i class="fas fa-bars"></i>
+            </button>
+            <div class="d-flex align-items-center gap-3 ms-auto">
+                <button class="theme-toggle-btn" onclick="toggleTheme()" aria-label="Cambiar tema" type="button">
+                    <span class="toggle-icon toggle-sun">☀️</span>
+                    <span class="toggle-icon toggle-moon">🌙</span>
+                </button>
+            </div>
+        </header>
+
         {% if messages %}
-        {% for message in messages %}
-        <div class="card" style="background-color: #eff6ff; border-left: 4px solid var(--primary);">
-            {{ message }}
-        </div>
-        {% endfor %}
+            <div class="container-fluid px-0 mb-4">
+                {% for message in messages %}
+                    <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show border-0 shadow-sm" role="alert">
+                        {% if message.tags == 'success' %}<i class="fas fa-check-circle me-2"></i>{% endif %}
+                        {% if message.tags == 'error' %}<i class="fas fa-exclamation-circle me-2"></i>{% endif %}
+                        {{ message }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    </div>
+                {% endfor %}
+            </div>
         {% endif %}
 
-        {% block content %}
-        {% endblock %}
-    </div>
-</body>
+        {% block content %}{% endblock %}
+    </main>
 
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script>
+        $(document).ready(function () {
+            // Select2 Global Config
+            $('.select2').select2({
+                width: '100%',
+                theme: "bootstrap-5",
+            });
+
+            // Sidebar Toggle
+            $('#menuToggle, #sidebarOverlay').click(function() {
+                $('#sidebar').toggleClass('active');
+                $('#sidebarOverlay').toggleClass('active');
+            });
+        });
+    </script>
+    {% block extra_js %}{% endblock %}
+</body>
 </html>

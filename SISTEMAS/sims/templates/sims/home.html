@@ -1,0 +1,602 @@
+{% extends "base_sistemas.html" %}
+{% block title %}Monitoreo Scraper SIMs{% endblock %}
+
+{% block extra_css %}
+<style>
+    .vnc-container {
+        width: 100%;
+        background-color: #1e1e1e;
+        border-radius: 12px;
+        overflow: hidden;
+        border: 2px solid #333;
+        box-shadow: inset 0 0 20px rgba(0,0,0,0.5);
+        position: relative;
+    }
+    
+    .vnc-iframe {
+        width: 100%;
+        height: 550px;
+        border: none;
+        display: block;
+    }
+
+    .scraper-card {
+        border-radius: 16px;
+        border: none;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+        transition: transform 0.3s ease;
+    }
+
+    .log-terminal {
+        background-color: #0f172a;
+        color: #38bdf8;
+        font-family: 'Consolas', 'Monaco', monospace;
+        border-radius: 8px;
+        padding: 1rem;
+        height: 250px;
+        overflow-y: auto;
+        font-size: 0.85rem;
+        box-shadow: inset 0 2px 10px rgba(0,0,0,0.5);
+    }
+    
+    .log-terminal::-webkit-scrollbar { width: 8px; }
+    .log-terminal::-webkit-scrollbar-track { background: #1e293b; }
+    .log-terminal::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+
+    .step-item {
+        padding: 0.75rem;
+        margin-bottom: 0.5rem;
+        border-radius: 8px;
+        background: #f8fafc;
+        border-left: 4px solid var(--primary);
+        font-size: 0.85rem;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+    }
+
+    .step-item.error { border-left-color: var(--danger); background: #fef2f2; }
+    .step-item.warning { border-left-color: var(--warning); background: #fffbeb; }
+    .step-item.success { border-left-color: var(--success); background: #f0fdf4; }
+
+    .progress-bar-animated { transition: width 0.4s ease; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-0">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-1 fw-bold text-dark"><i class="fas fa-robot text-primary me-2"></i>Monitoreo Scraper SIMs</h1>
+            <p class="text-muted mb-0">Control y visualización en vivo de la extracción de datos</p>
+        </div>
+    </div>
+
+    <!-- CONTROLES -->
+    <div class="card scraper-card mb-4">
+        <div class="card-body p-4">
+            <form id="__csrf_seed" style="display:none;">{% csrf_token %}</form>
+            <meta name="csrf-token" content="{{ csrf_token }}" />
+
+            <div class="row align-items-center bg-light p-3 rounded-4 mx-0 mb-4 border">
+                <div class="col-md-5">
+                    <div class="form-check form-switch d-flex align-items-center mb-0">
+                        <input class="form-check-input mt-0" type="checkbox" id="headless" checked style="width: 3rem; height: 1.5rem; cursor: pointer;">
+                        <label class="form-check-label fw-bold ms-3" for="headless">
+                            Modo Oculto (Headless)
+                            <small class="d-block text-muted fw-normal" style="font-size: 0.8rem;">Apagar para ver VNC interactivo 👀</small>
+                        </label>
+                    </div>
+                </div>
+                
+                <div class="col-md-7 border-start d-flex align-items-center">
+                    <span class="fw-bold me-3"><i class="fas fa-cogs text-secondary me-2"></i>Motor:</span>
+                    <div class="btn-group" role="group">
+                        <input type="radio" class="btn-check" name="engine" id="eng_sel" value="selenium" checked>
+                        <label class="btn btn-outline-primary fw-bold" for="eng_sel">Selenium</label>
+
+                        <input type="radio" class="btn-check" name="engine" id="eng_play" value="playwright">
+                        <label class="btn btn-outline-primary fw-bold" for="eng_play">Playwright</label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap gap-3">
+                {% if perms.sims.run_entel %}
+                <button id="btnEntel" type="button" class="btn px-4 py-2 fw-bold text-white rounded-pill shadow-sm" style="background: linear-gradient(135deg, #004d99, #0073e6); transition: transform 0.2s;">
+                    <i class="fas fa-play-circle me-2"></i> EJECUTAR ENTEL
+                </button>
+                {% endif %}
+                
+                {% if perms.sims.run_tigo %}
+                <button id="btnTigo" type="button" class="btn px-4 py-2 fw-bold text-white rounded-pill shadow-sm" style="background: linear-gradient(135deg, #0088cc, #00B1EB); transition: transform 0.2s;">
+                    <i class="fas fa-play-circle me-2"></i> EJECUTAR TIGO
+                </button>
+                {% endif %}
+
+                <a href="{% url 'sims:reportes' %}" class="btn btn-dark ms-auto px-4 py-2 fw-bold rounded-pill shadow-sm">
+                    <i class="fas fa-chart-line me-2"></i> Ver Reportes Globales
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <!-- PANEL ENTEL -->
+        <div class="col-xl-6 mb-4">
+            <div class="card scraper-card h-100">
+                <div class="card-header bg-white border-bottom-0 pt-4 pb-0">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <h4 class="fw-bold text-dark mb-0" style="color: #004d99 !important;"><i class="fas fa-satellite-dish me-2"></i>ENTEL</h4>
+                        <span id="badgeEntel" class="badge bg-secondary rounded-pill px-3 py-2">Inactivo</span>
+                    </div>
+                </div>
+                
+                <div class="card-body">
+                    <div id="statusEntel" class="text-primary fw-bold mb-2 small" style="display:none;"></div>
+                    
+                    <div class="progress mb-4" id="barWrapEntel" style="display:none; height: 12px; border-radius: 10px; background-color: #e2e8f0;">
+                        <div id="barEntel" class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar" style="width: 0%; background-color: #004d99;"></div>
+                    </div>
+
+                    <!-- VNC View -->
+                    <div id="vncWrapEntel" class="vnc-container mb-4" style="display: none;">
+                        <iframe id="vncIframeEntel" class="vnc-iframe" src=""></iframe>
+                    </div>
+
+                    <div id="summaryEntel" class="alert alert-light border shadow-sm mb-4" style="display:none;">
+                        <div class="d-flex justify-content-between text-center">
+                            <div><div class="small text-muted">Total</div><div class="fw-bold h5 mb-0" id="sumTotalEntel">0</div></div>
+                            <div><div class="small text-muted">OK</div><div class="fw-bold h5 mb-0 text-success" id="sumOkEntel">0</div></div>
+                            <div><div class="small text-muted">Pronto</div><div class="fw-bold h5 mb-0 text-warning" id="sumSoonEntel">0</div></div>
+                            <div><div class="small text-muted">Vencidos</div><div class="fw-bold h5 mb-0 text-danger" id="sumExpiredEntel">0</div></div>
+                        </div>
+                    </div>
+
+                    <ul class="nav nav-pills nav-fill mb-3" id="entelTabs" role="tablist" style="background-color: #f1f5f9; border-radius: 10px; padding: 4px;">
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link active fw-bold rounded-3" id="entel-steps-tab" data-bs-toggle="tab" data-bs-target="#entel-steps" type="button" role="tab">Pasos</button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link fw-bold rounded-3" id="entel-logs-tab" data-bs-toggle="tab" data-bs-target="#entel-logs" type="button" role="tab">Terminal</button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link fw-bold rounded-3" id="entel-results-tab" data-bs-toggle="tab" data-bs-target="#entel-results" type="button" role="tab" disabled>Resultados</button>
+                        </li>
+                    </ul>
+
+                    <div class="tab-content" id="entelTabsContent">
+                        <div class="tab-pane fade show active" id="entel-steps" role="tabpanel">
+                            <div id="stepsListEntel" style="max-height: 250px; overflow-y: auto; padding-right: 5px;"></div>
+                        </div>
+                        <div class="tab-pane fade" id="entel-logs" role="tabpanel">
+                            <pre id="logEntel" class="log-terminal m-0"></pre>
+                        </div>
+                        <div class="tab-pane fade" id="entel-results" role="tabpanel">
+                            <div class="table-responsive" style="max-height: 250px; overflow-y: auto;">
+                                <table class="table table-sm table-hover text-center align-middle" style="font-size: 0.8rem;">
+                                    <thead class="table-light position-sticky top-0 shadow-sm" style="z-index: 1;">
+                                        <tr>
+                                            <th>Instancia</th>
+                                            <th>Plan</th>
+                                            <th>Días Left</th>
+                                            <th>OK</th>
+                                            <th>Saldo</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="resultsBodyEntel"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- PANEL TIGO -->
+        <div class="col-xl-6 mb-4">
+            <div class="card scraper-card h-100">
+                <div class="card-header bg-white border-bottom-0 pt-4 pb-0">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <h4 class="fw-bold text-dark mb-0" style="color: #00B1EB !important;"><i class="fas fa-signal me-2"></i>TIGO</h4>
+                        <span id="badgeTigo" class="badge bg-secondary rounded-pill px-3 py-2">Inactivo</span>
+                    </div>
+                </div>
+                
+                <div class="card-body">
+                    <div id="statusTigo" class="text-info fw-bold mb-2 small" style="display:none;"></div>
+                    
+                    <div class="progress mb-4" id="barWrapTigo" style="display:none; height: 12px; border-radius: 10px; background-color: #e2e8f0;">
+                        <div id="barTigo" class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar" style="width: 0%; background-color: #00B1EB;"></div>
+                    </div>
+
+                    <!-- VNC View -->
+                    <div id="vncWrapTigo" class="vnc-container mb-4" style="display: none;">
+                        <iframe id="vncIframeTigo" class="vnc-iframe" src=""></iframe>
+                    </div>
+
+                    <ul class="nav nav-pills nav-fill mb-3" id="tigoTabs" role="tablist" style="background-color: #f1f5f9; border-radius: 10px; padding: 4px;">
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link active fw-bold rounded-3" id="tigo-steps-tab" data-bs-toggle="tab" data-bs-target="#tigo-steps" type="button" role="tab">Pasos</button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link fw-bold rounded-3" id="tigo-logs-tab" data-bs-toggle="tab" data-bs-target="#tigo-logs" type="button" role="tab">Terminal</button>
+                        </li>
+                    </ul>
+
+                    <div class="tab-content" id="tigoTabsContent">
+                        <div class="tab-pane fade show active" id="tigo-steps" role="tabpanel">
+                            <div id="stepsListTigo" style="max-height: 250px; overflow-y: auto; padding-right: 5px;"></div>
+                        </div>
+                        <div class="tab-pane fade" id="tigo-logs" role="tabpanel">
+                            <pre id="logTigo" class="log-terminal m-0"></pre>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  console.log("🚀 Script de monitoreo SIMs cargado correctamente.");
+
+  function $(id) { return document.getElementById(id); }
+  function fmt(v) { return (v === null || v === undefined) ? '' : String(v); }
+
+  function getCookie(name) {
+    const v = document.cookie.split('; ').find(row => row.startsWith(name + '='));
+    return v ? decodeURIComponent(v.split('=')[1]) : null;
+  }
+  
+  function getCSRFToken() {
+    const c = getCookie('csrftoken');
+    if (c) return c;
+    const inp = document.querySelector('input[name="csrfmiddlewaretoken"]');
+    if (inp && inp.value) return inp.value;
+    const meta = document.querySelector('meta[name="csrf-token"]');
+    if (meta && meta.content) return meta.content;
+    return null;
+  }
+
+  /* ===== ENTEL refs ===== */
+  const btnEntel = $('btnEntel');
+  const statusEntel = $('statusEntel');
+  const barEntel = $('barEntel');
+  const barWrapEntel = $('barWrapEntel');
+  const logEntel = $('logEntel');
+  const summaryEntel = $('summaryEntel');
+  const sumTotalEntel = $('sumTotalEntel');
+  const sumOkEntel = $('sumOkEntel');
+  const sumSoonEntel = $('sumSoonEntel');
+  const sumExpiredEntel = $('sumExpiredEntel');
+  const resultsBodyEntel = $('resultsBodyEntel');
+  const vncWrapEntel = $('vncWrapEntel');
+  const vncIframeEntel = $('vncIframeEntel');
+  const badgeEntel = $('badgeEntel');
+  const btnEntelResultsTab = $('entel-results-tab');
+
+  /* ===== TIGO refs ===== */
+  const btnTigo = $('btnTigo');
+  const statusTigo = $('statusTigo');
+  const barTigo = $('barTigo');
+  const barWrapTigo = $('barWrapTigo');
+  const logTigo = $('logTigo');
+  const stepsListEntel = $('stepsListEntel');
+  const stepsListTigo = $('stepsListTigo');
+  const vncWrapTigo = $('vncWrapTigo');
+  const vncIframeTigo = $('vncIframeTigo');
+  const badgeTigo = $('badgeTigo');
+
+  let pollEntel = null;
+  let pollTigo = null;
+  const rowIndexEntel = new Map();
+
+  function resetEntelUI() {
+    statusEntel.style.display = 'block';
+    barWrapEntel.style.display = 'flex';
+    summaryEntel.style.display = 'none';
+    resultsBodyEntel.innerHTML = '';
+    rowIndexEntel.clear();
+    barEntel.style.width = '0%';
+    statusEntel.textContent = 'Lanzando ENTEL…';
+    logEntel.textContent = '';
+    stepsListEntel.innerHTML = '';
+    vncWrapEntel.style.display = 'none';
+    vncIframeEntel.src = '';
+    badgeEntel.className = 'badge bg-primary rounded-pill px-3 py-2';
+    badgeEntel.textContent = 'Ejecutando';
+    btnEntelResultsTab.disabled = true;
+    
+    // Switch to action tab
+    new bootstrap.Tab($('entel-steps-tab')).show();
+  }
+  
+  function resetTigoUI() {
+    statusTigo.style.display = 'block';
+    barWrapTigo.style.display = 'flex';
+    barTigo.style.width = '0%';
+    statusTigo.textContent = 'Lanzando TIGO…';
+    logTigo.textContent = '';
+    stepsListTigo.innerHTML = '';
+    vncWrapTigo.style.display = 'none';
+    vncIframeTigo.src = '';
+    badgeTigo.className = 'badge bg-info text-white rounded-pill px-3 py-2';
+    badgeTigo.textContent = 'Ejecutando';
+    
+    // Switch to action tab
+    new bootstrap.Tab($('tigo-steps-tab')).show();
+  }
+
+  function addStep(container, step, level = 'INFO') {
+    const div = document.createElement('div');
+    const bgClass = level === 'ERROR' ? 'error' : level === 'WARNING' ? 'warning' : 'success';
+    
+    div.className = `step-item ${bgClass}`;
+
+    const icon = level === 'ERROR' ? '<i class="fas fa-times-circle text-danger"></i>' : 
+                 level === 'WARNING' ? '<i class="fas fa-exclamation-triangle text-warning"></i>' : 
+                 '<i class="fas fa-check-circle text-success"></i>';
+                 
+    const time = step.timestamp ? new Date(step.timestamp).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit', second:'2-digit'}) : '';
+
+    div.innerHTML = `
+    <div class="d-flex align-items-start gap-2">
+      <div class="mt-1">${icon}</div>
+      <div class="flex-grow-1">
+        <div class="fw-bold text-dark">${fmt(step.step)}</div>
+        ${step.details ? `<div class="text-muted mt-1" style="font-size: 0.8rem;">${fmt(step.details)}</div>` : ''}
+        ${time ? `<div class="text-muted mt-1" style="font-size: 0.75rem;"><i class="far fa-clock me-1"></i>${time} ${step.elapsed ? `<span class="ms-2 badge bg-light text-dark shadow-sm">+${step.elapsed}s</span>` : ''}</div>` : ''}
+      </div>
+    </div>
+  `;
+
+    container.appendChild(div);
+    container.scrollTop = container.scrollHeight;
+  }
+
+  function upsertRowEntel(item) {
+    if (rowIndexEntel.has(item['instancia'])) return;
+    const key = item.instancia || crypto.randomUUID();
+    const exists = rowIndexEntel.has(key);
+    const tr = exists ? rowIndexEntel.get(key) : document.createElement('tr');
+    tr.dataset.item = JSON.stringify(item);
+    
+    btnEntelResultsTab.disabled = false;
+    
+    const isOk = item.ok === true;
+    const isErr = item.ok === false;
+    const badgeHtml = isOk ? '<span class="badge bg-success"><i class="fas fa-check"></i></span>' : 
+                      (isErr ? '<span class="badge bg-danger"><i class="fas fa-times"></i></span>' : '');
+    
+    tr.innerHTML = `
+    <td class="fw-bold text-primary">${fmt(item.instancia)}</td>
+    <td><span class="badge bg-light text-dark border">${fmt(item.plan)}</span></td>
+    <td><span class="fw-bold ${item.soon ? 'text-warning' : (isErr ? 'text-danger' : '')}">${fmt(item.days_left)}</span></td>
+    <td>${badgeHtml}</td>
+    <td class="fw-bold">${fmt(item.saldo)}${item.saldo ? ' MB' : ''}</td>
+  `;
+    if (!exists) {
+      resultsBodyEntel.appendChild(tr);
+      rowIndexEntel.set(key, tr);
+    }
+    const rows = [...resultsBodyEntel.querySelectorAll('tr')];
+    const items = rows.map(r => JSON.parse(r.dataset.item));
+    sumTotalEntel.textContent = items.length;
+    sumOkEntel.textContent = items.filter(x => x.ok === true).length;
+    sumSoonEntel.textContent = items.filter(x => x.soon === true).length;
+    sumExpiredEntel.textContent = items.filter(x => (x.ok === false) || (x.expired === true)).length;
+  }
+
+  /* ===== Lanzar ENTEL ===== */
+  if (btnEntel) {
+    btnEntel.addEventListener('click', async () => {
+      console.log("🔘 Click detectado en botón ENTEL");
+      try {
+        resetEntelUI();
+        clearInterval(pollEntel);
+
+        const csrftoken = getCSRFToken();
+        const headless = $('headless').checked ? '1' : '0';
+        const engineSelect = document.querySelector('input[name="engine"]:checked');
+        const engine = engineSelect ? engineSelect.value : 'selenium';
+        const fd = new FormData();
+        fd.append('headless', headless);
+        fd.append('engine', engine);
+
+        console.log("📤 Enviando petición de inicio ENTEL:", { headless, engine });
+
+      const res = await fetch("{% url 'sims:start_entel' %}", {
+        method: 'POST',
+        body: fd,
+        credentials: 'same-origin',
+        headers: {
+          'X-CSRFToken': csrftoken,
+          'X-Requested-With': 'XMLHttpRequest'
+        }
+      });
+      const data = await res.json();
+      console.log("📥 Respuesta de inicio ENTEL:", data);
+      
+      if (!res.ok) { 
+          console.error("❌ Error devuelto por el servidor:", data.error);
+          statusEntel.textContent = data.error || 'Error al iniciar ENTEL'; 
+          badgeEntel.className = 'badge bg-danger rounded-pill px-3 py-2';
+          badgeEntel.textContent = 'Error';
+          return; 
+      }
+
+      const jobId = data.job_id;
+      const engineUsed = data.engine || 'selenium';
+      statusEntel.innerHTML = `<i class="fas fa-spinner fa-spin me-2"></i>Iniciando ENTEL (${engineUsed})...`;
+      
+      pollEntel = setInterval(async () => {
+        const resp = await fetch(
+          "{% url 'sims:progress' job_id='00000000-0000-0000-0000-000000000000' %}".replace('00000000-0000-0000-0000-000000000000', jobId),
+          { credentials: 'same-origin' }
+        );
+        if (!resp.ok) return;
+        const d = await resp.json();
+
+        if (d.status === 'running') {
+          if (d.vnc_ws_port && vncWrapEntel.style.display === 'none') {
+              vncWrapEntel.style.display = 'block';
+              vncIframeEntel.src = window.location.protocol + "//" + window.location.hostname + ":" + d.vnc_ws_port + "/vnc.html?host=" + window.location.hostname + "&port=" + d.vnc_ws_port + "&autoconnect=true";
+          }
+          statusEntel.textContent = `${d.step || 'Trabajando…'} (${d.progress ?? 0}%)`;
+          barEntel.style.width = (d.progress ?? 0) + '%';
+          if (Array.isArray(d.data)) {
+            d.data.forEach(upsertRowEntel);
+            summaryEntel.style.display = 'block';
+          }
+          if (Array.isArray(d.log_lines)) {
+            d.log_lines.forEach(l => { logEntel.textContent = (logEntel.textContent + l + '\\n').slice(-4000); });
+            logEntel.scrollTop = logEntel.scrollHeight;
+          } else if (d.last_log) {
+            logEntel.textContent = (logEntel.textContent + d.last_log + '\\n').slice(-4000);
+            logEntel.scrollTop = logEntel.scrollHeight;
+          }
+          if (Array.isArray(d.steps)) {
+            d.steps.forEach(step => {
+              const existing = Array.from(stepsListEntel.children).find(el =>
+                el.textContent.includes(step.step) && el.textContent.includes(step.timestamp)
+              );
+              if (!existing) {
+                addStep(stepsListEntel, step, step.level);
+              }
+            });
+          }
+        } else if (d.status === 'done') {
+          clearInterval(pollEntel);
+          statusEntel.innerHTML = '<i class="fas fa-check-circle me-2"></i>Completado (100%)';
+          barEntel.style.width = '100%';
+          barEntel.classList.remove('progress-bar-animated');
+          barEntel.classList.add('bg-success');
+          badgeEntel.className = 'badge bg-success rounded-pill px-3 py-2';
+          badgeEntel.textContent = 'Finalizado';
+          if (d.title) logEntel.textContent += `\\nTítulo: ${d.title}\\n`;
+        } else if (d.status === 'error') {
+          clearInterval(pollEntel);
+          console.error("❌ Error en ejecución de ENTEL:", d.error);
+          statusEntel.innerHTML = '<i class="fas fa-exclamation-triangle me-2"></i>Error: ' + (d.error || 'desconocido');
+          barEntel.style.width = '100%';
+          barEntel.classList.remove('progress-bar-animated');
+          barEntel.classList.add('bg-danger');
+          badgeEntel.className = 'badge bg-danger rounded-pill px-3 py-2';
+          badgeEntel.textContent = 'Falló';
+        }
+      }, 1000);
+      } catch(err) {
+          console.error("💥 Excepción no controlada en click ENTEL:", err);
+          alert("Ocurrió un error inesperado al intentar iniciar ENTEL. Revisa la consola.");
+      }
+    });
+  } else {
+    console.warn("⚠️ Botón ENTEL no encontrado en la UI (¿Faltan permisos?)");
+  }
+
+  /* ===== Lanzar TIGO ===== */
+  if (btnTigo) {
+    btnTigo.addEventListener('click', async () => {
+      console.log("🔘 Click detectado en botón TIGO");
+      try {
+        resetTigoUI();
+        clearInterval(pollTigo);
+
+        const csrftoken = getCSRFToken();
+        const headless = $('headless').checked ? '1' : '0';
+        const engineSelect = document.querySelector('input[name="engine"]:checked');
+        const engine = engineSelect ? engineSelect.value : 'selenium';
+        const fd = new FormData();
+        fd.append('headless', headless);
+        fd.append('engine', engine);
+
+        console.log("📤 Enviando petición de inicio TIGO:", { headless, engine });
+
+      const res = await fetch("{% url 'sims:start_tigo' %}", {
+        method: 'POST',
+        body: fd,
+        credentials: 'same-origin',
+        headers: {
+          'X-CSRFToken': csrftoken,
+          'X-Requested-With': 'XMLHttpRequest'
+        }
+      });
+      const data = await res.json();
+      console.log("📥 Respuesta de inicio TIGO:", data);
+      
+      if (!res.ok) { 
+          console.error("❌ Error devuelto por el servidor:", data.error);
+          statusTigo.textContent = data.error || 'Error al iniciar TIGO'; 
+          badgeTigo.className = 'badge bg-danger rounded-pill px-3 py-2';
+          badgeTigo.textContent = 'Error';
+          return; 
+      }
+
+      const jobId = data.job_id;
+      const engineUsed = data.engine || 'selenium';
+      statusTigo.innerHTML = `<i class="fas fa-spinner fa-spin me-2"></i>Iniciando TIGO (${engineUsed})...`;
+      
+      pollTigo = setInterval(async () => {
+        const resp = await fetch(
+          "{% url 'sims:progress' job_id='00000000-0000-0000-0000-000000000000' %}".replace('00000000-0000-0000-0000-000000000000', jobId),
+          { credentials: 'same-origin' }
+        );
+        if (!resp.ok) return;
+        const d = await resp.json();
+
+        if (d.status === 'running') {
+          if (d.vnc_ws_port && vncWrapTigo.style.display === 'none') {
+              vncWrapTigo.style.display = 'block';
+              vncIframeTigo.src = window.location.protocol + "//" + window.location.hostname + ":" + d.vnc_ws_port + "/vnc.html?host=" + window.location.hostname + "&port=" + d.vnc_ws_port + "&autoconnect=true";
+          }
+          statusTigo.textContent = `${d.step || 'Trabajando…'} (${d.progress ?? 0}%)`;
+          barTigo.style.width = (d.progress ?? 0) + '%';
+          if (Array.isArray(d.log_lines)) {
+            d.log_lines.forEach(l => { logTigo.textContent = (logTigo.textContent + l + '\\n').slice(-4000); });
+            logTigo.scrollTop = logTigo.scrollHeight;
+          } else if (d.last_log) {
+            logTigo.textContent = (logTigo.textContent + d.last_log + '\\n').slice(-4000);
+            logTigo.scrollTop = logTigo.scrollHeight;
+          }
+          if (Array.isArray(d.steps)) {
+            d.steps.forEach(step => {
+              const existing = Array.from(stepsListTigo.children).find(el =>
+                el.textContent.includes(step.step) && el.textContent.includes(step.timestamp)
+              );
+              if (!existing) {
+                addStep(stepsListTigo, step, step.level);
+              }
+            });
+          }
+        } else if (d.status === 'done') {
+          clearInterval(pollTigo);
+          statusTigo.innerHTML = '<i class="fas fa-check-circle me-2"></i>Completado (100%)';
+          barTigo.style.width = '100%';
+          barTigo.classList.remove('progress-bar-animated');
+          barTigo.classList.add('bg-success');
+          badgeTigo.className = 'badge bg-success rounded-pill px-3 py-2';
+          badgeTigo.textContent = 'Finalizado';
+          if (d.title) logTigo.textContent += `\\nTítulo: ${d.title}\\n`;
+        } else if (d.status === 'error') {
+          clearInterval(pollTigo);
+          console.error("❌ Error en ejecución de TIGO:", d.error);
+          statusTigo.innerHTML = '<i class="fas fa-exclamation-triangle me-2"></i>Error: ' + (d.error || 'desconocido');
+          barTigo.style.width = '100%';
+          barTigo.classList.remove('progress-bar-animated');
+          barTigo.classList.add('bg-danger');
+          badgeTigo.className = 'badge bg-danger rounded-pill px-3 py-2';
+          badgeTigo.textContent = 'Falló';
+        }
+      }, 1000);
+      } catch(err) {
+          console.error("💥 Excepción no controlada en click TIGO:", err);
+          alert("Ocurrió un error inesperado al intentar iniciar TIGO. Revisa la consola.");
+      }
+    });
+  } else {
+    console.warn("⚠️ Botón TIGO no encontrado en la UI (¿Faltan permisos?)");
+  }
+</script>
+{% endblock %}

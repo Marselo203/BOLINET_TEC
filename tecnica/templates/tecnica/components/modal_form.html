@@ -1,0 +1,123 @@
+{% comment %}
+Base Modal Form Template
+Used for rendering forms inside modals
+{% endcomment %}
+
+<form method="post" action="{{ form_action }}" class="modal-form" data-ajax="true">
+    {% csrf_token %}
+
+    {% if form.non_field_errors %}
+    <div class="alert alert-danger">
+        {{ form.non_field_errors }}
+    </div>
+    {% endif %}
+
+    {% for field in form %}
+    <div class="form-group {% if field.errors %}has-error{% endif %}">
+        <label for="{{ field.id_for_label }}">
+            {{ field.label }}
+            {% if field.field.required %}<span class="text-danger">*</span>{% endif %}
+        </label>
+
+        {{ field }}
+
+        {% if field.help_text %}
+        <small class="form-text text-muted">{{ field.help_text }}</small>
+        {% endif %}
+
+        {% if field.errors %}
+        <div class="error-message text-danger">
+            {{ field.errors|first }}
+        </div>
+        {% endif %}
+    </div>
+    {% endfor %}
+
+    <div class="modal-form-actions" style="margin-top: 1.5rem; display: flex; justify-content: flex-end; gap: 0.75rem;">
+        <button type="button" class="btn btn-secondary modal-crud-cancel">Cancelar</button>
+        <button type="submit" class="btn btn-primary">
+            {% if object %}Actualizar{% else %}Crear{% endif %}
+        </button>
+    </div>
+</form>
+
+<style>
+    .modal-form .form-group {
+        margin-bottom: 1.25rem;
+    }
+
+    .modal-form label {
+        display: block;
+        margin-bottom: 0.5rem;
+        font-weight: 500;
+        color: #334155;
+        font-size: 0.875rem;
+    }
+
+    .modal-form input[type="text"],
+    .modal-form input[type="email"],
+    .modal-form input[type="number"],
+    .modal-form input[type="date"],
+    .modal-form input[type="time"],
+    .modal-form select,
+    .modal-form textarea {
+        width: 100%;
+        padding: 0.5rem 0.75rem;
+        border: 1px solid #cbd5e1;
+        border-radius: 0.375rem;
+        font-size: 0.875rem;
+        transition: all 0.2s;
+    }
+
+    .modal-form input:focus,
+    .modal-form select:focus,
+    .modal-form textarea:focus {
+        outline: none;
+        border-color: #3b82f6;
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+    }
+
+    .modal-form textarea {
+        resize: vertical;
+        min-height: 80px;
+    }
+
+    .modal-form .has-error input,
+    .modal-form .has-error select,
+    .modal-form .has-error textarea {
+        border-color: #dc2626;
+    }
+
+    .modal-form .error-message {
+        margin-top: 0.25rem;
+        font-size: 0.75rem;
+    }
+
+    .modal-form .btn {
+        padding: 0.5rem 1rem;
+        border-radius: 0.375rem;
+        font-size: 0.875rem;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.2s;
+        border: none;
+    }
+
+    .modal-form .btn-secondary {
+        background: #f1f5f9;
+        color: #475569;
+    }
+
+    .modal-form .btn-secondary:hover {
+        background: #e2e8f0;
+    }
+
+    .modal-form .btn-primary {
+        background: #3b82f6;
+        color: white;
+    }
+
+    .modal-form .btn-primary:hover {
+        background: #2563eb;
+    }
+</style>

@@ -1,0 +1,602 @@
+{% extends 'tecnica/base_tecnica.html' %}
+{% load static %}
+
+{% block title %}{{ equipo.nombre }} – Detalle de Equipo{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* ── Hero banner ─────────────────────────────────────────── */
+    .equipo-hero {
+        background: linear-gradient(135deg, var(--primary) 0%, #2e1065 100%);
+        border-radius: 20px;
+        padding: 2rem 2.5rem;
+        color: white;
+        position: relative;
+        overflow: hidden;
+        margin-bottom: 2rem;
+    }
+    .equipo-hero::before {
+        content: '';
+        position: absolute;
+        top: -40px; right: -40px;
+        width: 200px; height: 200px;
+        background: rgba(255,255,255,0.06);
+        border-radius: 50%;
+    }
+    .equipo-hero::after {
+        content: '';
+        position: absolute;
+        bottom: -60px; right: 60px;
+        width: 280px; height: 280px;
+        background: rgba(255,255,255,0.04);
+        border-radius: 50%;
+    }
+    .equipo-icon {
+        width: 80px; height: 80px;
+        background: rgba(255,255,255,0.15);
+        border-radius: 16px;
+        display: flex; align-items: center; justify-content: center;
+        font-size: 2rem;
+        margin-bottom: 1rem;
+        backdrop-filter: blur(10px);
+        overflow: hidden;
+    }
+    .equipo-icon img {
+        width: 100%; height: 100%;
+        object-fit: cover;
+    }
+    .equipo-stato {
+        display: inline-flex; align-items: center; gap: 0.4rem;
+        padding: 0.35em 1em;
+        border-radius: 999px;
+        font-size: 0.78rem;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        background: rgba(255,255,255,0.18);
+        color: white;
+        border: 1px solid rgba(255,255,255,0.3);
+    }
+
+    /* ── Info grid ───────────────────────────────────────────── */
+    .info-label {
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #94a3b8;
+        margin-bottom: 0.2rem;
+    }
+    .info-value {
+        font-size: 0.95rem;
+        font-weight: 500;
+        color: #0f172a;
+    }
+    .info-card {
+        background: white;
+        border-radius: 16px;
+        padding: 1.5rem;
+        box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);
+        height: 100%;
+    }
+
+    /* ── Stat pills ──────────────────────────────────────────── */
+    .stat-pill {
+        display: flex; flex-direction: column; align-items: center;
+        background: white;
+        border-radius: 16px;
+        padding: 1.2rem 1rem;
+        box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);
+        min-width: 90px;
+    }
+    .stat-pill .number { font-size: 1.8rem; font-weight: 700; color: var(--primary); line-height: 1; }
+    .stat-pill .label { font-size: 0.65rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: #94a3b8; margin-top: 0.25rem; }
+
+    /* ── Maintenance accrdion ───────────────────────────────── */
+    .section-header {
+        display: flex; align-items: center; gap: 0.75rem;
+        font-size: 1.05rem; font-weight: 700;
+        color: #1e293b;
+        padding: 0 0 0.75rem 0;
+        border-bottom: 2px solid #f1f5f9;
+        margin-bottom: 1.25rem;
+    }
+    .section-header .icon-circle {
+        width: 36px; height: 36px;
+        border-radius: 10px;
+        display: flex; align-items: center; justify-content: center;
+        font-size: 0.9rem;
+    }
+
+    /* active card */
+    .mant-active-card {
+        background: white;
+        border-radius: 14px;
+        border-left: 4px solid var(--accent);
+        padding: 1.25rem 1.5rem;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.04);
+        transition: all 0.2s;
+    }
+    .mant-active-card:hover { box-shadow: 0 8px 20px rgba(0,0,0,0.07); transform: translateY(-1px); }
+
+    /* history accordion */
+    .hist-accordion .accordion-item {
+        border: none;
+        background: white;
+        border-radius: 14px !important;
+        margin-bottom: 0.75rem;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.04);
+        overflow: hidden;
+    }
+    .hist-accordion .accordion-button {
+        background: white;
+        font-weight: 600;
+        color: #1e293b;
+        padding: 1.1rem 1.5rem;
+        border-radius: 14px !important;
+    }
+    .hist-accordion .accordion-button:not(.collapsed) {
+        background: #faf5ff;
+        color: var(--primary);
+        box-shadow: none;
+    }
+    .hist-accordion .accordion-button::after {
+        color: var(--primary);
+    }
+    .hist-accordion .accordion-body {
+        padding: 0 1.5rem 1.25rem 1.5rem;
+        border-top: 1px solid #f1f5f9;
+    }
+
+    /* Lock badge */
+    .lock-badge {
+        display: inline-flex; align-items: center; gap: 0.4rem;
+        background: #fef9c3; color: #854d0e;
+        border: 1px solid #fde68a;
+        border-radius: 999px;
+        padding: 0.2em 0.7em;
+        font-size: 0.72rem; font-weight: 700;
+    }
+
+    /* status badges */
+    .badge-pendiente     { background:#e0f2fe; color:#0369a1; }
+    .badge-en-curso      { background:#fff7ed; color:#c2410c; }
+    .badge-completado    { background:#dcfce7; color:#166534; }
+    .badge-expirado      { background:#fee2e2; color:#991b1b; }
+    .badge-con-retraso   { background:#fef3c7; color:#92400e; }
+
+    .detail-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.875rem; }
+    .detail-item { background: #f8fafc; border-radius: 10px; padding: 0.875rem 1rem; }
+    .detail-item .d-label { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #94a3b8; }
+    .detail-item .d-value { margin-top: 0.25rem; font-size: 0.88rem; color: #334155; }
+
+    .tecnico-avatar {
+        width: 30px; height: 30px; border-radius: 50%;
+        background: linear-gradient(135deg, var(--primary), var(--accent));
+        color: white; font-size: 0.7rem; font-weight: 700;
+        display: flex; align-items: center; justify-content: center;
+    }
+
+    /* back button */
+    .btn-back {
+        background: white;
+        border: 1px solid #e2e8f0;
+        color: #64748b;
+        border-radius: 10px;
+        padding: 0.5rem 1.1rem;
+        font-weight: 500;
+        transition: all 0.2s;
+    }
+    .btn-back:hover { background: #f1f5f9; color: #475569; }
+</style>
+{% endblock %}
+
+{% block content %}
+
+{# ── Back nav ───────────────────────────────────────────────── #}
+<div class="mb-3">
+    {% if is_jefe_user %}
+        <a href="{% url 'tecnica:inventario_list' %}" class="btn btn-back">
+            <i class="fas fa-arrow-left me-2"></i>Volver al Inventario
+        </a>
+    {% else %}
+        <a href="{% url 'tecnica:tecnico_inventario_list' %}" class="btn btn-back">
+            <i class="fas fa-arrow-left me-2"></i>Volver al Inventario
+        </a>
+    {% endif %}
+</div>
+
+{# ── Hero ──────────────────────────────────────────────────── #}
+<div class="equipo-hero">
+    <div class="equipo-icon">
+        {% if equipo.foto %}
+            <a href="{{ equipo.foto.url }}" target="_blank" title="Ver foto a tamaño completo">
+                <img src="{{ equipo.foto.url }}" alt="Foto de {{ equipo.nombre }}">
+            </a>
+        {% else %}
+            <i class="fas fa-server"></i>
+        {% endif %}
+    </div>
+    <div class="d-flex flex-wrap align-items-start justify-content-between gap-3">
+        <div>
+            <h1 class="fw-bold mb-1" style="font-size: 1.6rem;">{{ equipo.nombre }}</h1>
+            <p class="mb-2 opacity-75" style="font-size: 0.9rem;">
+                {% if equipo.marca %}{{ equipo.marca }}{% endif %}
+                {% if equipo.modelo %} · {{ equipo.modelo }}{% endif %}
+                {% if equipo.serie %} · <i class="fas fa-barcode me-1"></i>{{ equipo.serie }}{% endif %}
+            </p>
+            {% if equipo.estado_equipo %}
+                <span class="equipo-stato">
+                    {% if 'OPERATIVO' in equipo.estado_equipo|upper %}<i class="fas fa-circle-check"></i>
+                    {% elif 'MANT' in equipo.estado_equipo|upper %}<i class="fas fa-wrench"></i>
+                    {% else %}<i class="fas fa-circle-exclamation"></i>{% endif %}
+                    {{ equipo.estado_equipo }}
+                </span>
+            {% endif %}
+        </div>
+        {# Stats #}
+        <div class="d-flex gap-2 flex-wrap">
+            <div class="stat-pill">
+                <span class="number">{{ total_mantenimientos }}</span>
+                <span class="label">Mant. Total</span>
+            </div>
+            <div class="stat-pill">
+                <span class="number">{{ mantenimientos_activos.count }}</span>
+                <span class="label">Activos</span>
+            </div>
+            <div class="stat-pill">
+                <span class="number">{{ historial.count }}</span>
+                <span class="label">Historial</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# ── Equipment details ─────────────────────────────────────── #}
+<div class="row g-3 mb-4">
+    <div class="col-lg-8">
+        <div class="info-card">
+            <div class="section-header">
+                <div class="icon-circle bg-primary text-white"><i class="fas fa-info-circle"></i></div>
+                Información del Equipo
+            </div>
+            <div class="detail-grid">
+                <div class="detail-item">
+                    <div class="d-label">Código</div>
+                    <div class="d-value">{{ equipo.codigo|default:"–" }}</div>
+                </div>
+                <div class="detail-item">
+                    <div class="d-label">Categoría</div>
+                    <div class="d-value">{{ equipo.categoria|default:"–" }}</div>
+                </div>
+                <div class="detail-item">
+                    <div class="d-label">Sub Categoría</div>
+                    <div class="d-value">{{ equipo.sub_categoria|default:"–" }}</div>
+                </div>
+                <div class="detail-item">
+                    <div class="d-label">Marca</div>
+                    <div class="d-value">{{ equipo.marca|default:"–" }}</div>
+                </div>
+                <div class="detail-item">
+                    <div class="d-label">Modelo</div>
+                    <div class="d-value">{{ equipo.modelo|default:"–" }}</div>
+                </div>
+                <div class="detail-item">
+                    <div class="d-label">N° Serie</div>
+                    <div class="d-value">{{ equipo.serie|default:"–" }}</div>
+                </div>
+                <div class="detail-item">
+                    <div class="d-label">Ubicación</div>
+                    <div class="d-value">{{ equipo.ubicacion.nombre|default:"–" }}</div>
+                </div>
+                <div class="detail-item">
+                    <div class="d-label">Ciudad</div>
+                    <div class="d-value">{{ equipo.region.nombre|default:"–" }}</div>
+                </div>
+                <div class="detail-item">
+                    <div class="d-label">Área</div>
+                    <div class="d-value">{{ equipo.area|default:"–" }}</div>
+                </div>
+                <div class="detail-item">
+                    <div class="d-label">Responsable</div>
+                    <div class="d-value">{{ equipo.responsable.nombre|default:"–" }}</div>
+                </div>
+            </div>
+            {% if equipo.descripcion %}
+                <div class="mt-3 p-3 rounded-3 bg-light">
+                    <div class="info-label">Descripción</div>
+                    <p class="mb-0 small text-secondary">{{ equipo.descripcion }}</p>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="info-card h-100 d-flex flex-column">
+            <div class="section-header">
+                <div class="icon-circle bg-success text-white"><i class="fas fa-shield-check"></i></div>
+                Estado Actual
+            </div>
+            <div class="d-flex flex-column gap-3 flex-grow-1 justify-content-center">
+                <div>
+                    <div class="info-label">Estado del equipo</div>
+                    <div class="info-value">
+                        {% if equipo.estado_equipo %}
+                            <span class="badge fs-6 fw-semibold
+                                {% if 'OPERATIVO' in equipo.estado_equipo|upper %}bg-success-subtle text-success
+                                {% elif 'MANT' in equipo.estado_equipo|upper %}bg-warning-subtle text-warning
+                                {% elif 'DAÑADO' in equipo.estado_equipo|upper or 'DANADO' in equipo.estado_equipo|upper %}bg-danger-subtle text-danger
+                                {% else %}bg-secondary-subtle text-secondary{% endif %}">
+                                {{ equipo.estado_equipo }}
+                            </span>
+                        {% else %}
+                            <span class="text-muted">No especificado</span>
+                        {% endif %}
+                    </div>
+                </div>
+                <div>
+                    <div class="info-label">Activo en sistema</div>
+                    <div class="info-value">
+                        {% if equipo.activo %}
+                            <i class="fas fa-check-circle text-success me-1"></i> Activo
+                        {% else %}
+                            <i class="fas fa-times-circle text-danger me-1"></i> Inactivo
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="mt-auto pt-2 d-flex flex-column gap-2">
+                    {% if is_jefe_user %}
+                    <a href="{% url 'tecnica:editar_equipo' pk=equipo.pk %}" class="btn btn-sm btn-outline-primary w-100">
+                        <i class="fas fa-edit me-2"></i>Editar Equipo
+                    </a>
+                    {% endif %}
+                    {% if is_tecnico_user %}
+                    <a href="{% url 'tecnica:tecnico_crear_mantenimiento_correctivo' pk=equipo.pk %}" class="btn btn-sm btn-warning w-100 text-dark fw-medium">
+                        <i class="fas fa-tools me-2"></i>Hacer Mant. Correctivo
+                    </a>
+                    <a href="{% url 'tecnica:tecnico_programar_mantenimiento' pk=equipo.pk %}" class="btn btn-sm btn-outline-success w-100 fw-medium">
+                        <i class="fas fa-calendar-plus me-2"></i>Programar preventivo
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# ── Active maintenances ───────────────────────────────────── #}
+{% if mantenimientos_activos %}
+<div class="card mb-4">
+    <div class="card-body p-4">
+        <div class="section-header">
+            <div class="icon-circle bg-warning text-white"><i class="fas fa-tools"></i></div>
+            Mantenimientos en Curso
+            <span class="badge bg-warning text-dark ms-auto">{{ mantenimientos_activos.count }}</span>
+        </div>
+
+        <div class="d-flex flex-column gap-3">
+            {% for m in mantenimientos_activos %}
+            <div class="mant-active-card">
+                <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+                    <div>
+                        <div class="d-flex align-items-center gap-2 mb-1">
+                            <span class="fw-bold">#{{ m.id }} – {{ m.tipo_mantenimiento }}</span>
+                            <span class="badge
+                                {% if m.estado == 'PENDIENTE' %}badge-pendiente
+                                {% elif m.estado == 'EN CURSO' %}badge-en-curso
+                                {% endif %}">
+                                {{ m.get_estado_display }}
+                            </span>
+                        </div>
+                        <div class="small text-muted">
+                            <i class="fas fa-calendar me-1"></i> Asignado: <strong>{{ m.fecha_asignada }}</strong>
+                            {% if m.fecha_proxima %}
+                                &nbsp;·&nbsp; <i class="fas fa-clock me-1"></i> Próximo: <strong>{{ m.fecha_proxima }}</strong>
+                            {% endif %}
+                        </div>
+                        {% if m.tecnicos_asignados.all %}
+                        <div class="mt-2 d-flex flex-wrap gap-1">
+                            {% for tec in m.tecnicos_asignados.all %}
+                            <div class="d-flex align-items-center gap-1 px-2 py-1 rounded-pill bg-light small">
+                                <div class="tecnico-avatar" style="width:22px;height:22px;">{{ tec.first_name|make_list|first|upper }}</div>
+                                <span>{{ tec.get_full_name|default:tec.username }}</span>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% if is_jefe_user %}
+                    <div class="d-flex gap-2">
+                        <a href="{% url 'tecnica:detalle_mantenimiento' pk=m.pk %}" class="btn btn-sm btn-light text-primary">
+                            <i class="fas fa-eye me-1"></i>Ver
+                        </a>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endif %}
+
+{# ── Maintenance History ───────────────────────────────────── #}
+<div class="card mb-4">
+    <div class="card-body p-4">
+        <div class="section-header">
+            <div class="icon-circle bg-secondary text-white"><i class="fas fa-history"></i></div>
+            Historial de Mantenimientos
+            <span class="badge bg-secondary ms-auto">{{ historial.count }}</span>
+            <span class="lock-badge ms-2">
+                <i class="fas fa-lock"></i> Inmutable
+            </span>
+        </div>
+
+        {% if historial %}
+        <div class="accordion hist-accordion" id="historialAccordion">
+            {% for m in historial %}
+            <div class="accordion-item">
+                <h2 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button"
+                            data-bs-toggle="collapse" data-bs-target="#hist-{{ m.id }}"
+                            aria-expanded="false">
+                        <div class="d-flex flex-wrap align-items-center gap-2 w-100 me-3">
+                            {# Estado badge #}
+                            <span class="badge
+                                {% if m.estado == 'COMPLETADO' %}badge-completado
+                                {% elif m.estado == 'COMPLETADO_CON_RETRASO' %}badge-con-retraso
+                                {% else %}badge-expirado{% endif %}">
+                                {{ m.get_estado_display }}
+                            </span>
+                            <span class="fw-semibold">#{{ m.id }} – {{ m.tipo_mantenimiento }}</span>
+                            <span class="text-muted small ms-auto">
+                                <i class="fas fa-calendar-check me-1"></i>
+                                {% if m.fecha_ejecutada %}{{ m.fecha_ejecutada }}{% else %}{{ m.fecha_asignada }}{% endif %}
+                            </span>
+                            <span class="lock-badge">
+                                <i class="fas fa-lock"></i>Historial
+                            </span>
+                        </div>
+                    </button>
+                </h2>
+                <div id="hist-{{ m.id }}" class="accordion-collapse collapse" data-bs-parent="#historialAccordion">
+                    <div class="accordion-body">
+                        {# Meta row #}
+                        <div class="detail-grid mb-3">
+                            <div class="detail-item">
+                                <div class="d-label">Tipo</div>
+                                <div class="d-value">{{ m.tipo_mantenimiento }}</div>
+                            </div>
+                            <div class="detail-item">
+                                <div class="d-label">Fecha Asignada</div>
+                                <div class="d-value">{{ m.fecha_asignada|default:"–" }}</div>
+                            </div>
+                            <div class="detail-item">
+                                <div class="d-label">Fecha Ejecutada</div>
+                                <div class="d-value">{{ m.fecha_ejecutada|default:"–" }}</div>
+                            </div>
+                            <div class="detail-item">
+                                <div class="d-label">Hora Inicio</div>
+                                <div class="d-value">{{ m.hora_inicio|default:"–" }}</div>
+                            </div>
+                            <div class="detail-item">
+                                <div class="d-label">Hora Fin</div>
+                                <div class="d-value">{{ m.hora_fin|default:"–" }}</div>
+                            </div>
+                            <div class="detail-item">
+                                <div class="d-label">Contador Horas</div>
+                                <div class="d-value">{{ m.contador_horas|default:"0" }} h</div>
+                            </div>
+                            <div class="detail-item">
+                                <div class="d-label">Estado Entrega</div>
+                                <div class="d-value">{{ m.get_estado_entrega_display|default:"–" }}</div>
+                            </div>
+                            <div class="detail-item">
+                                <div class="d-label">Asignado por</div>
+                                <div class="d-value">{{ m.usuario_jefe.get_full_name|default:m.usuario_jefe.username }}</div>
+                            </div>
+                            {% if m.completado_en %}
+                            <div class="detail-item">
+                                <div class="d-label">Completado el</div>
+                                <div class="d-value">{{ m.completado_en|date:"d/m/Y H:i" }}</div>
+                            </div>
+                            {% endif %}
+                        </div>
+
+                        {# Técnicos #}
+                        {% if m.tecnicos_asignados.all %}
+                        <div class="mb-3">
+                            <div class="d-label mb-1">Técnicos Asignados</div>
+                            <div class="d-flex flex-wrap gap-2">
+                                {% for tec in m.tecnicos_asignados.all %}
+                                <div class="d-flex align-items-center gap-2 px-3 py-1 rounded-pill bg-light small fw-medium">
+                                    <div class="tecnico-avatar">{{ tec.first_name|make_list|first|upper }}</div>
+                                    {{ tec.get_full_name|default:tec.username }}
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        {% endif %}
+
+                        {# Text fields #}
+                        {% if m.descripcion_funcionamiento %}
+                        <div class="detail-item mb-2">
+                            <div class="d-label">Descripción de Funcionamiento</div>
+                            <div class="d-value mt-1">{{ m.descripcion_funcionamiento|linebreaksbr }}</div>
+                        </div>
+                        {% endif %}
+                        {% if m.descripcion_mantenimiento %}
+                        <div class="detail-item mb-2">
+                            <div class="d-label">Descripción del Mantenimiento</div>
+                            <div class="d-value mt-1">{{ m.descripcion_mantenimiento|linebreaksbr }}</div>
+                        </div>
+                        {% endif %}
+                        {% if m.procedimientos_realizados %}
+                        <div class="detail-item mb-2">
+                            <div class="d-label">Procedimientos Realizados</div>
+                            <div class="d-value mt-1">{{ m.procedimientos_realizados|linebreaksbr }}</div>
+                        </div>
+                        {% endif %}
+                        {% if m.equipo_material_insumos %}
+                        <div class="detail-item mb-2">
+                            <div class="d-label">Equipo, Material e Insumos</div>
+                            <div class="d-value mt-1">{{ m.equipo_material_insumos|linebreaksbr }}</div>
+                        </div>
+                        {% endif %}
+                        {% if m.estado_recepcion %}
+                        <div class="detail-item mb-2">
+                            <div class="d-label">Estado de Recepción</div>
+                            <div class="d-value mt-1">{{ m.estado_recepcion }}</div>
+                        </div>
+                        {% endif %}
+                        {% if m.observaciones %}
+                        <div class="detail-item mb-2">
+                            <div class="d-label">Observaciones</div>
+                            <div class="d-value mt-1">{{ m.observaciones|linebreaksbr }}</div>
+                        </div>
+                        {% endif %}
+                        {% if m.conclusion %}
+                        <div class="detail-item mb-2">
+                            <div class="d-label">Conclusión</div>
+                            <div class="d-value mt-1">{{ m.conclusion|linebreaksbr }}</div>
+                        </div>
+                        {% endif %}
+                        {% if m.resultados %}
+                        <div class="detail-item mb-2">
+                            <div class="d-label">Resultados</div>
+                            <div class="d-value mt-1">{{ m.resultados|linebreaksbr }}</div>
+                        </div>
+                        {% endif %}
+
+                        {# Read-only notice #}
+                        <div class="mt-3 p-2 rounded-3 d-flex align-items-center gap-2 small"
+                             style="background:#fef9c3; color:#854d0e; border:1px solid #fde68a;">
+                            <i class="fas fa-lock"></i>
+                            <span>Este registro forma parte del <strong>historial inmutable</strong> y no puede ser editado.</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="text-center py-5 text-muted">
+            <i class="fas fa-history fa-3x mb-3 opacity-25"></i>
+            <p class="fw-medium">No hay mantenimientos completados aún.</p>
+            <p class="small">Los registros aparecerán aquí una vez que se completen.</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+{% if not mantenimientos_activos and not historial %}
+<div class="text-center py-5">
+    <i class="fas fa-tools fa-3x text-muted opacity-25 mb-3"></i>
+    <h5 class="text-muted">Sin mantenimientos registrados</h5>
+    {% if is_jefe_user %}
+    <a href="{% url 'tecnica:programar_mantenimiento' %}" class="btn btn-primary mt-2">
+        <i class="fas fa-plus me-2"></i>Programar mantenimiento preventivo
+    </a>
+    {% endif %}
+</div>
+{% endif %}
+
+{% endblock %}

@@ -1,42 +1,77 @@
 {% extends 'tecnica/base_tecnica.html' %}
+{% load static %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/advanced-select.css' %}">
+<link rel="stylesheet" href="{% static 'css/modal.css' %}">
+<style>
+    .advanced-select-wrapper {
+        display: flex;
+        gap: 8px;
+        align-items: start;
+    }
+
+    .advanced-select-wrapper select {
+        flex: 1;
+    }
+
+    .btn-create-modal {
+        white-space: nowrap;
+        margin-top: 0;
+    }
+
+    .form-label {
+        font-weight: 500;
+        margin-bottom: 0.5rem;
+    }
+</style>
+{% endblock %}
 
 {% block content %}
 <div class="container mt-4">
     <div class="row justify-content-center">
-        <div class="col-md-8">
+        <div class="col-md-10">
             <div class="card">
                 <div class="card-header">
-                    <h3 class="card-title">{{ titulo }}</h3>
+                    <h3 class="card-title mb-0">{{ titulo }}</h3>
                 </div>
                 <div class="card-body">
-                    <form method="post">
+                    <form method="post" id="equipo-form" enctype="multipart/form-data">
                         {% csrf_token %}
 
+                        <!-- Información Básica -->
+                        <h5 class="mb-3 text-primary">Información Básica</h5>
                         <div class="row">
                             <div class="col-md-6 mb-3">
-                                <label for="{{ form.nombre.id_for_label }}" class="form-label">Nombre</label>
+                                <label for="{{ form.nombre.id_for_label }}" class="form-label">Nombre del Equipo
+                                    *</label>
                                 {{ form.nombre }}
+                                {% if form.nombre.errors %}
+                                <div class="text-danger small">{{ form.nombre.errors }}</div>
+                                {% endif %}
                             </div>
                             <div class="col-md-6 mb-3">
                                 <label for="{{ form.codigo.id_for_label }}" class="form-label">Código</label>
                                 {{ form.codigo }}
+                                {% if form.codigo.errors %}
+                                <div class="text-danger small">{{ form.codigo.errors }}</div>
+                                {% endif %}
                             </div>
                         </div>
 
                         <div class="row">
-                            <div class="col-md-6 mb-3">
+                            <div class="col-md-4 mb-3">
                                 <label for="{{ form.marca.id_for_label }}" class="form-label">Marca</label>
                                 {{ form.marca }}
                             </div>
-                            <div class="col-md-6 mb-3">
+                            <div class="col-md-4 mb-3">
                                 <label for="{{ form.modelo.id_for_label }}" class="form-label">Modelo</label>
                                 {{ form.modelo }}
                             </div>
-                        </div>
-
-                        <div class="mb-3">
-                            <label for="{{ form.serie.id_for_label }}" class="form-label">Serie</label>
-                            {{ form.serie }}
+                            <div class="col-md-4 mb-3">
+                                <label for="{{ form.serie.id_for_label }}" class="form-label">Número de Serie</label>
+                                {{ form.serie }}
+                            </div>
                         </div>
 
                         <div class="row">
@@ -45,32 +80,9 @@
                                 {{ form.categoria }}
                             </div>
                             <div class="col-md-6 mb-3">
-                                <label for="{{ form.sub_categoria.id_for_label }}" class="form-label">Sub
-                                    Categoría</label>
+                                <label for="{{ form.sub_categoria.id_for_label }}"
+                                    class="form-label">Subcategoría</label>
                                 {{ form.sub_categoria }}
-                            </div>
-                        </div>
-
-                        <div class="row">
-                            <div class="col-md-6 mb-3">
-                                <label for="{{ form.ubicacion.id_for_label }}" class="form-label">Ubicación
-                                    Técnica</label>
-                                {{ form.ubicacion }}
-                            </div>
-                            <div class="col-md-6 mb-3">
-                                <label for="{{ form.area.id_for_label }}" class="form-label">Área</label>
-                                {{ form.area }}
-                            </div>
-                        </div>
-
-                        <div class="row">
-                            <div class="col-md-6 mb-3">
-                                <label for="{{ form.region.id_for_label }}" class="form-label">Ciudad (Región)</label>
-                                {{ form.region }}
-                            </div>
-                            <div class="col-md-6 mb-3">
-                                <label for="{{ form.responsable.id_for_label }}" class="form-label">Responsable</label>
-                                {{ form.responsable }}
                             </div>
                         </div>
 
@@ -79,5 +91,221 @@
                                 Equipo</label>
                             {{ form.estado_equipo }}
                         </div>
+
+                        <div class="mb-3">
+                            <label for="{{ form.descripcion.id_for_label }}" class="form-label">Descripción</label>
+                            {{ form.descripcion }}
+                        </div>
+
+                        <hr class="my-4">
+
+                        <!-- Ubicación y Asignación -->
+                        <h5 class="mb-3 text-primary">Ubicación y Asignación</h5>
+
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="{{ form.ubicacion.id_for_label }}" class="form-label">Ubicación Técnica
+                                    *</label>
+                                <div class="advanced-select-wrapper">
+                                    {{ form.ubicacion }}
+                                    <button type="button" class="btn btn-sm btn-success btn-create-modal"
+                                        data-modal-url="{% url 'tecnica:modal_ubicacion_form' %}"
+                                        data-target-select="id_ubicacion" data-modal-title="Nueva Ubicación"
+                                        title="Crear nueva ubicación">
+                                        <i class="fas fa-plus"></i> Nuevo
+                                    </button>
+                                </div>
+                                {% if form.ubicacion.errors %}
+                                <div class="text-danger small">{{ form.ubicacion.errors }}</div>
+                                {% endif %}
+                            </div>
+
+                            <div class="col-md-6 mb-3">
+                                <label for="{{ form.region.id_for_label }}" class="form-label">Ciudad (Región)</label>
+                                <div class="advanced-select-wrapper">
+                                    {{ form.region }}
+                                    <button type="button" class="btn btn-sm btn-success btn-create-modal"
+                                        data-modal-url="{% url 'tecnica:modal_region_form' %}"
+                                        data-target-select="id_region" data-modal-title="Nueva Región"
+                                        title="Crear nueva región">
+                                        <i class="fas fa-plus"></i> Nuevo
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="{{ form.area.id_for_label }}" class="form-label">Área</label>
+                                <div class="advanced-select-wrapper">
+                                    {{ form.area }}
+                                    <button type="button" class="btn btn-sm btn-success btn-create-modal"
+                                        data-modal-url="{% url 'tecnica:modal_area_form' %}"
+                                        data-target-select="id_area" data-modal-title="Nueva Área"
+                                        title="Crear nueva área">
+                                        <i class="fas fa-plus"></i> Nuevo
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="col-md-6 mb-3">
+                                <label for="{{ form.responsable.id_for_label }}" class="form-label">Responsable</label>
+                                <div class="advanced-select-wrapper">
+                                    {{ form.responsable }}
+                                    <button type="button" class="btn btn-sm btn-success btn-create-modal"
+                                        data-modal-url="{% url 'tecnica:modal_responsable_form' %}"
+                                        data-target-select="id_responsable" data-modal-title="Nuevo Responsable"
+                                        title="Crear nuevo responsable">
+                                        <i class="fas fa-plus"></i> Nuevo
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Campo oculto propietario (deprecated) -->
+                        {% if form.propietario %}
+                        <div style="display: none;">
+                            {{ form.propietario }}
+                        </div>
+                        {% endif %}
+
+                        <hr class="my-4">
+
+                        <!-- Foto del Equipo -->
+                        <h5 class="mb-3 text-primary"><i class="fas fa-camera me-2"></i>Foto del Equipo <small class="text-muted fw-normal"(opcional)></small></h5>
+                        <div class="mb-3">
+                            {% if form.instance.foto %}
+                            <div class="mb-2">
+                                <img id="foto-preview" src="{{ form.instance.foto.url }}"
+                                     alt="Foto actual" class="rounded border"
+                                     style="max-height:180px;max-width:100%;object-fit:contain;">
+                                <div class="form-text text-muted mt-1">Foto actual. Sube una nueva para reemplazarla.</div>
+                            </div>
+                            {% else %}
+                            <img id="foto-preview" src="" alt="" style="display:none;max-height:180px;max-width:100%;object-fit:contain;border-radius:8px;border:1px solid #e2e8f0;margin-bottom:.5rem;">
+                            {% endif %}
+                            {{ form.foto }}
+                            {% if form.foto.errors %}
+                            <div class="text-danger small">{{ form.foto.errors }}</div>
+                            {% endif %}
+                            <div class="form-text">Formatos admitidos: JPG, PNG, WebP. Máximo 5 MB.</div>
+                        </div>
+
+                        <hr class="my-4">
+
+                        <!-- Botones de Acción -->
+                        <div class="d-flex justify-content-between">
+                            <a href="{% if is_tecnico %}{% url 'tecnica:tecnico_inventario_list' %}{% else %}{% url 'tecnica:inventario_list' %}{% endif %}"
+                                class="btn btn-secondary">
+                                <i class="fas fa-arrow-left"></i> Cancelar
+                            </a>
+                            <button type="submit" class="btn btn-primary">
+                                <i class="fas fa-save"></i> Guardar Equipo
+                            </button>
+                        </div>
+                    </form>
                 </div>
-                {% endblock %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Container -->
+<div id="modal-container" class="modal" style="display: none;">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3 id="modal-title">Crear Registro</h3>
+            <button type="button" class="modal-close">&times;</button>
+        </div>
+        <div class="modal-body" id="modal-body">
+            <!-- Form will be loaded here via AJAX -->
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/advanced-select.js' %}"></script>
+<script src="{% static 'js/modal-crud.js' %}"></script>
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        // ── Photo preview ─────────────────────────────────────────
+        const fotoInput = document.querySelector('input[type="file"][name="foto"]');
+        const preview   = document.getElementById('foto-preview');
+        if (fotoInput && preview) {
+            fotoInput.addEventListener('change', function () {
+                const file = this.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = e => {
+                        preview.src = e.target.result;
+                        preview.style.display = '';
+                    };
+                    reader.readAsDataURL(file);
+                }
+            });
+        }
+
+        // Initialize advanced selects with search functionality
+        const selectConfigs = [
+            {
+                selector: '#id_ubicacion',
+                searchUrl: "{% url 'tecnica:ubicacion_search_ajax' %}",
+                placeholder: "Buscar ubicación..."
+            },
+            {
+                selector: '#id_region',
+                searchUrl: "{% url 'tecnica:region_search_ajax' %}",
+                placeholder: "Buscar región..."
+            },
+            {
+                selector: '#id_area',
+                searchUrl: "{% url 'tecnica:area_search_ajax' %}",
+                placeholder: "Buscar área..."
+            },
+            {
+                selector: '#id_responsable',
+                searchUrl: "{% url 'tecnica:responsable_search_ajax' %}",
+                placeholder: "Buscar responsable..."
+            }
+        ];
+
+        selectConfigs.forEach(config => {
+            const element = document.querySelector(config.selector);
+            if (element) {
+                new AdvancedSelect(config.selector, {
+                    searchUrl: config.searchUrl,
+                    placeholder: config.placeholder
+                });
+            }
+        });
+
+        // Handle modal creation buttons
+        document.querySelectorAll('.btn-create-modal').forEach(button => {
+            button.addEventListener('click', function (e) {
+                e.preventDefault();
+                const modalUrl = this.dataset.modalUrl;
+                const targetSelect = this.dataset.targetSelect;
+                const modalTitle = this.dataset.modalTitle;
+
+                ModalCRUD.open(modalUrl, modalTitle, function (data) {
+                    // On success, add new option to select and select it
+                    const selectElement = document.getElementById(targetSelect);
+                    if (selectElement && data.id) {
+                        const option = new Option(data.text, data.id, true, true);
+                        selectElement.add(option);
+
+                        // Trigger change event to update advanced select
+                        selectElement.dispatchEvent(new Event('change'));
+
+                        // Show success message
+                        if (data.message) {
+                            alert(data.message);
+                        }
+                    }
+                });
+            });
+        });
+    });
+</script>
+{% endblock %}

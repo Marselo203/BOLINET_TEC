@@ -1,80 +1,522 @@
 {% extends 'tecnica/base_tecnica.html' %}
+{% load static %}
+{% load tecnica_tags %}
+
+{% block title %}Inventario - Portal Técnica{% endblock %}
+
+{% block extra_css %}
+<style>
+    .filter-card {
+        background: white;
+        border: none;
+        border-radius: 16px;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+    }
+    
+    .table-card {
+        border-radius: 16px;
+        overflow: hidden;
+        border: none;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+    }
+
+    .table thead th {
+        background-color: #f8fafc;
+        color: #64748b;
+        font-weight: 600;
+        text-transform: uppercase;
+        font-size: 0.75rem;
+        letter-spacing: 0.05em;
+        border-bottom: 2px solid #e2e8f0;
+        padding: 1rem;
+    }
+
+    .table tbody td {
+        padding: 1rem;
+        vertical-align: middle;
+        color: #334155;
+        border-bottom: 1px solid #f1f5f9;
+        font-size: 0.9rem;
+    }
+
+    .avatar-initial {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background-color: var(--primary);
+        color: white;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.8rem;
+        font-weight: 600;
+    }
+    
+    .status-badge {
+        padding: 0.35em 0.8em;
+        border-radius: 9999px;
+        font-size: 0.75em;
+        font-weight: 600;
+    }
+
+    .pagination .page-link {
+        border: none;
+        color: var(--secondary);
+        background: transparent;
+        font-weight: 500;
+        margin: 0 2px;
+        border-radius: 8px;
+    }
+
+    .pagination .page-item.active .page-link {
+        background-color: var(--primary);
+        color: white;
+        box-shadow: 0 4px 6px -1px rgba(94, 45, 150, 0.3);
+    }
+    
+    .loading-overlay {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(255,255,255,0.7);
+        display: none;
+        justify-content: center;
+        align-items: center;
+        z-index: 10;
+        backdrop-filter: blur(2px);
+    }
+    .table-responsive {
+        position: relative;
+        min-height: 200px;
+    }
+</style>
+{% endblock %}
 
 {% block content %}
-<div class="container mt-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <h2>Inventario de Equipos</h2>
+<div class="row mb-4">
+    <div class="col-12 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
         <div>
+            <h2 class="fw-bold mb-1 text-dark">Inventario de Equipos</h2>
+            <p class="text-muted mb-0">Gestiona y monitorea todos los activos técnicos.</p>
+        </div>
+        <div class="d-flex gap-2">
             {% if is_tecnico %}
-            <a href="{% url 'tecnica:tecnico_crear_equipo' %}" class="btn btn-primary">
-                <i class="fas fa-plus"></i> Nuevo Equipo
-            </a>
-            <a href="{% url 'tecnica:tecnico_dashboard' %}" class="btn btn-secondary ms-2">Volver al Dashboard</a>
+                <a href="{% url 'tecnica:tecnico_crear_equipo' %}" class="btn btn-primary d-flex align-items-center gap-2">
+                    <i class="fas fa-plus"></i> <span>Nuevo Equipo</span>
+                </a>
             {% else %}
-            <a href="{% url 'tecnica:crear_equipo' %}" class="btn btn-primary">
-                <i class="fas fa-plus"></i> Nuevo Equipo
-            </a>
-            <a href="{% url 'tecnica:jefe_dashboard' %}" class="btn btn-secondary ms-2">Volver al Dashboard</a>
+                <a href="{% url 'tecnica:crear_equipo' %}" class="btn btn-primary d-flex align-items-center gap-2">
+                    <i class="fas fa-plus"></i> <span>Nuevo Equipo</span>
+                </a>
             {% endif %}
         </div>
     </div>
+</div>
 
-    <div class="card">
-        <div class="card-body">
-            <div class="table-responsive">
-                <table class="table table-hover">
-                    <thead>
-                        <tr>
-                            <th>Nombre</th>
-                            <th>Marca/Modelo</th>
-                            <th>Serie</th>
-                            <th>Categoría</th>
-                            <th>Ubicación</th>
-                            <th>Responsable</th>
-                            <th>Estado</th>
-                            <th>Acciones</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for equipo in equipos %}
-                        <tr>
-                            <td>{{ equipo.nombre }}</td>
-                            <td>{{ equipo.marca }} {{ equipo.modelo }}</td>
-                            <td>{{ equipo.serie }}</td>
-                            <td>{{ equipo.categoria }}</td>
-                            <td>{{ equipo.ubicacion }}</td>
-                            <td>{{ equipo.responsable }}</td>
-                            <td>{{ equipo.estado_equipo }}</td>
-                            <td>
-                                {% if is_tecnico %}
-                                <a href="{% url 'tecnica:tecnico_editar_equipo' pk=equipo.pk %}"
-                                    class="btn btn-sm btn-warning">
-                                    Editar
-                                </a>
-                                <a href="{% url 'tecnica:tecnico_eliminar_equipo' pk=equipo.pk %}"
-                                    class="btn btn-sm btn-danger">
-                                    Eliminar
-                                </a>
-                                {% else %}
-                                <a href="{% url 'tecnica:editar_equipo' pk=equipo.pk %}" class="btn btn-sm btn-warning">
-                                    Editar
-                                </a>
-                                <a href="{% url 'tecnica:eliminar_equipo' pk=equipo.pk %}"
-                                    class="btn btn-sm btn-danger">
-                                    Eliminar
-                                </a>
-                                {% endif %}
-                            </td>
-                        </tr>
-                        {% empty %}
-                        <tr>
-                            <td colspan="8" class="text-center">No hay equipos registrados.</td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
+
+<!-- Filtros -->
+<div class="card filter-card mb-4">
+    <div class="card-body p-4">
+        <!-- Changed onsubmit to standard return false to prevent reload, handled by JS -->
+        <form class="row g-3" id="filter-form" onsubmit="return false">
+            <div class="col-md-3">
+                <label class="form-label text-muted small fw-bold">Búsqueda</label>
+                <div class="input-group">
+                    <span class="input-group-text bg-light border-end-0"><i class="fas fa-search text-muted"></i></span>
+                    <input type="text" name="q" id="filter-search" class="form-control bg-light border-start-0 ps-0" 
+                           placeholder="Nombre, serie, código..." autocomplete="off" value="{{ current_q }}">
+                </div>
             </div>
-        </div>
+
+            <div class="col-md-2">
+                <label class="form-label text-muted small fw-bold">Categoría</label>
+                <select name="categoria" id="filter-category" class="form-select bg-light border-0">
+                    <option value="">Todas</option>
+                    {% for cat in categorias %}
+                        {% if cat %}
+                            <option value="{{ cat }}" {% if cat == current_categoria %}selected{% endif %}>{{ cat }}</option>
+                        {% endif %}
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-md-2">
+                <label class="form-label text-muted small fw-bold">Ubicación</label>
+                <select name="ubicacion" id="filter-location" class="form-select bg-light border-0">
+                    <option value="">Todas</option>
+                    {% for ub in ubicaciones %}
+                        <option value="{{ ub.id }}" {% if ub.id == current_ubicacion %}selected{% endif %}>{{ ub.nombre }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+           <!-- 
+            <div class="col-md-2">
+                <label class="form-label text-muted small fw-bold">Ciudad</label>
+                <select name="region" id="filter-region" class="form-select bg-light border-0">
+                    <option value="">Todas</option>
+                    {% for reg in regiones %}
+                        <option value="{{ reg.id }}" {% if reg.id == current_region %}selected{% endif %}>{{ reg.nombre }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        -->
+
+            <div class="col-md-2">
+                <label class="form-label text-muted small fw-bold">Estado</label>
+                <select name="estado" id="filter-status" class="form-select bg-light border-0">
+                    <option value="">Todos</option>
+                    {% for est in estados %}
+                        {% if est %}
+                            <option value="{{ est }}" {% if est == current_estado %}selected{% endif %}>{{ est }}</option>
+                        {% endif %}
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-md-1 d-flex align-items-end">
+                <button type="button" class="btn btn-primary w-100 h-100" style="max-height: 38px;" onclick="resetFilters()">
+                    <i class="fas fa-sync-alt"></i>
+                </button>
+            </div>
+        </form>
     </div>
 </div>
+
+<!-- Tabla Resultados -->
+<div class="card table-card" id="results-container">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
+        <div class="d-flex align-items-center text-muted gap-2">
+            <i class="fas fa-list"></i>
+            <span class="fw-medium">
+                <span id="result-count">{{ page_obj.paginator.count }}</span> resultados
+            </span>
+        </div>
+        
+        <div class="dropdown">
+            <button class="btn btn-sm btn-outline-light text-dark dropdown-toggle" type="button" data-bs-toggle="dropdown">
+                <i class="fas fa-sort me-1"></i> Ordenar
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0">
+                <li><a class="dropdown-item sorting-link" href="#" data-sort="nombre">Nombre</a></li>
+                <li><a class="dropdown-item sorting-link" href="#" data-sort="categoria">Categoría</a></li>
+                <li><a class="dropdown-item sorting-link" href="#" data-sort="-id">Recientes</a></li>
+            </ul>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <div class="loading-overlay">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+        </div>
+        <table class="table table-hover mb-0" id="inventory-table">
+            <thead>
+                <tr>
+                    <th>Foto</th>
+                    <th>Equipo / Activo</th>
+                    <th>Modelo / Serie</th>
+                    <th>Categoría</th>
+                    <th>Ubicación</th>
+                    <th>Responsable</th>
+                    <th>Estado</th>
+                    <th class="text-end">Acciones</th>
+                </tr>
+            </thead>
+            <tbody id="inventory-table-body">
+                    {% for equipo in equipos %}
+                    <tr class="inventory-row">
+                        <td style="width:56px;">
+                            {% if equipo.foto %}
+                            <a href="{{ equipo.foto.url }}" target="_blank" title="Ver foto">
+                                <img src="{{ equipo.foto.url }}" alt="Foto"
+                                     style="width:48px;height:48px;object-fit:cover;border-radius:8px;border:1px solid #e2e8f0;cursor:pointer;">
+                            </a>
+                            {% else %}
+                            <div style="width:48px;height:48px;border-radius:8px;background:#f1f5f9;
+                                        display:flex;align-items:center;justify-content:center;color:#94a3b8;">
+                                <i class="fas fa-image"></i>
+                            </div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="d-flex flex-column">
+                                <span class="fw-bold text-dark">{{ equipo.nombre }}</span>
+                                {% if equipo.codigo %}
+                                    <small class="text-muted"><i class="fas fa-barcode me-1"></i>{{ equipo.codigo }}</small>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td>
+                            <div class="text-muted small">
+                                <div>{{ equipo.modelo|default:"-" }}</div>
+                                <div>SN: {{ equipo.serie|default:"-" }}</div>
+                            </div>
+                        </td>
+                        <td>
+                            {% if equipo.categoria %}
+                                <span class="badge bg-light text-dark border">{{ equipo.categoria }}</span>
+                            {% else %}
+                                <span class="text-muted">-</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="d-flex flex-column small">
+                                <span class="fw-medium">{{ equipo.ubicacion.nombre }}</span>
+                                <span class="text-muted">{{ equipo.region.nombre|default:"" }}</span>
+                            </div>
+                        </td>
+                        <td>
+                            {% if equipo.responsable %}
+                                <div class="d-flex align-items-center gap-2">
+                                    <div class="avatar-initial small">
+                                        {{ equipo.responsable.nombre|make_list|first|upper }}
+                                    </div>
+                                    <span class="small">{{ equipo.responsable.nombre }}</span>
+                                </div>
+                            {% else %}
+                                <span class="text-muted">-</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if equipo.estado_equipo %}
+                                <span class="status-badge 
+                                    {% if 'OPERATIVO' in equipo.estado_equipo|upper %}bg-success-subtle text-success
+                                    {% elif 'DANADO' in equipo.estado_equipo|upper or 'DAÑADO' in equipo.estado_equipo|upper %}bg-danger-subtle text-danger
+                                    {% elif 'MANTENIMIENTO' in equipo.estado_equipo|upper %}bg-warning-subtle text-warning
+                                    {% else %}bg-secondary-subtle text-secondary{% endif %}">
+                                    {{ equipo.estado_equipo }}
+                                </span>
+                            {% else %}
+                                -
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            <div class="btn-group">
+                                {% if is_tecnico %}
+                                    <a href="{% url 'tecnica:tecnico_detalle_equipo' pk=equipo.pk %}" class="btn btn-sm btn-light text-info" title="Ver Detalle">
+                                        <i class="fas fa-eye"></i>
+                                    </a>
+                                    <a href="{% url 'tecnica:tecnico_editar_equipo' pk=equipo.pk %}" class="btn btn-sm btn-light text-primary" title="Editar">
+                                        <i class="fas fa-edit"></i>
+                                    </a>
+                                    <a href="{% url 'tecnica:tecnico_crear_mantenimiento_correctivo' pk=equipo.pk %}" class="btn btn-sm btn-light text-warning" title="Hacer Mantenimiento Correctivo">
+                                        <i class="fas fa-tools"></i>
+                                    </a>
+                                    <a href="{% url 'tecnica:tecnico_programar_mantenimiento' pk=equipo.pk %}" class="btn btn-sm btn-light text-success" title="Programar mantenimiento preventivo">
+                                        <i class="fas fa-calendar-plus"></i>
+                                    </a>
+                                {% else %}
+                                    <a href="{% url 'tecnica:detalle_equipo' pk=equipo.pk %}" class="btn btn-sm btn-light text-info" title="Ver Detalle">
+                                        <i class="fas fa-eye"></i>
+                                    </a>
+                                    <a href="{% url 'tecnica:editar_equipo' pk=equipo.pk %}" class="btn btn-sm btn-light text-primary" title="Editar">
+                                        <i class="fas fa-edit"></i>
+                                    </a>
+                                    <a href="{% url 'tecnica:eliminar_equipo' pk=equipo.pk %}" 
+                                       class="btn btn-sm btn-light text-danger" 
+                                       onclick="return confirm('¿Está seguro de eliminar este equipo?');" title="Eliminar">
+                                        <i class="fas fa-trash"></i>
+                                    </a>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                {% empty %}
+                        {# colspan updated to 8 for extra Photo column #}
+                    <tr id="no-results-row">
+                        <td colspan="8" class="text-center py-5">
+                            <div class="d-flex flex-column align-items-center">
+                                <div class="mb-3 text-muted opacity-50">
+                                    <i class="fas fa-inbox fa-3x"></i>
+                                </div>
+                                <h5 class="text-muted">No se encontraron equipos</h5>
+                            </div>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Pagination -->
+    <div id="pagination-container">
+        {% if page_obj.paginator.num_pages > 1 %}
+        <div class="card-footer bg-white py-3 border-0">
+            <nav aria-label="Page navigation">
+                <ul class="pagination justify-content-center mb-0">
+                    {% if page_obj.has_previous %}
+                        <li class="page-item">
+                            <a class="page-link" href="#" data-page="1" aria-label="First">
+                                <i class="fas fa-angle-double-left"></i>
+                            </a>
+                        </li>
+                        <li class="page-item">
+                            <a class="page-link" href="#" data-page="{{ page_obj.previous_page_number }}" aria-label="Previous">
+                                <i class="fas fa-angle-left"></i>
+                            </a>
+                        </li>
+                    {% else %}
+                        <li class="page-item disabled">
+                            <span class="page-link"><i class="fas fa-angle-double-left"></i></span>
+                        </li>
+                        <li class="page-item disabled">
+                            <span class="page-link"><i class="fas fa-angle-left"></i></span>
+                        </li>
+                    {% endif %}
+
+                    {% for num in page_obj.paginator.page_range %}
+                        {% if page_obj.number == num %}
+                            <li class="page-item active"><span class="page-link">{{ num }}</span></li>
+                        {% elif num > page_obj.number|add:'-3' and num < page_obj.number|add:'3' %}
+                            <li class="page-item"><a class="page-link" href="#" data-page="{{ num }}">{{ num }}</a></li>
+                        {% endif %}
+                    {% endfor %}
+
+                    {% if page_obj.has_next %}
+                        <li class="page-item">
+                            <a class="page-link" href="#" data-page="{{ page_obj.next_page_number }}" aria-label="Next">
+                                <i class="fas fa-angle-right"></i>
+                            </a>
+                        </li>
+                        <li class="page-item">
+                            <a class="page-link" href="#" data-page="{{ page_obj.paginator.num_pages }}" aria-label="Last">
+                                <i class="fas fa-angle-double-right"></i>
+                            </a>
+                        </li>
+                    {% else %}
+                        <li class="page-item disabled">
+                            <span class="page-link"><i class="fas fa-angle-right"></i></span>
+                        </li>
+                            <li class="page-item disabled">
+                            <span class="page-link"><i class="fas fa-angle-double-right"></i></span>
+                        </li>
+                    {% endif %}
+                </ul>
+            </nav>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Initial Setup
+    const form = document.getElementById('filter-form');
+    let debounceTimer;
+
+    // Attach listeners to all filter inputs
+    const inputs = form.querySelectorAll('input, select');
+    inputs.forEach(input => {
+        if (input.type === 'text') {
+            input.addEventListener('input', () => {
+                clearTimeout(debounceTimer);
+                debounceTimer = setTimeout(() => fetchResults(), 400); // 400ms debounce
+            });
+        } else {
+            input.addEventListener('change', () => fetchResults(1)); // Reset to page 1 on filter change
+        }
+    });
+
+    // Pagination Click Interception
+    // Use event delegation for pagination/sorting links as they get replaced by AJAX
+    document.addEventListener('click', function(e) {
+        // Pagination
+        if (e.target.closest('.page-link') && !e.target.closest('.disabled') && !e.target.closest('.active')) {
+            const link = e.target.closest('.page-link');
+            const page = link.dataset.page;
+            if (page) {
+                e.preventDefault();
+                fetchResults(page);
+            }
+        }
+        
+        // Sorting
+        if (e.target.classList.contains('sorting-link')) {
+            e.preventDefault();
+            // TODO: Handle sorting visually if needed, for now just reload with sort param?
+            // User requested filters first. Let's append sort to form if implemented.
+            // Current view expects 'order_by', but not implemented in HTML hidden fields yet.
+            // Could add hidden input for sort logic.
+        }
+    });
+});
+
+function fetchResults(page = null) {
+    const form = document.getElementById('filter-form');
+    const formData = new FormData(form);
+    const params = new URLSearchParams(formData);
+    
+    // Maintain current page if not specified and not changing filters
+    if (page) {
+        params.set('page', page);
+    } else {
+        // If simply refreshing via search debounce, keep page 1? Yes usually.
+        // But if we are just searching, usually reset to page 1.
+        // Let's rely on 'page' argument being passed 1 explicitly on filter change.
+        // If this function is called from debounce without arg, default is null -> maybe page 1?
+        // Actually best UX on search is reset to page 1.
+        const currentPage = document.querySelector('.pagination .active .page-link');
+        // If we are searching, we should probably reset to 1.
+        // If I am typing 'foo', I want page 1 of 'foo'.
+        // So default to 1 if not provided.
+        params.set('page', 1);
+    }
+
+    const url = `${window.location.pathname}?${params.toString()}`;
+    
+    // Show loading
+    document.querySelector('.loading-overlay').style.display = 'flex';
+
+    fetch(url, {
+        headers: {
+            'X-Requested-With': 'XMLHttpRequest'
+        }
+    })
+    .then(response => response.text())
+    .then(html => {
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(html, 'text/html');
+        
+        // Replace Table Body
+        const newBody = doc.getElementById('inventory-table-body');
+        document.getElementById('inventory-table-body').innerHTML = newBody.innerHTML;
+        
+        // Replace Pagination
+        const newPagination = doc.getElementById('pagination-container'); // We added a wrapper
+        // If response doesn't have it (e.g. 0 results), handle gracefully
+        const currentPagination = document.getElementById('pagination-container');
+        if (newPagination && currentPagination) {
+             currentPagination.innerHTML = newPagination.innerHTML;
+        } else if (currentPagination) {
+             currentPagination.innerHTML = '';
+        }
+
+        // Update Result Count
+        const newCount = doc.getElementById('result-count');
+        if (newCount) {
+             document.getElementById('result-count').textContent = newCount.textContent;
+        }
+
+        // Update URL
+        window.history.pushState({}, '', url);
+    })
+    .catch(error => console.error('Error fetching inventory:', error))
+    .finally(() => {
+        document.querySelector('.loading-overlay').style.display = 'none';
+    });
+}
+
+function resetFilters() {
+    document.getElementById('filter-search').value = '';
+    document.getElementById('filter-category').value = '';
+    document.getElementById('filter-location').value = '';
+    document.getElementById('filter-region').value = '';
+    document.getElementById('filter-status').value = '';
+    
+    fetchResults(1);
+}
+</script>
 {% endblock %}

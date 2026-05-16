@@ -1,64 +1,536 @@
 {% extends 'tecnica/base_tecnica.html' %}
+{% load static %}
 
 {% block title %}Dashboard Jefe - SIMS Técnica{% endblock %}
 
+{% block extra_css %}
+<style>
+/* ── Help guide ──────────────────────────────────────────── */
+.help-toggle-btn {
+    background: linear-gradient(135deg, #5E2D96, #00A7FF);
+    color: #fff; border: none; border-radius: 10px;
+    padding: .5rem 1.1rem; font-size: .82rem; font-weight: 700;
+    cursor: pointer; display: flex; align-items: center; gap: .4rem;
+    transition: opacity .15s;
+}
+.help-toggle-btn:hover { opacity: .88; }
+
+.help-panel {
+    background: #f0f7ff;
+    border: 1.5px solid #bae0fd;
+    border-radius: 12px; padding: 1.25rem 1.5rem;
+    margin-bottom: 1.5rem; display: none;
+}
+.help-panel.open { display: block; }
+
+.help-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: .85rem; margin-top: .9rem;
+}
+.help-card {
+    background: #fff; border-radius: 10px;
+    border: 1px solid #e0f0ff; padding: .8rem 1rem;
+    display: flex; gap: .75rem; align-items: flex-start;
+}
+.help-card .hc-icon {
+    width: 34px; height: 34px; border-radius: 8px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1rem;
+}
+.hc-blue   { background: #dbeafe; color: #1d4ed8; }
+.hc-green  { background: #dcfce7; color: #15803d; }
+.hc-amber  { background: #fef9c3; color: #854d0e; }
+.hc-purple { background: #ede9fe; color: #5E2D96; }
+.hc-red    { background: #fee2e2; color: #991b1b; }
+.help-card .hc-text h6 { font-size: .8rem; font-weight: 800; margin: 0 0 .2rem; color: #1e293b; }
+.help-card .hc-text p  { font-size: .77rem; color: #475569; margin: 0; line-height: 1.45; }
+
+/* ── Status badge ────────────────────────────────────────── */
+.badge-estado { font-size: 0.8em; }
+.table-actions { white-space: nowrap; }
+
+/* ── Delete confirm modal ─────────────────────────────────── */
+.modal-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,.45);
+    z-index: 1050; display: none;
+    align-items: center; justify-content: center;
+}
+.modal-overlay.open { display: flex; }
+.modal-box {
+    background: #fff; border-radius: 14px; padding: 2rem;
+    max-width: 420px; width: 90%; box-shadow: 0 20px 60px rgba(0,0,0,.2);
+    animation: slideUp .2s ease;
+}
+@keyframes slideUp { from{transform:translateY(20px);opacity:0} to{transform:translateY(0);opacity:1} }
+.modal-box .modal-icon {
+    width: 56px; height: 56px; border-radius: 50%;
+    background: #fee2e2; margin: 0 auto 1rem;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.4rem; color: #dc2626;
+}
+.modal-box h5 { text-align: center; font-weight: 800; margin-bottom: .3rem; }
+.modal-box p  { text-align: center; color: #64748b; font-size: .88rem; margin-bottom: 1.25rem; }
+.modal-actions { display: flex; gap: .6rem; }
+.modal-actions .btn { flex: 1; }
+
+/* ── Review notification badge ──────────────────────────────── */
+.badge-revisar {
+    display: inline-flex; align-items: center; gap: .3rem;
+    background: #fff7ed; color: #c2410c; border: 1.5px solid #fdba74;
+    border-radius: 6px; padding: .2em .55em;
+    font-size: .72rem; font-weight: 800; text-transform: uppercase;
+    letter-spacing: .04em; white-space: nowrap;
+    animation: pulse-orange 2s ease-in-out infinite;
+}
+@keyframes pulse-orange {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(249,115,22,.35); }
+    50%       { box-shadow: 0 0 0 5px rgba(249,115,22,0); }
+}</style>
+{% endblock %}
+
 {% block content %}
-<div class="card">
-    <div class="card-header">
-        <h2 class="card-title">Panel de Control - Jefe Técnico</h2>
-        <div style="display: flex; gap: 10px;">
-            <a href="{% url 'tecnica:programar_mantenimiento' %}" class="btn btn-primary">+ Programar Mantenimiento</a>
-            <a href="{% url 'tecnica:inventario_list' %}" class="btn btn-primary" style="background-color: #0ea5e9;">+
-                Inventario</a>
-            <a href="{% url 'tecnica:crear_usuario_tecnico' %}" class="btn btn-secondary">+ Nuevo Técnico</a>
+<div class="container-fluid mt-4">
+
+    {# ── Header ─────────────────────────────────────────────── #}
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-3">
+            <h2 class="mb-0"><i class="fas fa-chart-line me-2"></i>Panel de Control — Jefe Técnico</h2>
+            <button class="help-toggle-btn" id="help-btn" type="button">
+                <i class="fas fa-circle-question"></i> ¿Cómo usar?
+            </button>
+        </div>
+        <div class="btn-group flex-wrap">
+            <a href="{% url 'tecnica:programar_mantenimiento' %}" class="btn btn-primary">
+                <i class="fas fa-calendar-plus"></i> Programar preventivo
+            </a>
+            <a href="{% url 'tecnica:inventario_list' %}" class="btn btn-info text-white">
+                <i class="fas fa-boxes"></i> Inventario
+            </a>
+            <a href="{% url 'tecnica:asignacion_list' %}" class="btn btn-warning text-dark">
+                <i class="fas fa-tasks"></i> Asignaciones
+            </a>
+            <a href="{% url 'tecnica:tecnico_list' %}" class="btn btn-secondary">
+                <i class="fas fa-users-cog"></i> Gestionar Técnicos
+            </a>
+            <a href="{% url 'tecnica:tecnico_dashboard' %}" class="btn btn-dark">
+                <i class="fas fa-user-cog"></i> Dashboard Técnico
+            </a>
         </div>
     </div>
 
-    <div class="table-container">
-        <table>
-            <thead>
-                <tr>
-                    <th>ID</th>
-                    <th>Equipo</th>
-                    <th>Tipo</th>
-                    <th>Técnicos</th>
-                    <th>Fecha Asignada</th>
-                    <th>Estado</th>
-                    <th>Acciones</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for mant in mantenimientos %}
-                <tr>
-                    <td>#{{ mant.id }}</td>
-                    <td>{{ mant.equipo }}</td>
-                    <td>{{ mant.tipo_mantenimiento }}</td>
-                    <td>
-                        {% for tec in mant.tecnicos_asignados.all %}
-                        <span style="display: block; font-size: 0.85em;">• {{ tec.first_name }} {{ tec.last_name }}
-                        </span>
-                        {% empty %}
-                        <span style="color: #94a3b8;">Sin asignar</span>
+    {# ── Help guide panel ───────────────────────────────────── #}
+    <div class="help-panel" id="help-panel">
+        <div class="d-flex justify-content-between align-items-center">
+            <div>
+                <strong style="font-size:.95rem;color:#1e293b;">
+                    <i class="fas fa-graduation-cap me-1" style="color:#5E2D96"></i>
+                    Guía rápida para el Jefe Técnico
+                </strong>
+                <div style="font-size:.78rem;color:#64748b;margin-top:.15rem;">
+                    Todo lo que necesitas saber para gestionar los mantenimientos
+                </div>
+            </div>
+            <button type="button" id="help-close"
+                    style="background:none;border:none;font-size:1.2rem;color:#94a3b8;cursor:pointer;">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+
+        <div class="help-grid">
+            <div class="help-card">
+                <div class="hc-icon hc-blue"><i class="fas fa-calendar-plus"></i></div>
+                <div class="hc-text">
+                    <h6>Programar un Mantenimiento</h6>
+                    <p>Haz clic en <strong>"Programar Mantenimiento"</strong> para crear un nuevo registro. Selecciona el equipo, tipo, fecha y asigna uno o varios técnicos.</p>
+                </div>
+            </div>
+            <div class="help-card">
+                <div class="hc-icon hc-purple"><i class="fas fa-eye"></i></div>
+                <div class="hc-text">
+                    <h6>Ver el Detalle</h6>
+                    <p>El botón <i class="fas fa-eye"></i> de cada fila abre el detalle completo: equipo, técnicos, progreso y el reporte técnico lleno.</p>
+                </div>
+            </div>
+            <div class="help-card">
+                <div class="hc-icon hc-amber"><i class="fas fa-pen-to-square"></i></div>
+                <div class="hc-text">
+                    <h6>Editar fecha o técnicos</h6>
+                    <p>El botón <i class="fas fa-edit"></i> sólo está disponible si el mantenimiento está <strong>Pendiente o En Curso</strong>. Solo puedes cambiar la fecha y los técnicos asignados.</p>
+                </div>
+            </div>
+            <div class="help-card">
+                <div class="hc-icon hc-red"><i class="fas fa-trash"></i></div>
+                <div class="hc-text">
+                    <h6>Eliminar un Mantenimiento</h6>
+                    <p>Solo los mantenimientos en estado <strong>Pendiente</strong> se pueden eliminar. Los demás están protegidos para preservar el historial.</p>
+                </div>
+            </div>
+            <div class="help-card">
+                <div class="hc-icon hc-green"><i class="fas fa-traffic-light"></i></div>
+                <div class="hc-text">
+                    <h6>Estados del Mantenimiento</h6>
+                    <p>
+                        <span class="badge bg-secondary">Pendiente</span> Aún no iniciado ·
+                        <span class="badge bg-primary">En Curso</span> El técnico está trabajando ·
+                        <span class="badge bg-success">Completado</span> Finalizado ·
+                        <span class="badge bg-danger">Expirado</span> Venció sin ejecutarse
+                    </p>
+                </div>
+            </div>
+            <div class="help-card">
+                <div class="hc-icon hc-blue"><i class="fas fa-filter"></i></div>
+                <div class="hc-text">
+                    <h6>Filtros de búsqueda</h6>
+                    <p>Usa la barra superior para filtrar por ID, equipo, técnico, estado, tipo de mantenimiento o rango de fechas. Presiona <i class="fas fa-times"></i> para limpiar los filtros.</p>
+                </div>
+            </div>
+        </div>
+
+        <div style="margin-top:.9rem;padding:.6rem .85rem;background:#fff;border-radius:8px;border:1px solid #bae0fd;font-size:.78rem;color:#1d4ed8;">
+            <i class="fas fa-lightbulb me-1" style="color:#f59e0b"></i>
+            <strong>Consejo:</strong> Para llenar el reporte técnico de un mantenimiento, el <strong>técnico asignado</strong> debe entrar desde su propio Dashboard Técnico y completar el formulario.
+        </div>
+    </div>
+
+    {# ── Pending-review alert banner ────────────────────────────── #}
+    {% if pendientes_revision > 0 %}
+    <div class="alert d-flex align-items-center gap-3 mb-3"
+         style="background:#fff7ed;border:1.5px solid #fb923c;border-radius:12px;padding:1rem 1.25rem;">
+        <div style="font-size:1.6rem;line-height:1;">&#x1F514;</div>
+        <div style="flex:1;">
+            <strong style="color:#c2410c;font-size:.95rem;">
+                {{ pendientes_revision }} mantenimiento{{ pendientes_revision|pluralize }} completado{{ pendientes_revision|pluralize }} pendiente{{ pendientes_revision|pluralize }} de revisión
+            </strong>
+            <div style="font-size:.82rem;color:#92400e;margin-top:.15rem;">
+                Abre cada mantenimiento para aprobar o rechazar. No se genera un mantenimiento siguiente automáticamente; el técnico puede programar otro preventivo al cerrar el anterior si lo desea.
+            </div>
+        </div>
+        <a href="?estado=COMPLETADO"
+           class="btn btn-sm"
+           style="background:#c2410c;color:#fff;border:none;white-space:nowrap;font-weight:700;">
+            <i class="fas fa-eye me-1"></i> Ver completados
+        </a>
+    </div>
+    {% endif %}
+
+    {# ── Django messages ─────────────────────────────────────── #}
+    {% if messages %}
+    <div class="mb-3">
+        {% for msg in messages %}
+        <div class="alert alert-{{ msg.tags|default:'info' }} alert-dismissible fade show" role="alert">
+            <i class="fas {% if msg.tags == 'success' %}fa-circle-check{% elif msg.tags == 'error' or msg.tags == 'danger' %}fa-circle-xmark{% else %}fa-circle-info{% endif %} me-1"></i>
+            {{ msg }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {# ── Filters ─────────────────────────────────────────────── #}
+    <div class="card mb-4" style="background:#f8f9fa;border:1px solid #dee2e6;">
+        <div class="card-body">
+            <form method="get" class="row g-3" id="filter-form">
+                <div class="col-md-3">
+                    <label for="search-query" class="form-label">Buscar</label>
+                    <input type="text" id="search-query" name="q" class="form-control"
+                           placeholder="ID, Equipo, Técnico..." value="{{ request.GET.q }}">
+                </div>
+                <div class="col-md-2">
+                    <label for="filter-estado" class="form-label">Estado</label>
+                    <select name="estado" id="filter-estado" class="form-control">
+                        <option value="">Todos</option>
+                        {% for key, val in estados %}
+                        <option value="{{ key }}" {% if request.GET.estado == key %}selected{% endif %}>{{ val }}</option>
                         {% endfor %}
-                    </td>
-                    <td>{{ mant.fecha_asignada|date:"d M Y" }}</td>
-                    <td>
-                        <span class="badge badge-{{ mant.estado|slugify }}">{{ mant.get_estado_display }}</span>
-                    </td>
-                    <td>
-                        <a href="{% url 'tecnica:detalle_mantenimiento' mant.pk %}" class="btn btn-secondary"
-                            style="padding: 0.25rem 0.5rem; font-size: 0.875rem;">Ver</a>
-                        <a href="{% url 'tecnica:editar_mantenimiento' mant.pk %}" class="btn btn-primary"
-                            style="padding: 0.25rem 0.5rem; font-size: 0.875rem;">Editar</a>
-                    </td>
-                </tr>
-                {% empty %}
-                <tr>
-                    <td colspan="7" style="text-align: center; padding: 2rem;">No hay mantenimientos registrados.</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label for="filter-tipo" class="form-label">Tipo</label>
+                    <select name="tipo" id="filter-tipo" class="form-control">
+                        <option value="">Todos</option>
+                        <option value="PREVENTIVO" {% if request.GET.tipo == "PREVENTIVO" %}selected{% endif %}>Preventivo</option>
+                        <option value="CORRECTIVO" {% if request.GET.tipo == "CORRECTIVO" %}selected{% endif %}>Correctivo</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Rango de Fechas</label>
+                    <div class="input-group">
+                        <input type="date" name="fecha_inicio" class="form-control"
+                               value="{{ request.GET.fecha_inicio }}" placeholder="Desde">
+                        <input type="date" name="fecha_fin" class="form-control"
+                               value="{{ request.GET.fecha_fin }}" placeholder="Hasta">
+                    </div>
+                </div>
+                <div class="col-md-2 d-flex align-items-end">
+                    <div class="btn-group w-100">
+                        <button type="submit" class="btn btn-primary" title="Filtrar">
+                            <i class="fas fa-filter"></i>
+                        </button>
+                        <a href="{% url 'tecnica:jefe_dashboard' %}" class="btn btn-secondary" title="Limpiar filtros">
+                            <i class="fas fa-times"></i>
+                        </a>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {# ── Table ───────────────────────────────────────────────── #}
+    <div class="card shadow-sm">
+        <div class="card-header bg-white py-3">
+            <div class="d-flex justify-content-between align-items-center">
+                <span class="text-muted">
+                    {% if page_obj %}
+                    Mostrando {{ page_obj.start_index }} – {{ page_obj.end_index }}
+                    de {{ page_obj.paginator.count }} mantenimientos
+                    {% else %}
+                    0 resultados
+                    {% endif %}
+                </span>
+                <small class="text-muted"><i class="fas fa-info-circle me-1"></i>El botón <i class="fas fa-trash text-danger"></i> solo aparece en Pendientes</small>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>ID</th>
+                        <th>Foto</th>
+                        <th>Equipo</th>
+                        <th>Tipo</th>
+                        <th>Técnicos Asignados</th>
+                        <th>Fecha Asignada</th>
+                        <th>Estado</th>
+                        <th class="text-end">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for mant in mantenimientos %}
+                    <tr>
+                        <td><strong>#{{ mant.id }}</strong></td>
+                        <td style="width:56px;">
+                            {% if mant.equipo.foto %}
+                            <a href="{{ mant.equipo.foto.url }}" target="_blank" title="Ver foto a tamaño completo">
+                                <img src="{{ mant.equipo.foto.url }}" alt="Foto"
+                                     style="width:48px;height:48px;object-fit:cover;border-radius:8px;border:1px solid #e2e8f0;">
+                            </a>
+                            {% else %}
+                            <div style="width:48px;height:48px;border-radius:8px;background:#f1f5f9;display:flex;align-items:center;justify-content:center;color:#94a3b8;">
+                                <i class="fas fa-image"></i>
+                            </div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="d-flex flex-column">
+                                <span class="fw-bold">{{ mant.equipo.nombre }}</span>
+                                <small class="text-muted">{{ mant.equipo.marca }} {{ mant.equipo.modelo|default:"" }}</small>
+                            </div>
+                        </td>
+                        <td>
+                            {% if mant.tipo_mantenimiento == "PREVENTIVO" %}
+                            <span class="badge bg-info text-dark">Preventivo</span>
+                            {% else %}
+                            <span class="badge bg-warning text-dark">Correctivo</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="d-flex flex-column gap-1">
+                                {% for tec in mant.tecnicos_asignados.all %}
+                                <div class="d-flex align-items-center">
+                                    <i class="fas fa-user-circle text-secondary me-2"></i>
+                                    <small>{{ tec.first_name }} {{ tec.last_name }}</small>
+                                </div>
+                                {% empty %}
+                                <small class="text-muted fst-italic">Sin asignar</small>
+                                {% endfor %}
+                            </div>
+                        </td>
+                        <td>
+                            <div class="d-flex flex-column">
+                                <span>{{ mant.fecha_asignada|date:"d M Y" }}</span>
+                                {% if mant.fecha_ejecutada %}
+                                <small class="text-success" title="Ejecutado">
+                                    <i class="fas fa-check"></i> {{ mant.fecha_ejecutada|date:"d M" }}
+                                </small>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td>
+                            {% if mant.estado == "PENDIENTE" %}
+                            <span class="badge bg-secondary">Pendiente</span>
+                            {% elif mant.estado == "EN CURSO" %}
+                            <span class="badge bg-primary">En Curso</span>
+                            {% elif mant.estado == "COMPLETADO" %}
+                            <span class="badge bg-success">Completado</span>
+                            {% elif mant.estado == "COMPLETADO_CON_RETRASO" %}
+                            <span class="badge bg-warning text-dark">Retrasado</span>
+                            {% elif mant.estado == "EXPIRADO" %}
+                            <span class="badge bg-danger">Expirado</span>
+                            {% else %}
+                            <span class="badge bg-secondary">{{ mant.estado }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end table-actions">
+                            <div class="btn-group btn-group-sm">
+                                {# Review badge — shown when pending Jefe approval #}
+                                {% if mant.aprobacion_jefe == 'PENDIENTE_REVISION' %}
+                                <a href="{% url 'tecnica:detalle_mantenimiento' mant.pk %}"
+                                   class="badge-revisar" title="Pendiente de revisión del Jefe">
+                                    <i class="fas fa-bell"></i> Revisar
+                                </a>
+                                {% endif %}
+                                {# Ver detalle — siempre disponible #}
+                                <a href="{% url 'tecnica:detalle_mantenimiento' mant.pk %}"
+                                   class="btn btn-outline-secondary" title="Ver Detalle">
+                                    <i class="fas fa-eye"></i>
+                                </a>
+                                {# Editar — solo Pendiente o En Curso #}
+                                {% if mant.estado == "PENDIENTE" or mant.estado == "EN CURSO" %}
+                                <a href="{% url 'tecnica:editar_mantenimiento' mant.pk %}"
+                                   class="btn btn-outline-primary" title="Editar fecha y técnicos">
+                                    <i class="fas fa-edit"></i>
+                                </a>
+                                {% else %}
+                                <button class="btn btn-outline-secondary" disabled
+                                        title="No editable — estado {{ mant.estado }}">
+                                    <i class="fas fa-lock"></i>
+                                </button>
+                                {% endif %}
+                                {# Eliminar — SOLO Pendiente #}
+                                {% if mant.estado == "PENDIENTE" %}
+                                <button type="button"
+                                        class="btn btn-outline-danger delete-btn"
+                                        title="Eliminar mantenimiento"
+                                        data-id="{{ mant.pk }}"
+                                        data-equipo="{{ mant.equipo.nombre }}"
+                                        data-url="{% url 'tecnica:eliminar_mantenimiento' mant.pk %}">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                                {% endif %}
+                                {# PDF — solo completados #}
+                                {% if 'COMPLETADO' in mant.estado %}
+                                <a href="{% url 'tecnica:exportar_mantenimiento_pdf' mant.pk %}"
+                                   class="btn btn-outline-danger" target="_blank"
+                                   title="Exportar PDF del reporte">
+                                    <i class="fas fa-file-pdf"></i>
+                                </a>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="8" class="text-center py-5">
+                            <div class="text-muted">
+                                <i class="fas fa-clipboard-list fa-3x mb-3 d-block"></i>
+                                No se encontraron mantenimientos con los filtros seleccionados.
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if page_obj and page_obj.has_other_pages %}
+        <div class="card-footer bg-white border-top-0 d-flex justify-content-center pt-3">
+            <nav>
+                <ul class="pagination">
+                    {% if page_obj.has_previous %}
+                    <li class="page-item">
+                        <a class="page-link"
+                           href="?page=1{% for key,value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}">&laquo;</a>
+                    </li>
+                    <li class="page-item">
+                        <a class="page-link"
+                           href="?page={{ page_obj.previous_page_number }}{% for key,value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}">&lsaquo;</a>
+                    </li>
+                    {% endif %}
+                    <li class="page-item disabled">
+                        <span class="page-link">Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+                    </li>
+                    {% if page_obj.has_next %}
+                    <li class="page-item">
+                        <a class="page-link"
+                           href="?page={{ page_obj.next_page_number }}{% for key,value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}">&rsaquo;</a>
+                    </li>
+                    <li class="page-item">
+                        <a class="page-link"
+                           href="?page={{ page_obj.paginator.num_pages }}{% for key,value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}">&raquo;</a>
+                    </li>
+                    {% endif %}
+                </ul>
+            </nav>
+        </div>
+        {% endif %}
     </div>
 </div>
+
+{# ── Delete confirmation modal ──────────────────────────────── #}
+<div class="modal-overlay" id="delete-modal">
+    <div class="modal-box">
+        <div class="modal-icon">
+            <i class="fas fa-trash"></i>
+        </div>
+        <h5>¿Eliminar Mantenimiento?</h5>
+        <p id="modal-message">
+            Esta acción es <strong>irreversible</strong>. ¿Confirmas que deseas eliminar el mantenimiento
+            <strong id="modal-mant-label"></strong>?
+        </p>
+        <form method="post" id="delete-form">
+            {% csrf_token %}
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" id="modal-cancel">
+                    <i class="fas fa-times me-1"></i> Cancelar
+                </button>
+                <button type="submit" class="btn btn-danger">
+                    <i class="fas fa-trash me-1"></i> Sí, eliminar
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// ── Help guide toggle ──────────────────────────────────────────
+const helpBtn   = document.getElementById('help-btn');
+const helpPanel = document.getElementById('help-panel');
+const helpClose = document.getElementById('help-close');
+
+helpBtn.addEventListener('click', () => {
+    helpPanel.classList.toggle('open');
+    helpBtn.innerHTML = helpPanel.classList.contains('open')
+        ? '<i class="fas fa-times"></i> Cerrar guía'
+        : '<i class="fas fa-circle-question"></i> ¿Cómo usar?';
+});
+helpClose.addEventListener('click', () => {
+    helpPanel.classList.remove('open');
+    helpBtn.innerHTML = '<i class="fas fa-circle-question"></i> ¿Cómo usar?';
+});
+
+// ── Delete modal ───────────────────────────────────────────────
+const overlay    = document.getElementById('delete-modal');
+const deleteForm = document.getElementById('delete-form');
+const modalLabel = document.getElementById('modal-mant-label');
+const cancelBtn  = document.getElementById('modal-cancel');
+
+document.querySelectorAll('.delete-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        const id     = btn.dataset.id;
+        const equipo = btn.dataset.equipo;
+        const url    = btn.dataset.url;
+        modalLabel.textContent = `#${id} — ${equipo}`;
+        deleteForm.action = url;
+        overlay.classList.add('open');
+    });
+});
+
+function closeModal() { overlay.classList.remove('open'); }
+cancelBtn.addEventListener('click', closeModal);
+overlay.addEventListener('click', e => { if (e.target === overlay) closeModal(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+</script>
 {% endblock %}

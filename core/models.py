@@ -5,9 +5,59 @@ from django.db.models import Q
 from django.contrib.postgres.indexes import GinIndex
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.db.models.signals import post_save
+from django.dispatch import receiver
 
 # Obtener el modelo de usuario de manera robusta
 User = get_user_model()
+
+
+class UserProfile(models.Model):
+    """
+    Extends the built-in User model with extra flags.
+    Auto-created for every User via the post_save signal below.
+    """
+    user = models.OneToOneField(
+        User,
+        on_delete=models.CASCADE,
+        related_name='profile',
+        verbose_name='Usuario',
+    )
+    force_password_change = models.BooleanField(
+        default=False,
+        verbose_name='Forzar cambio de contraseña',
+        help_text=(
+            'Si está marcado, el usuario deberá establecer una nueva contraseña '
+            'la próxima vez que inicie sesión.'
+        ),
+    )
+    region = models.ForeignKey(
+        'Regiones',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='usuarios_perfil',
+        verbose_name='Región asignada',
+        help_text=(
+            'Para usuarios en grupos Técnicos o Visualizadores: limita inventario, '
+            'mantenimientos e informes de turno a esta región. Dejar vacío hasta asignar.'
+        ),
+    )
+
+    class Meta:
+        verbose_name = 'Perfil de usuario'
+        verbose_name_plural = 'Perfiles de usuarios'
+
+    def __str__(self):
+        return f'Perfil de {self.user.username}'
+
+
+@receiver(post_save, sender=User)
+def create_user_profile(sender, instance, created, **kwargs):
+    """Create a UserProfile automatically whenever a new User is saved."""
+    if created:
+        UserProfile.objects.get_or_create(user=instance)
+
 
 class AuditFieldsMixin(models.Model):
     """
@@ -61,38 +111,16 @@ class Area(AuditFieldsMixin, models.Model):
     region = models.ForeignKey('Regiones', models.DO_NOTHING, blank=True, null=True)
 
     class Meta:
-        managed = False
         db_table = 'area'
     
     def __str__(self):
         return f" {self.nombre} ({self.codigo}) ({self.region})"
 
-class AuthGroup(models.Model):
-    name = models.CharField(unique=True, max_length=150)
 
-    class Meta:
-        managed = False
-        db_table = 'auth_group'
 
-class AuthGroupPermissions(models.Model):
-    id = models.BigAutoField(primary_key=True)
-    group = models.ForeignKey(AuthGroup, models.DO_NOTHING)
-    permission = models.ForeignKey('AuthPermission', models.DO_NOTHING)
 
-    class Meta:
-        managed = False
-        db_table = 'auth_group_permissions'
-        unique_together = (('group', 'permission'),)
 
-class AuthPermission(models.Model):
-    name = models.CharField(max_length=255)
-    content_type = models.ForeignKey('DjangoContentType', models.DO_NOTHING)
-    codename = models.CharField(max_length=100)
 
-    class Meta:
-        managed = False
-        db_table = 'auth_permission'
-        unique_together = (('content_type', 'codename'),)
 
 class Consumos(AuditFieldsMixin, models.Model):
     consumo_id = models.BigAutoField(primary_key=True)
@@ -104,7 +132,6 @@ class Consumos(AuditFieldsMixin, models.Model):
     activo = models.BooleanField()
 
     class Meta:
-        managed = False
         db_table = "consumos"
         verbose_name = "Consumo"
         verbose_name_plural = "Consumos"
@@ -118,7 +145,6 @@ class Proveedor(AuditFieldsMixin, models.Model):
     activo       = models.BooleanField(default=True)
 
     class Meta:
-        managed = False
         db_table = "proveedores"
         verbose_name = "Proveedor"
         verbose_name_plural = "Proveedores"
@@ -126,42 +152,20 @@ class Proveedor(AuditFieldsMixin, models.Model):
     def __str__(self):
         return self.nombre
 
-class DjangoContentType(models.Model):
-    app_label = models.CharField(max_length=100)
-    model = models.CharField(max_length=100)
 
-    class Meta:
-        managed = False
-        db_table = 'django_content_type'
-        unique_together = (('app_label', 'model'),)
 
-class DjangoMigrations(models.Model):
-    id = models.BigAutoField(primary_key=True)
-    app = models.CharField(max_length=255)
-    name = models.CharField(max_length=255)
-    applied = models.DateTimeField()
 
-    class Meta:
-        managed = False
-        db_table = 'django_migrations'
 
-class DjangoSession(models.Model):
-    session_key = models.CharField(primary_key=True, max_length=40)
-    session_data = models.TextField()
-    expire_date = models.DateTimeField()
 
-    class Meta:
-        managed = False
-        db_table = 'django_session'
 
 class Regiones(AuditFieldsMixin, models.Model):
     region_id = models.AutoField(primary_key=True)
     nombre = models.TextField()
     codigo = models.TextField(unique=True)
-    activo = models.BooleanField()
+    activo = models.BooleanField(default=True)
+
 
     class Meta:
-        managed = False
         db_table = "regiones"
         verbose_name = "Región"
         verbose_name_plural = "Regiones"
@@ -178,7 +182,6 @@ class CelularesCamco(AuditFieldsMixin, models.Model):
     region = models.ForeignKey(Regiones, models.DO_NOTHING, blank=True, null=True)
 
     class Meta:
-        managed = False
         db_table = 'celulares_camco'
 
 class Cuenta(AuditFieldsMixin, models.Model):
@@ -188,7 +191,6 @@ class Cuenta(AuditFieldsMixin, models.Model):
     activo       = models.BooleanField(default=True)
 
     class Meta:
-        managed = False
         db_table = 'cuentas'
         verbose_name = 'Cuenta'
         verbose_name_plural = 'Cuentas'
@@ -201,7 +203,6 @@ class CuentasTigoSims(AuditFieldsMixin, models.Model):
     cuenta = models.ForeignKey('Cuenta', models.DO_NOTHING, db_column='cuenta_id')
 
     class Meta:
-        managed = False
         db_table = 'cuentas_tigosims'
         verbose_name = 'Cuenta ↔ SIM'
         verbose_name_plural = 'Cuentas ↔ SIMs'
@@ -209,7 +210,7 @@ class CuentasTigoSims(AuditFieldsMixin, models.Model):
     def __str__(self):
         return f"{self.cuenta} ↔ {self.sim}"
 
-class DispositivoTecnica(AuditFieldsMixin, models.Model):
+class DispositivoTecnica(models.Model):
     id_disp = models.BigAutoField(primary_key=True)
     nombre = models.TextField(blank=True, null=True)
     codigo_barra = models.TextField(blank=True, null=True)
@@ -219,7 +220,6 @@ class DispositivoTecnica(AuditFieldsMixin, models.Model):
     region = models.ForeignKey(Regiones, models.DO_NOTHING, db_column="region_id", blank=True, null=True)
     
     class Meta:
-        managed = False
         db_table = 'dispositivos_tecnica'
     
     def __str__(self):
@@ -229,7 +229,6 @@ class MochilasUm(DispositivoTecnica):
     tipo_sim = models.TextField(blank=True, null=True)
     
     class Meta:
-        managed = False
         db_table = 'mochilas_um'
     
     def __str__(self):
@@ -240,7 +239,6 @@ class Roumod(DispositivoTecnica):
     marca = models.TextField(blank=True, null=True)
 
     class Meta:
-        managed = False
         db_table = 'roumod'
     
     def __str__(self):
@@ -252,7 +250,6 @@ class Camaras(DispositivoTecnica):
     tipo_sim = models.TextField(blank=True, null=True)
     
     class Meta:
-        managed = False
         db_table = 'camaras'
     
     def __str__(self):
@@ -263,12 +260,31 @@ class CelularesR(DispositivoTecnica):
     marca = models.TextField(blank=True, null=True)
     
     class Meta:
-        managed = False
         db_table = 'celulares_r'
     
     def __str__(self):
         return f" {self.marca} {self.nombre} ({self.region})"
+class TelegramRecipient(models.Model):
+    nombre = models.CharField(
+        max_length=100, 
+        help_text="Nombre de la persona o grupo (ej. Soporte Técnico, Juan)"
+    )
+    chat_id = models.CharField(
+        max_length=50, 
+        help_text="ID del chat de Telegram (usa el signo - si es un grupo)"
+    )
+    activo = models.BooleanField(
+        default=True, 
+        help_text="Desmarca esta opción para pausar las alertas a este usuario"
+    )
 
+    class Meta:
+        verbose_name = "Destinatario de Telegram"
+        verbose_name_plural = "Destinatarios de Telegram"
+
+    def __str__(self):
+        estado = "✅" if self.activo else "❌"
+        return f"{estado} {self.nombre} ({self.chat_id})"
 class Sims(AuditFieldsMixin, models.Model):
     id_sims = models.BigAutoField(primary_key=True)
     instancia = models.TextField(unique=True, blank=True, null=True)
@@ -288,7 +304,6 @@ class Sims(AuditFieldsMixin, models.Model):
             ("run_entel", "Puede ejecutar scraper ENTEL"),
             ("run_tigo",  "Puede ejecutar scraper TIGO"),
         ]
-        managed = False
         db_table = "sims"
         verbose_name = "SIM"
         verbose_name_plural = "SIMs"
@@ -315,38 +330,6 @@ class Sims(AuditFieldsMixin, models.Model):
             from django.core.exceptions import ValidationError
             raise ValidationError("Un SIM solo puede estar asociado con un único dispositivo.")
 
-class Memorias(DispositivoTecnica):
-    tamaño = models.TextField()
-    marca = models.TextField()
-    
-    class Meta:
-        managed = False
-        db_table = 'memorias'
-
-class Baterias(DispositivoTecnica):
-    tipo_bat = models.TextField()
-    marca = models.TextField()
-
-    class Meta:
-        managed = False
-        db_table = 'baterias'
-
-class RetornosR(DispositivoTecnica):
-    color = models.TextField()
-    marca = models.TextField()
-
-    class Meta:
-        managed = False
-        db_table = 'retornos_r'
-
-class Microfonos(DispositivoTecnica):
-    marca = models.TextField()
-    nro_serie = models.TextField()
-
-    class Meta:
-        managed = False
-        db_table = 'microfonos'
-
 class MemoriasRam(AuditFieldsMixin, models.Model):
     id_ram = models.BigAutoField(primary_key=True)
     marca = models.TextField(blank=True, null=True)
@@ -359,7 +342,6 @@ class MemoriasRam(AuditFieldsMixin, models.Model):
     region = models.ForeignKey('Regiones', models.DO_NOTHING, blank=True, null=True)
 
     class Meta:
-        managed = False
         db_table = 'memorias_ram'
     
     def __str__(self):
@@ -376,7 +358,6 @@ class MemoriasRom(AuditFieldsMixin, models.Model):
     region = models.ForeignKey('Regiones', models.DO_NOTHING, blank=True, null=True)
 
     class Meta:
-        managed = False
         db_table = 'memorias_rom'
     
     def __str__(self):
@@ -392,7 +373,6 @@ class Monitores(AuditFieldsMixin, models.Model):
     region = models.ForeignKey('Regiones', models.DO_NOTHING, blank=True, null=True)
 
     class Meta:
-        managed = False
         db_table = 'monitores'
     
     def __str__(self):
@@ -408,7 +388,6 @@ class Motherboards(AuditFieldsMixin, models.Model):
     region = models.ForeignKey('Regiones', models.DO_NOTHING, blank=True, null=True)
 
     class Meta:
-        managed = False
         db_table = 'motherboards'
     
     def __str__(self):
@@ -424,7 +403,6 @@ class Mouses(AuditFieldsMixin, models.Model):
     region = models.ForeignKey('Regiones', models.DO_NOTHING, blank=True, null=True)
 
     class Meta:
-        managed = False
         db_table = 'mouses'
     
     def __str__(self):
@@ -440,7 +418,6 @@ class Parlantes(AuditFieldsMixin, models.Model):
     region = models.ForeignKey('Regiones', models.DO_NOTHING, blank=True, null=True)
 
     class Meta:
-        managed = False
         db_table = 'parlantes'
     
     def __str__(self):
@@ -448,16 +425,34 @@ class Parlantes(AuditFieldsMixin, models.Model):
 
 class Responsables(AuditFieldsMixin, models.Model):
     id_responsable = models.BigAutoField(primary_key=True)
-    nombre = models.TextField(blank=True, null=True)
-    apellido = models.TextField(blank=True, null=True)
+    nombre = models.TextField(
+        blank=True,
+        null=True,
+        verbose_name='Nombre completo',
+        help_text='Nombre y apellidos en un solo campo.',
+    )
     region = models.ForeignKey(Regiones, models.DO_NOTHING, blank=True, null=True)
+    cedula = models.CharField(max_length=20, blank=True, null=True)
+    cargo = models.TextField(blank=True, null=True)
+    area = models.TextField(blank=True, null=True)
 
     class Meta:
-        managed = False
         db_table = 'responsables'
-    
+        unique_together = [['nombre', 'region']]
+
     def __str__(self):
-        return f" {self.nombre} {self.apellido} ({self.region})"
+        base = (self.nombre or '').strip() or '—'
+        bits = [base]
+        if self.cedula:
+            bits.append(f'CI {self.cedula}')
+        if self.cargo:
+            bits.append(self.cargo)
+        if self.area:
+            bits.append(self.area)
+        label = ' · '.join(bits)
+        if self.region:
+            return f'{label} ({self.region})'
+        return label
 
 class TarjetaVideo(AuditFieldsMixin, models.Model):
     id_tvideo = models.BigAutoField(primary_key=True)
@@ -470,7 +465,6 @@ class TarjetaVideo(AuditFieldsMixin, models.Model):
     region = models.ForeignKey(Regiones, models.DO_NOTHING, blank=True, null=True)
 
     class Meta:
-        managed = False
         db_table = 'tarjetas_videos'
     
     def __str__(self):
@@ -526,7 +520,6 @@ class Procesadores(AuditFieldsMixin, models.Model):
     region = models.ForeignKey('Regiones', models.DO_NOTHING, blank=True, null=True)
 
     class Meta:
-        managed = False
         db_table = 'procesadores'
     
     def __str__(self):
@@ -710,6 +703,12 @@ class EnDeCoder(TimeStampedSoftDelete):
         return f"Encoder/Decoder {base}".strip()
 
 class Impresora(TimeStampedSoftDelete):
+
+    TIPO_CHOICES = [
+        ("Toner", "Toner"),
+        ("Tinta", "Tinta"),
+    ]
+
     class Meta:
         db_table = 'impresoras'
         constraints = [
@@ -721,69 +720,56 @@ class Impresora(TimeStampedSoftDelete):
         ]
 
     id = models.BigAutoField(primary_key=True)
-    marca = models.TextField(blank=True, null=True)
-    modelo = models.TextField(blank=True, null=True)
-    serie = models.TextField(blank=True, null=True)
-    estado = models.TextField(blank=True, null=True)
-    area = models.ForeignKey(Area, on_delete=models.SET_NULL, null=True, db_column='area_id', related_name='impresoras')
-    region = models.ForeignKey(Regiones, on_delete=models.SET_NULL, null=True, db_column='region_id', related_name='impresoras')
-    responsable = models.ForeignKey(Responsables, on_delete=models.SET_NULL, null=True, db_column='responsable_id', related_name='impresoras')
+    nombre = models.TextField(blank=True, null=True, verbose_name="Nombre")
+    marca = models.TextField(blank=True, null=True, verbose_name="Marca")
+    modelo = models.TextField(blank=True, null=True, verbose_name="Modelo")
+    serie = models.TextField(blank=True, null=True, verbose_name="N° de Serie")
+    tipo = models.TextField(
+        choices=TIPO_CHOICES,
+        blank=True, null=True,
+        verbose_name="Tipo (Toner/Tinta)"
+    )
+    ip = models.GenericIPAddressField(
+        blank=True, null=True,
+        protocol="both",
+        verbose_name="Dirección IP"
+    )
+    estado = models.TextField(blank=True, null=True, verbose_name="Estado")
+    observacion = models.TextField(blank=True, null=True, verbose_name="Observación")
+    disponibilidad = models.BooleanField(default=True, verbose_name="Disponible")
+    descripcion = models.TextField(blank=True, null=True, verbose_name="Descripción general")
+    # --- Asignación general (existente) ---
+    area = models.ForeignKey(Area, on_delete=models.SET_NULL, null=True, blank=True, db_column='area_id', related_name='impresoras', verbose_name="Área (general)")
+    region = models.ForeignKey(Regiones, on_delete=models.SET_NULL, null=True, blank=True, db_column='region_id', related_name='impresoras', verbose_name="Región")
+    responsable = models.ForeignKey(Responsables, on_delete=models.SET_NULL, null=True, blank=True, db_column='responsable_id', related_name='impresoras', verbose_name="Responsable")
+    # --- Nuevos: proveedor y área de impresoras ---
+    proveedor_imp = models.ForeignKey(
+        'impresoras.ProveedorImp',
+        on_delete=models.SET_NULL,
+        null=True, blank=True,
+        db_column='proveedor_imp_id',
+        related_name='impresoras',
+        verbose_name="Proveedor (toners/impresoras)"
+    )
+    toneres_compatibles = models.ManyToManyField(
+        'impresoras.TonerTinta',
+        blank=True,
+        verbose_name="Toneres/Tintas Compatibles",
+        related_name="impresoras_compatibles"
+    )
+    # --- Inventario ---
     foto = models.BinaryField(blank=True, null=True)
-    comprado_en = models.DateField(blank=True, null=True)
-    disponibilidad = models.BooleanField(default=True)
-    descripcion = models.TextField(blank=True, null=True)
-    codigo_qr = models.TextField(blank=True, null=True)
+    comprado_en = models.DateField(blank=True, null=True, verbose_name="Fecha de compra")
+    codigo_qr = models.TextField(blank=True, null=True, verbose_name="Código QR")
 
     def __str__(self):
-        return f"Impresora {self.marca or ''} {self.modelo or ''}".strip()
+        base = self.nombre or f"{self.marca or ''} {self.modelo or ''}".strip()
+        return f"Impresora {base}".strip()
 
-class AuthUser(models.Model):
-    password = models.CharField(max_length=128)
-    last_login = models.DateTimeField(blank=True, null=True)
-    is_superuser = models.BooleanField()
-    username = models.CharField(unique=True, max_length=150)
-    first_name = models.CharField(max_length=150)
-    last_name = models.CharField(max_length=150)
-    email = models.CharField(max_length=254)
-    is_staff = models.BooleanField()
-    is_active = models.BooleanField()
-    date_joined = models.DateTimeField()
-    region = models.ForeignKey(Regiones, models.DO_NOTHING, blank=True, null=True)
-    def  __str__(self):
-        return(f"{self.username} {self.first_name} {self.last_name}" )
-    class Meta:
-        managed = False
-        db_table = 'auth_user'
 
-class AuthUserGroups(models.Model):
-    id = models.BigAutoField(primary_key=True)
-    user = models.ForeignKey(AuthUser, models.DO_NOTHING)
-    group = models.ForeignKey(AuthGroup, models.DO_NOTHING)
 
-    class Meta:
-        managed = False
-        db_table = 'auth_user_groups'
-        unique_together = (('user', 'group'),)
 
-class AuthUserUserPermissions(models.Model):
-    id = models.BigAutoField(primary_key=True)
-    user = models.ForeignKey(AuthUser, models.DO_NOTHING)
-    permission = models.ForeignKey(AuthPermission, models.DO_NOTHING)
 
-    class Meta:
-        managed = False
-        db_table = 'auth_user_user_permissions'
-        unique_together = (('user', 'permission'),)
 
-class DjangoAdminLog(models.Model):
-    action_time = models.DateTimeField()
-    object_id = models.TextField(blank=True, null=True)
-    object_repr = models.CharField(max_length=200)
-    action_flag = models.SmallIntegerField()
-    change_message = models.TextField()
-    content_type = models.ForeignKey('DjangoContentType', models.DO_NOTHING, blank=True, null=True)
-    user = models.ForeignKey(AuthUser, models.DO_NOTHING)
-    
-    class Meta:
-        managed = False
-        db_table = 'django_admin_log'
+
+

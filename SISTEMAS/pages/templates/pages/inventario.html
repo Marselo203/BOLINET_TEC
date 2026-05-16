@@ -1,0 +1,141 @@
+{% extends "base_sistemas.html" %}
+{% block title %}Inventario{% endblock %}
+
+{% block content %}
+<div class="mb-4 d-flex justify-between align-center">
+    <h1 class="card-title" style="font-size: 1.5rem;">Inventario</h1>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <div class="table-responsive">
+            <table id="inventoryTable" class="table table-sm table-striped table-hover align-middle inventory-table">
+                <thead>
+                    <tr>
+                        <th style="min-width: 40px;">Nº</th>
+                        <th>Ciudad</th>
+                        <th>Área</th>
+                        <th>Responsable</th>
+                        <th>Nombre del Equipo</th>
+                        <th>Descripción</th>
+                        <th>Red</th>
+                        <th>Marca</th>
+                        <th>Modelo</th>
+                        <th>Serie</th>
+                        <th>Procesador</th>
+                        <th>Memoria Ram</th>
+                        <th>Capacidad de Disco</th>
+                        <th>Monitores</th>
+                        <th>Teclados</th>
+                        <th>Impresoras</th>
+                        <th>Mouses</th>
+                        <th>Tarjetas</th>
+                        <th>Accesorio 1</th>
+                        <th>Accesorio 2</th>
+                        <th>Accesorio 3</th>
+                        <th>Estado</th>
+                        <th>Categoría</th>
+                        <th>Sistema operativo</th>
+                        <th>Office</th>
+                        <th>Precio</th>
+                        <th>Fecha de Compra</th>
+                        <th>Antivirus</th>
+                        <th>DISPONIBLE</th>
+                        <th>RENOVACIÓN</th>
+                        <th>OBSERVACIONES</th>
+                        <th>CODIGO QR</th>
+                        <th>IMAGEN</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for it in items %}
+                    <tr>
+                        <td>{{ it.num }}</td>
+                        <td>{{ it.ciudad }}</td>
+                        <td>{{ it.area }}</td>
+                        <td>{{ it.responsable }}</td>
+                        <td>{{ it.nombre_equipo }}</td>
+                        <td>{{ it.descripcion }}</td>
+                        <td>{{ it.red }}</td>
+                        <td>{{ it.marca }}</td>
+                        <td>{{ it.modelo }}</td>
+                        <td>{{ it.serie }}</td>
+                        <td>{{ it.procesador }}</td>
+                        <td>{{ it.memoria_ram }}</td>
+                        <td>{{ it.capacidad_disco }}</td>
+                        <td>{{ it.monitores }}</td>
+                        <td>{{ it.teclados }}</td>
+                        <td>{{ it.impresoras }}</td>
+                        <td>{{ it.mouses }}</td>
+                        <td>{{ it.tarjetas }}</td>
+                        <td>{{ it.accesorio1 }}</td>
+                        <td>{{ it.accesorio2 }}</td>
+                        <td>{{ it.accesorio3 }}</td>
+                        <td>{{ it.estado }}</td>
+                        <td>{{ it.categoria }}</td>
+                        <td>{{ it.so }}</td>
+                        <td>{{ it.office }}</td>
+                        <td>{{ it.precio }}</td>
+                        <td>{{ it.fecha_compra }}</td>
+                        <td>{{ it.antivirus }}</td>
+                        <td>
+                            {% if it.disponible == "Sí" %}
+                            <span class="badge badge-success">SI</span>
+                            {% else %}
+                            <span class="badge badge-secondary">NO</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ it.renovacion }}</td>
+                        <td>{{ it.observaciones }}</td>
+                        <td>
+                            {% if it.codigo_qr != "—" %}
+                            <code>{{ it.codigo_qr }}</code>
+                            {% else %}
+                            —
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if it.imagen %}
+                            <img src="data:image/*;base64,{{ it.imagen }}" alt="Foto equipo" class="img-thumbnail" style="height: 40px; width: auto;" />
+                            {% else %}
+                            —
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="34" class="text-center py-4 text-muted">
+                            No hay equipos registrados en el inventario.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<link href="https://cdn.datatables.net/1.13.4/css/dataTables.bootstrap5.min.css" rel="stylesheet">
+<script src="https://cdn.datatables.net/1.13.4/js/jquery.dataTables.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.4/js/dataTables.bootstrap5.min.js"></script>
+<style>
+    /* Custom compact styles for this massive table */
+    .inventory-table { font-size: 0.75rem; }
+    .inventory-table th { white-space: nowrap; background-color: #f8fafc; }
+    .inventory-table td { white-space: nowrap; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+</style>
+<script>
+    $(document).ready(function() {
+        $('#inventoryTable').DataTable({
+            "paging": true,
+            "searching": true,
+            "ordering": true,
+            "scrollX": true,
+            "pageLength": 50,
+            "language": {
+                "url": "//cdn.datatables.net/plug-ins/1.13.4/i18n/es-ES.json"
+            }
+        });
+    });
+</script>
+{% endblock %}

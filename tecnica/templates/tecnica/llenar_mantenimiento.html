@@ -1,240 +1,811 @@
 {% extends 'tecnica/base_tecnica.html' %}
 {% load static %}
-{% block title %}Llenar Reporte - SIMS Técnica{% endblock %}
+{% block title %}Reporte de Mantenimiento #{{ mantenimiento.id }} - SIMS Técnica{% endblock %}
+
+{% block extra_css %}
+<style>
+/* ── Variables ─────────────────────────────────────────────── */
+:root {
+    --step-active:  #5E2D96;
+    --step-done:    #22c55e;
+    --step-bg:      #f8fafc;
+    --border:       #e2e8f0;
+    --hint:         #64748b;
+    --danger:       #ef4444;
+    --warning-bg:   #fffbeb;
+    --warning-b:    #f59e0b;
+    --radius:       12px;
+}
+
+/* ── Page layout ────────────────────────────────────────────── */
+.report-wrap { max-width: 900px; margin: 0 auto; padding-bottom: 3rem; }
+
+/* ── Equipment info banner ───────────────────────────────────── */
+.equip-banner {
+    background: linear-gradient(135deg, #2d1050 0%, #5E2D96 100%);
+    border-radius: var(--radius); color: #fff;
+    padding: 1.25rem 1.5rem; margin-bottom: 1.75rem;
+    display: flex; flex-wrap: wrap; gap: 0.75rem 2rem;
+    align-items: center;
+}
+.equip-banner .badge-type {
+    background: rgba(255,255,255,.18); border-radius: 6px;
+    padding: 0.2em 0.6em; font-size: 0.72rem; font-weight: 700;
+    letter-spacing: .05em; text-transform: uppercase;
+}
+.equip-banner .equip-id { font-size: 1.25rem; font-weight: 800; }
+.equip-banner .equip-name { font-size: 1rem; opacity: .85; }
+.equip-meta { display: flex; flex-wrap: wrap; gap: 0.4rem 1.5rem; margin-top: 0.5rem; width: 100%; }
+.equip-meta span { font-size: 0.8rem; opacity: .8; }
+.equip-meta strong { opacity: 1; font-weight: 700; }
+
+/* ── Locked banner ───────────────────────────────────────────── */
+.locked-banner {
+    background: #fef2f2; border: 1.5px solid #fca5a5; border-radius: var(--radius);
+    padding: 0.9rem 1.2rem; margin-bottom: 1.5rem;
+    display: flex; align-items: center; gap: 0.75rem;
+    color: #991b1b; font-weight: 600;
+}
+
+/* ── Step header ─────────────────────────────────────────────── */
+.step-section { margin-bottom: 1.75rem; }
+.step-header {
+    display: flex; align-items: center; gap: 0.75rem;
+    margin-bottom: 1rem; padding-bottom: 0.6rem;
+    border-bottom: 2px solid var(--border);
+}
+.step-num {
+    width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0;
+    background: var(--step-active); color: #fff;
+    font-size: 0.85rem; font-weight: 800;
+    display: flex; align-items: center; justify-content: center;
+}
+.step-header h3 { margin: 0; font-size: 0.95rem; font-weight: 700; color: #1e293b; }
+.step-header .step-sub { margin: 0; font-size: 0.78rem; color: var(--hint); }
+
+/* ── Field helpers ───────────────────────────────────────────── */
+.field-hint {
+    display: flex; align-items: flex-start; gap: 0.4rem;
+    font-size: 0.78rem; color: var(--hint); margin-top: 0.3rem;
+}
+.field-hint i { margin-top: 1px; flex-shrink: 0; font-size: 0.7rem; color: #94a3b8; }
+.field-error {
+    font-size: 0.78rem; color: var(--danger); font-weight: 600;
+    margin-top: 0.3rem; display: flex; align-items: center; gap: 0.35rem;
+}
+.required-star { color: var(--danger); margin-left: 2px; }
+
+/* ── Custom checkbox / radio cards ──────────────────────────── */
+.check-cards { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.check-card {
+    position: relative;
+    border: 1.5px solid var(--border); border-radius: 8px;
+    padding: 0.55rem 0.9rem; cursor: pointer;
+    transition: border-color .15s, background .15s;
+    display: flex; align-items: center; gap: 0.5rem;
+    font-size: 0.85rem; font-weight: 500; color: #334155;
+    user-select: none;
+}
+.check-card input { position: absolute; opacity: 0; width: 0; height: 0; }
+.check-card:hover { border-color: #a78bfa; background: #faf5ff; }
+.check-card.selected {
+    border-color: var(--step-active);
+    background: #f5f0ff; color: var(--step-active);
+}
+.check-card.selected-green { border-color: var(--step-done); background: #f0fdf4; color: #16a34a; }
+.check-card.selected-red   { border-color: var(--danger);    background: #fef2f2; color: #dc2626; }
+.check-card.selected-amber { border-color: #f59e0b;          background: #fffbeb; color: #b45309; }
+.check-icon {
+    width: 18px; height: 18px; border-radius: 4px; border: 2px solid #cbd5e1;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.65rem; flex-shrink: 0; transition: all .15s;
+}
+.check-card.selected .check-icon { background: var(--step-active); border-color: var(--step-active); color: #fff; }
+
+/* ── Time picker card ────────────────────────────────────────── */
+.time-block {
+    background: var(--step-bg); border: 1.5px solid var(--border);
+    border-radius: var(--radius); padding: 1rem 1.25rem;
+}
+.time-row { display: flex; gap: 1.5rem; flex-wrap: wrap; }
+.time-field { flex: 1; min-width: 160px; }
+.time-label {
+    font-size: 0.78rem; font-weight: 700; color: #475569;
+    text-transform: uppercase; letter-spacing: .04em;
+    margin-bottom: 0.4rem; display: flex; align-items: center; gap: 0.4rem;
+}
+.time-label i { color: var(--step-active); }
+input[type="time"].time-input {
+    width: 100%; border: 1.5px solid var(--border); border-radius: 8px;
+    padding: 0.65rem 0.75rem; font-size: 1.1rem; font-weight: 600;
+    color: #1e293b; background: #fff; outline: none;
+    transition: border-color .15s, box-shadow .15s;
+}
+input[type="time"].time-input:focus {
+    border-color: var(--step-active);
+    box-shadow: 0 0 0 3px rgba(94,45,150,.12);
+}
+.time-duration {
+    display: flex; align-items: center; gap: 0.6rem;
+    margin-top: 0.85rem; padding-top: 0.85rem;
+    border-top: 1px dashed var(--border);
+    font-size: 0.85rem; color: var(--hint);
+}
+.duration-badge {
+    background: #ede9fe; color: var(--step-active);
+    border-radius: 6px; padding: 0.2em 0.6em;
+    font-weight: 700; font-size: 0.9rem; font-family: monospace;
+}
+
+/* ── Textarea enhancement ────────────────────────────────────── */
+.form-control { font-family: inherit; }
+textarea.form-control {
+    resize: vertical; min-height: 90px; line-height: 1.6;
+}
+.char-counter { font-size: 0.72rem; color: #94a3b8; text-align: right; margin-top: 0.2rem; }
+.char-counter.warn { color: #f59e0b; }
+.char-counter.full { color: var(--danger); }
+
+/* ── Progress bar ────────────────────────────────────────────── */
+.form-progress {
+    position: sticky; top: 0; z-index: 10;
+    background: #fff; padding: 0.6rem 0; margin-bottom: 1.5rem;
+    border-bottom: 1px solid var(--border);
+}
+.progress-bar-wrap {
+    height: 6px; background: #e2e8f0; border-radius: 99px; overflow: hidden;
+}
+.progress-bar-fill {
+    height: 100%; border-radius: 99px;
+    background: linear-gradient(90deg, #5E2D96, #00A7FF);
+    transition: width .4s ease;
+}
+.progress-label { font-size: 0.72rem; color: var(--hint); margin-top: 0.3rem; text-align: right; }
+
+/* ── Action buttons ──────────────────────────────────────────── */
+.action-bar {
+    display: flex; justify-content: space-between; align-items: center;
+    flex-wrap: wrap; gap: 1rem;
+    padding-top: 1.25rem; border-top: 2px solid var(--border);
+    margin-top: 2rem;
+}
+.btn-complete {
+    background: linear-gradient(135deg, #16a34a, #22c55e);
+    color: #fff; border: none; border-radius: 8px;
+    padding: 0.65rem 1.4rem; font-weight: 700; font-size: 0.9rem;
+    cursor: pointer; display: flex; align-items: center; gap: 0.5rem;
+    transition: opacity .15s, transform .1s;
+}
+.btn-complete:hover { opacity: .92; transform: translateY(-1px); }
+.btn-save {
+    background: #f1f5f9; color: #334155;
+    border: 1.5px solid var(--border); border-radius: 8px;
+    padding: 0.65rem 1.2rem; font-weight: 600; font-size: 0.9rem;
+    cursor: pointer; display: flex; align-items: center; gap: 0.5rem;
+    transition: background .15s;
+}
+.btn-save:hover { background: #e2e8f0; }
+
+/* ── Info callout ────────────────────────────────────────────── */
+.callout {
+    border-left: 4px solid; border-radius: 0 8px 8px 0;
+    padding: 0.65rem 0.9rem; margin-bottom: 1rem; font-size: 0.82rem;
+}
+.callout-blue { border-color: #60a5fa; background: #eff6ff; color: #1e40af; }
+.callout-amber { border-color: #f59e0b; background: #fffbeb; color: #92400e; }
+.callout-green { border-color: #22c55e; background: #f0fdf4; color: #15803d; }
+</style>
+{% endblock %}
 
 {% block content %}
-<div class="card" style="max-width: 1000px; margin: 0 auto;">
-    <div class="card-header">
-        <h2 class="card-title">MANTENIMIENTO {{ mantenimiento.tipo_mantenimiento|upper }} #{{ mantenimiento.id }}</h2>
+<div class="report-wrap">
+
+{% if readonly %}
+<div class="locked-banner">
+    <i class="fas fa-lock fa-lg"></i>
+    <div>
+        <strong>Reporte cerrado — solo lectura.</strong>
+        Este mantenimiento fue completado y su historial ya no puede modificarse.
     </div>
+</div>
+{% endif %}
 
-    <form method="post">
-        {% csrf_token %}
-
-        <!-- Tabla de información superior -->
-        <div style="border: 1px solid #cbd5e1; border-radius: 0.5rem; overflow: hidden; margin-bottom: 1.5rem;">
-            <table style="width: 100%; border-collapse: collapse;">
-                <tr>
-                    <!-- Primera tabla -->
-                    <td style="vertical-align: top; width: 50%; padding: 0;">
-                        <table style="width: 100%; border-collapse: collapse;">
-                            <tr>
-                                <td style="padding: 10px; border-bottom: 1px solid #e2e8f0; width: 40%;">
-                                    <strong>EQUIPO:</strong>
-                                </td>
-                                <td style="padding: 10px; border-bottom: 1px solid #e2e8f0;">
-                                    {{ mantenimiento.equipo.nombre }}
-                                </td>
-                            </tr>
-                            <tr>
-                                <td style="padding: 10px; border-bottom: 1px solid #e2e8f0;">
-                                    <strong>PROPIETARIO:</strong>
-                                </td>
-                                <td style="padding: 10px; border-bottom: 1px solid #e2e8f0;">
-                                    {{ mantenimiento.equipo.propietario|default:"-" }}
-                                </td>
-                            </tr>
-                            <tr>
-                                <td style="padding: 10px; border-bottom: 1px solid #e2e8f0;">
-                                    <strong>UBICACIÓN:</strong>
-                                </td>
-                                <td style="padding: 10px; border-bottom: 1px solid #e2e8f0;">
-                                    {{ mantenimiento.equipo.ubicacion.nombre }}
-                                </td>
-                            </tr>
-                            <tr>
-                                <td style="padding: 10px;">
-                                    <strong>EMITIDO POR:</strong>
-                                </td>
-                                <td style="padding: 10px;">
-                                    {{ mantenimiento.usuario_jefe.first_name }}
-                                    {{ mantenimiento.usuario_jefe.last_name }} </td>
-                            </tr>
-                        </table>
-                    </td>
-
-                    <!-- Segunda tabla -->
-                    <td style="vertical-align: top; width: 50%; padding: 0;">
-                        <table style="width: 100%; border-collapse: collapse;">
-                            <tr>
-                                <td style="padding: 10px; border-bottom: 1px solid #e2e8f0; width: 40%;">
-                                    <strong>MARCA:</strong>
-                                </td>
-                                <td style="padding: 10px; border-bottom: 1px solid #e2e8f0;">
-                                    {{ mantenimiento.equipo.marca|default:"-" }}
-                                </td>
-                            </tr>
-                            <tr>
-                                <td style="padding: 10px; border-bottom: 1px solid #e2e8f0;">
-                                    <strong>MODELO:</strong>
-                                </td>
-                                <td style="padding: 10px; border-bottom: 1px solid #e2e8f0;">
-                                    {{ mantenimiento.equipo.modelo|default:"-" }}
-                                </td>
-                            </tr>
-                            <tr>
-                                <td style="padding: 10px; border-bottom: 1px solid #e2e8f0;">
-                                    <strong>SERIE:</strong>
-                                </td>
-                                <td style="padding: 10px; border-bottom: 1px solid #e2e8f0;">
-                                    {{ mantenimiento.equipo.serie|default:"-" }}
-                                </td>
-                            </tr>
-                            <tr>
-                                <td style="padding: 10px;">
-                                    <strong>CODIGO:</strong>
-                                </td>
-                                <td style="padding: 10px;">
-                                    {{ mantenimiento.equipo.codigo|default:"-" }}
-                                </td>
-                            </tr>
-                        </table>
-                    </td>
-                </tr>
-            </table>
+{# ── Equipment banner ──────────────────────────────────────── #}
+<div class="equip-banner">
+    <div>
+        <div style="display:flex;align-items:center;gap:.6rem;margin-bottom:.35rem;">
+            <span class="badge-type">{{ mantenimiento.tipo_mantenimiento }}</span>
+            <span class="equip-id">#{{ mantenimiento.id }}</span>
         </div>
-
-        <!-- Descripción de funcionamiento -->
-        <div style="margin-bottom: 1.5rem;">
-            <h3 style="margin-bottom: 0.5rem; font-size: 1rem; font-weight: bold;">
-                DESCRIPCION DE FUNCIONAMIENTO
-            </h3>
-            <div style="margin-bottom: 1rem;">
-                <span style="font-weight: bold; display: block; margin-bottom: 0.5rem;">ESTADO:</span>
-                <div style="display: flex; gap: 1.5rem; flex-wrap: wrap;">
-                    {% for checkbox in form.estado_recepcion %}
-                    <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
-                        {{ checkbox.tag }}
-                        <span>{{ checkbox.choice_label }}</span>
-                    </label>
-                    {% endfor %}
-                </div>
-            </div>
-
-            <div class="form-group">
-                <label for="{{ form.descripcion_funcionamiento.id_for_label }}">Detalle:</label>
-                {{ form.descripcion_funcionamiento }}
-                {{ form.descripcion_funcionamiento.errors }}
-            </div>
-        </div>
-
-        <!-- Informe de mantenimiento -->
-        <div style="margin-bottom: 1.5rem;">
-            <h3
-                style="margin-bottom: 0.5rem; font-size: 1rem; font-weight: bold; border-bottom: 1px solid #cbd5e1; padding-bottom: 0.25rem;">
-                INFORME DE MANTENIMIENTO
-            </h3>
-
-            <div class="form-group" style="margin-bottom: 1rem;">
-                <label>Rango de Horas:</label>
-                <div style="display: flex; gap: 1rem;">
-                    <div style="flex: 1;">
-                        <label for="{{ form.hora_inicio.id_for_label }}"
-                            style="font-size: 0.9em; color: var(--text-light);">Hora Inicio</label>
-                        {{ form.hora_inicio }}
-                        {{ form.hora_inicio.errors }}
-                    </div>
-                    <div style="flex: 1;">
-                        <label for="{{ form.hora_fin.id_for_label }}"
-                            style="font-size: 0.9em; color: var(--text-light);">Hora Fin</label>
-                        {{ form.hora_fin }}
-                        {{ form.hora_fin.errors }}
-                    </div>
-                </div>
-            </div>
-
-            <div class="form-group">
-                <label for="{{ form.procedimientos_realizados.id_for_label }}">Procedimientos Realizados:</label>
-                {{ form.procedimientos_realizados }}
-                {{ form.procedimientos_realizados.errors }}
-            </div>
-
-            <div class="form-group" style="margin-top: 1rem;">
-                <label for="{{ form.equipo_material_insumos.id_for_label }}">EQUIPOS, MATERIAL, INSUMOS
-                    UTILIZADOS:</label>
-                {{ form.equipo_material_insumos }}
-                {{ form.equipo_material_insumos.errors }}
-            </div>
-        </div>
-
-        <!-- Descripción de mantenimiento -->
-        <div style="margin-bottom: 1.5rem;">
-            <h3
-                style="margin-bottom: 0.5rem; font-size: 1rem; font-weight: bold; border-bottom: 1px solid #cbd5e1; padding-bottom: 0.25rem;">
-                DESCRIPCION DE MANTENIMIENTO:
-            </h3>
-            <div class="form-group">
-                {{ form.descripcion_mantenimiento }}
-                {{ form.descripcion_mantenimiento.errors }}
-            </div>
-        </div>
-
-        <!-- Resultados / Situación Final -->
-        <div style="margin-bottom: 1.5rem;">
-            <h3
-                style="margin-bottom: 0.5rem; font-size: 1rem; font-weight: bold; border-bottom: 1px solid #cbd5e1; padding-bottom: 0.25rem;">
-                RESULTADOS:
-            </h3>
-            <div style="display: flex; gap: 1rem; align-items: center; margin-bottom: 1rem; flex-wrap: wrap;">
-                <div style="display: flex; gap: 1.5rem;">
-                    {% for radio in form.estado_entrega %}
-                    <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
-                        {{ radio.tag }}
-                        <span style="font-weight: bold;">{{ radio.choice_label }}</span>
-                    </label>
-                    {% endfor %}
-                </div>
-
-                <div style="display: flex; align-items: center; gap: 0.5rem; margin-left: auto;">
-                    <label for="{{ form.contador_horas.id_for_label }}" style="margin: 0; font-weight: bold;">CONTADOR
-                        DE H/E:</label>
-                    {{ form.contador_horas }}
-                </div>
-            </div>
-
-            <div class="form-group">
-                <label for="{{ form.observaciones.id_for_label }}">Observaciones:</label>
-                {{ form.observaciones }}
-                {{ form.observaciones.errors }}
-            </div>
-        </div>
-
-        <!-- Conclusión -->
-        <div style="margin-bottom: 1.5rem;">
-            <h3
-                style="margin-bottom: 0.5rem; font-size: 1rem; font-weight: bold; border-bottom: 1px solid #cbd5e1; padding-bottom: 0.25rem;">
-                CONCLUSIÓN:
-            </h3>
-            <div class="form-group">
-                {{ form.conclusion }}
-                {{ form.conclusion.errors }}
-            </div>
-        </div>
-
-        <!-- Botones de acción -->
-        <div
-            style="margin-top: 2rem; display: flex; justify-content: space-between; align-items: center; padding-top: 1rem; border-top: 1px solid #e2e8f0;">
-            <a href="{% url 'tecnica:tecnico_dashboard' %}" class="btn btn-secondary">Cancelar</a>
-
-            <div style="display: flex; gap: 1rem;">
-                <button type="submit" name="guardar" class="btn btn-secondary" style="background-color: #64748b;">
-                    Guardar Progreso
-                </button>
-                <button type="submit" name="completar" class="btn btn-success"
-                    onclick="return confirm('¿Estás seguro de completar el mantenimiento? Esto cerrará el reporte y programará el próximo mantenimiento.');">
-                    Completar Mantenimiento
-                </button>
-            </div>
-        </div>
-    </form>
+        <div class="equip-name">{{ mantenimiento.equipo.nombre }}</div>
+    </div>
+    <div class="equip-meta">
+        <span><strong>Marca:</strong> {{ mantenimiento.equipo.marca|default:"—" }}</span>
+        <span><strong>Modelo:</strong> {{ mantenimiento.equipo.modelo|default:"—" }}</span>
+        <span><strong>Serie:</strong> {{ mantenimiento.equipo.serie|default:"—" }}</span>
+        <span><strong>Código:</strong> {{ mantenimiento.equipo.codigo|default:"—" }}</span>
+        <span><strong>Ubicación:</strong> {{ mantenimiento.equipo.ubicacion.nombre|default:"—" }}</span>
+        <span><strong>Emitido por:</strong> {{ mantenimiento.usuario_jefe.get_full_name|default:mantenimiento.usuario_jefe.username }}</span>
+    </div>
 </div>
 
+{# ── Global form errors ────────────────────────────────────── #}
+{% if form.non_field_errors %}
+<div class="callout callout-amber mb-3">
+    <strong><i class="fas fa-exclamation-triangle me-1"></i>Hay errores en el formulario:</strong>
+    {{ form.non_field_errors }}
+</div>
+{% endif %}
+
+<form method="post" id="report-form" novalidate enctype="multipart/form-data">
+    {% csrf_token %}
+
+    {# ── Progress bar (JS-driven) ───────────────────────────── #}
+    {% if not readonly %}
+    <div class="form-progress">
+        <div class="progress-bar-wrap">
+            <div class="progress-bar-fill" id="prog-fill" style="width:0%"></div>
+        </div>
+        <div class="progress-label" id="prog-label">Completa todos los campos para poder cerrar el reporte</div>
+    </div>
+    {% endif %}
+
+    {# ══════════════════════════════════════════════════════════
+       PASO 1 — ESTADO DE RECEPCIÓN DEL EQUIPO
+    ══════════════════════════════════════════════════════════ #}
+    <div class="step-section">
+        <div class="step-header">
+            <div class="step-num">1</div>
+            <div>
+                <h3 class="mb-0">Estado del equipo al recibirlo</h3>
+                <p class="step-sub">Selecciona todas las condiciones que apliquen al momento de recibir el equipo</p>
+            </div>
+        </div>
+
+        <div class="check-cards" id="recepcion-cards">
+            {% for cb in form.estado_recepcion %}
+            <label class="check-card" data-color="{{ cb.choice_value }}">
+                {{ cb.tag }}
+                <div class="check-icon"><i class="fas fa-check" style="display:none"></i></div>
+                <span>{{ cb.choice_label }}</span>
+            </label>
+            {% endfor %}
+        </div>
+        {% if form.estado_recepcion.errors %}
+        <div class="field-error mt-2">
+            <i class="fas fa-circle-xmark"></i> {{ form.estado_recepcion.errors|join:", " }}
+        </div>
+        {% endif %}
+        <div class="field-hint mt-2">
+            <i class="fas fa-circle-info"></i>
+            Puedes marcar varias opciones. Si el equipo llegó en perfecto estado, selecciona solo "Funcional".
+        </div>
+
+        {# Descripción de funcionamiento al recibir #}
+        <div class="mt-3">
+            <label for="{{ form.descripcion_funcionamiento.id_for_label }}" class="form-label fw-semibold">
+                Descripción del estado al recibir
+                <span class="required-star">*</span>
+            </label>
+            {{ form.descripcion_funcionamiento }}
+            {% if form.descripcion_funcionamiento.errors %}
+            <div class="field-error">
+                <i class="fas fa-circle-xmark"></i> {{ form.descripcion_funcionamiento.errors|join:", " }}
+            </div>
+            {% endif %}
+            <div class="field-hint">
+                <i class="fas fa-circle-info"></i>
+                Explica detalladamente el estado del equipo: síntomas, ruidos, fallos, etc.
+                Ejemplo: "El ventilador hace ruido excesivo y el panel frontal tiene indicadores en rojo".
+            </div>
+            <div class="char-counter" id="cnt-desc-func">0 / 1000 caracteres</div>
+        </div>
+    </div>
+
+    {# ══════════════════════════════════════════════════════════
+       PASO 2 — HORARIO DE TRABAJO
+    ══════════════════════════════════════════════════════════ #}
+    <div class="step-section">
+        <div class="step-header">
+            <div class="step-num">2</div>
+            <div>
+                <h3 class="mb-0">Horario de trabajo</h3>
+                <p class="step-sub">Registra cuándo iniciaste y cuándo finalizaste el mantenimiento</p>
+            </div>
+        </div>
+
+        <div class="callout callout-blue">
+            <i class="fas fa-clock me-1"></i>
+            <strong>¿Cómo usar el reloj?</strong>
+            Haz clic en el campo de hora y escribe directamente (formato 24h: <strong>08:30</strong>) o
+            usa las flechas ▲▼ del teclado para ajustar. La duración se calculará automáticamente.
+        </div>
+
+        <div class="time-block">
+            <div class="time-row">
+                <div class="time-field">
+                    <div class="time-label">
+                        <i class="fas fa-play-circle"></i> Hora de Inicio
+                        <span class="required-star">*</span>
+                    </div>
+                    {{ form.hora_inicio }}
+                    {% if form.hora_inicio.errors %}
+                    <div class="field-error mt-1">
+                        <i class="fas fa-circle-xmark"></i> {{ form.hora_inicio.errors|join:", " }}
+                    </div>
+                    {% endif %}
+                    <div class="field-hint">
+                        <i class="fas fa-circle-info"></i> Hora en que comenzaste a trabajar en el equipo
+                    </div>
+                </div>
+
+                <div class="time-field">
+                    <div class="time-label">
+                        <i class="fas fa-stop-circle"></i> Hora de Fin
+                        <span class="required-star">*</span>
+                    </div>
+                    {{ form.hora_fin }}
+                    {% if form.hora_fin.errors %}
+                    <div class="field-error mt-1">
+                        <i class="fas fa-circle-xmark"></i> {{ form.hora_fin.errors|join:", " }}
+                    </div>
+                    {% endif %}
+                    <div class="field-hint">
+                        <i class="fas fa-circle-info"></i> Hora en que terminaste el trabajo
+                    </div>
+                </div>
+            </div>
+
+            <div class="time-duration" id="duration-row" style="display:none">
+                <i class="fas fa-hourglass-half" style="color:#5E2D96"></i>
+                <span>Duración estimada:</span>
+                <span class="duration-badge" id="duration-val">—</span>
+                <span id="duration-warn" style="color:#ef4444;display:none">
+                    <i class="fas fa-triangle-exclamation"></i>
+                    La hora de fin debe ser mayor que la de inicio
+                </span>
+            </div>
+        </div>
+    </div>
+
+    {# ══════════════════════════════════════════════════════════
+       PASO 3 — INFORME DE TRABAJO
+    ══════════════════════════════════════════════════════════ #}
+    <div class="step-section">
+        <div class="step-header">
+            <div class="step-num">3</div>
+            <div>
+                <h3 class="mb-0">Informe de trabajo</h3>
+                <p class="step-sub">Detalla qué se hizo y qué materiales se usaron</p>
+            </div>
+        </div>
+
+        <div class="mb-3">
+            <label for="{{ form.procedimientos_realizados.id_for_label }}" class="form-label fw-semibold">
+                Procedimientos realizados <span class="required-star">*</span>
+            </label>
+            {{ form.procedimientos_realizados }}
+            {% if form.procedimientos_realizados.errors %}
+            <div class="field-error">
+                <i class="fas fa-circle-xmark"></i> {{ form.procedimientos_realizados.errors|join:", " }}
+            </div>
+            {% endif %}
+            <div class="field-hint">
+                <i class="fas fa-circle-info"></i>
+                Lista cada acción realizada. Ejemplo: "1. Limpieza de filtros de polvo · 2. Verificación de conexiones · 3. Prueba de tensión en bornes".
+            </div>
+            <div class="char-counter" id="cnt-proc">0 / 2000 caracteres</div>
+        </div>
+
+        <div class="mb-3">
+            <label for="{{ form.equipo_material_insumos.id_for_label }}" class="form-label fw-semibold">
+                Equipos, materiales e insumos utilizados
+            </label>
+            {{ form.equipo_material_insumos }}
+            {% if form.equipo_material_insumos.errors %}
+            <div class="field-error">
+                <i class="fas fa-circle-xmark"></i> {{ form.equipo_material_insumos.errors|join:", " }}
+            </div>
+            {% endif %}
+            <div class="field-hint">
+                <i class="fas fa-circle-info"></i>
+                Anota herramientas, repuestos y consumibles. Ejemplo: "Multímetro, spray contac, 2 fusibles de 5A".
+                Si no se usó ninguno, escribe "N/A".
+            </div>
+        </div>
+
+        <div class="mb-3">
+            <label for="{{ form.descripcion_mantenimiento.id_for_label }}" class="form-label fw-semibold">
+                Descripción detallada del mantenimiento <span class="required-star">*</span>
+            </label>
+            {{ form.descripcion_mantenimiento }}
+            {% if form.descripcion_mantenimiento.errors %}
+            <div class="field-error">
+                <i class="fas fa-circle-xmark"></i> {{ form.descripcion_mantenimiento.errors|join:", " }}
+            </div>
+            {% endif %}
+            <div class="field-hint">
+                <i class="fas fa-circle-info"></i>
+                Explica en detalle qué se hizo al equipo: desmontaje, limpieza, calibración, reparación. Cuanto más detallado, mejor.
+            </div>
+            <div class="char-counter" id="cnt-desc-mant">0 / 2000 caracteres</div>
+        </div>
+    </div>
+
+    {# ══════════════════════════════════════════════════════════
+       PASO 4 — RESULTADOS FINALES
+    ══════════════════════════════════════════════════════════ #}
+    <div class="step-section">
+        <div class="step-header">
+            <div class="step-num">4</div>
+            <div>
+                <h3 class="mb-0">Resultados y estado final</h3>
+                <p class="step-sub">Indica cómo quedó el equipo al finalizar el mantenimiento</p>
+            </div>
+        </div>
+
+        {# Estado de entrega #}
+        <div class="mb-3">
+            <label class="form-label fw-semibold">Estado del equipo al entregarlo <span class="required-star">*</span></label>
+            <div class="check-cards" id="entrega-cards">
+                {% for radio in form.estado_entrega %}
+                <label class="check-card radio-card" data-val="{{ radio.choice_value }}">
+                    {{ radio.tag }}
+                    <div class="check-icon"><i class="fas fa-circle" style="font-size:.5rem; display:none;"></i></div>
+                    <span>{{ radio.choice_label }}</span>
+                </label>
+                {% endfor %}
+            </div>
+            {% if form.estado_entrega.errors %}
+            <div class="field-error mt-1">
+                <i class="fas fa-circle-xmark"></i> {{ form.estado_entrega.errors|join:", " }}
+            </div>
+            {% endif %}
+            <div class="field-hint mt-1">
+                <i class="fas fa-circle-info"></i>
+                Selecciona el estado en que entregaste el equipo al finalizar el servicio.
+            </div>
+        </div>
+
+        {# Contador H/E #}
+        <div class="mb-3" style="max-width:260px">
+            <label for="{{ form.contador_horas.id_for_label }}" class="form-label fw-semibold">
+                Contador de Horas de Equipo (H/E)
+            </label>
+            {{ form.contador_horas }}
+            {% if form.contador_horas.errors %}
+            <div class="field-error">
+                <i class="fas fa-circle-xmark"></i> {{ form.contador_horas.errors|join:", " }}
+            </div>
+            {% endif %}
+            <div class="field-hint">
+                <i class="fas fa-circle-info"></i>
+                Lectura del horómetro al finalizar. Déjalo vacío si el equipo no tiene contador.
+            </div>
+        </div>
+
+        {# Observaciones #}
+        <div class="mb-3">
+            <label for="{{ form.observaciones.id_for_label }}" class="form-label fw-semibold">
+                Observaciones
+            </label>
+            {{ form.observaciones }}
+            {% if form.observaciones.errors %}
+            <div class="field-error">
+                <i class="fas fa-circle-xmark"></i> {{ form.observaciones.errors|join:", " }}
+            </div>
+            {% endif %}
+            <div class="field-hint">
+                <i class="fas fa-circle-info"></i>
+                Anota cualquier situación inusual, riesgo detectado, o recomendación para futuros mantenimientos.
+            </div>
+        </div>
+    </div>
+
+    {# ══════════════════════════════════════════════════════════
+       PASO 5 — CONCLUSIÓN
+    ══════════════════════════════════════════════════════════ #}
+    <div class="step-section">
+        <div class="step-header">
+            <div class="step-num">5</div>
+            <div>
+                <h3 class="mb-0">Conclusión del reporte</h3>
+                <p class="step-sub">Resume el resultado global del mantenimiento</p>
+            </div>
+        </div>
+
+        {{ form.conclusion }}
+        {% if form.conclusion.errors %}
+        <div class="field-error mt-1">
+            <i class="fas fa-circle-xmark"></i> {{ form.conclusion.errors|join:", " }}
+        </div>
+        {% endif %}
+        <div class="field-hint mt-1">
+            <i class="fas fa-circle-info"></i>
+            Resume en 2–3 oraciones el resultado del trabajo. Ejemplo: "Se realizó mantenimiento preventivo completo.
+            El equipo quedó operativo y calibrado. Se recomienda próxima revisión en 6 meses."
+        </div>
+        <div class="char-counter" id="cnt-concl">0 / 1000 caracteres</div>
+    </div>
+
+    {# ══════════════════════════════════════════════════════════
+       PASO 6 — FOTOS DEL MANTENIMIENTO (opcional)
+    ══════════════════════════════════════════════════════════ #}
+    <div class="step-section">
+        <div class="step-header">
+            <div class="step-num">6</div>
+            <div>
+                <h3 class="mb-0">Fotos del mantenimiento <small class="text-muted fw-normal" style="font-size:.75rem;">(Opcional — máx. 2)</small></h3>
+                <p class="step-sub">Adjunta evidencia fotográfica del trabajo realizado</p>
+            </div>
+        </div>
+
+        {# ── Readonly: show existing photos ────────────────── #}
+        {% if readonly %}
+            {% if fotos_existentes %}
+            <div class="d-flex flex-wrap gap-3">
+                {% for fobj in fotos_existentes %}
+                <a href="{{ fobj.foto.url }}" target="_blank">
+                    <img src="{{ fobj.foto.url }}" alt="Foto #{{ forloop.counter }}"
+                         style="width:140px;height:100px;object-fit:cover;border-radius:10px;border:1px solid #e2e8f0;">
+                </a>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="text-muted small mb-0"><i class="fas fa-image me-1"></i>No se adjuntaron fotos a este reporte.</p>
+            {% endif %}
+
+        {# ── Editable: formset upload slots ───────────────── #}
+        {% else %}
+            {{ foto_formset.management_form }}
+
+            {# Show already-saved photos with delete checkbox #}
+            {% for ff in foto_formset %}
+                {% if ff.instance.pk %}
+                <div class="d-flex align-items-center gap-3 mb-2 p-2" style="background:#f8fafc;border-radius:10px;border:1px solid #e2e8f0;">
+                    <img src="{{ ff.instance.foto.url }}" alt="Foto guardada"
+                         style="width:80px;height:60px;object-fit:cover;border-radius:8px;">
+                    {{ ff.id }}
+                    <label class="d-flex align-items-center gap-2 text-danger small fw-semibold mb-0">
+                        {{ ff.DELETE }}
+                        <span>Eliminar esta foto</span>
+                    </label>
+                </div>
+                {% else %}
+                <div class="foto-slot mb-3">
+                    {{ ff.id }}
+                    <div class="d-flex flex-column gap-2">
+                        <label class="form-label fw-semibold" style="font-size:.82rem;color:#475569;">
+                            Foto {{ forloop.counter }}
+                        </label>
+                        {{ ff.foto }}
+                        {% if ff.foto.errors %}
+                        <div class="field-error">{{ ff.foto.errors|striptags }}</div>
+                        {% endif %}
+                        <img class="foto-preview-img mt-1"
+                             src="" alt=""
+                             style="display:none;max-height:120px;max-width:260px;object-fit:contain;border-radius:8px;border:1px solid #e2e8f0;">
+                    </div>
+                </div>
+                {% endif %}
+            {% endfor %}
+        {% endif %}
+    </div>
+
+    {# ══════════════════════════════════════════════════════════
+       ACCIÓN
+    ══════════════════════════════════════════════════════════ #}
+    {% if not readonly %}
+    <div class="callout callout-amber">
+        <i class="fas fa-triangle-exclamation me-1"></i>
+        <strong>Importante:</strong> "Completar Mantenimiento" cierra el reporte
+        <strong>de forma permanente</strong>. Una vez completado, no podrás modificarlo.
+        Usa "Guardar Progreso" si todavía necesitas añadir más información.
+    </div>
+
+    <div class="action-bar">
+        <a href="{% url 'tecnica:tecnico_dashboard' %}" class="btn btn-secondary">
+            <i class="fas fa-arrow-left"></i> Volver al dashboard
+        </a>
+        <div style="display:flex;gap:.75rem;flex-wrap:wrap;">
+            <button type="submit" name="guardar" class="btn-save">
+                <i class="fas fa-floppy-disk"></i> Guardar Progreso
+            </button>
+            <button type="submit" name="completar" class="btn-complete" id="btn-completar"
+                onclick="return confirmComplete(event)">
+                <i class="fas fa-circle-check"></i> Completar Mantenimiento
+            </button>
+        </div>
+    </div>
+    {% else %}
+    <div class="action-bar">
+        <a href="{% url 'tecnica:tecnico_dashboard' %}" class="btn btn-secondary">
+            <i class="fas fa-arrow-left"></i> Volver al dashboard
+        </a>
+    </div>
+    {% endif %}
+
+</form>
+</div><!-- .report-wrap -->
+
+{# Modal de confirmación de completar #}
+<div id="confirm-modal" style="
+    display:none; position:fixed; inset:0; background:rgba(0,0,0,.5);
+    z-index:9999; align-items:center; justify-content:center;">
+    <div style="background:#fff;border-radius:16px;padding:2rem;max-width:420px;width:90%;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.25);">
+        <div style="width:56px;height:56px;border-radius:50%;background:#f0fdf4;border:2px solid #22c55e;
+                    display:flex;align-items:center;justify-content:center;margin:0 auto .9rem;">
+            <i class="fas fa-circle-check" style="font-size:1.5rem;color:#16a34a"></i>
+        </div>
+        <h4 style="margin:.3rem 0 .6rem;font-weight:800;color:#1e293b">¿Completar el mantenimiento?</h4>
+        <p style="color:#64748b;font-size:.88rem;margin-bottom:1.25rem;line-height:1.6">
+            Esta acción <strong>cerrará el reporte de forma permanente</strong>.<br>
+            Una vez completado, el historial quedará bloqueado y no podrá modificarse.
+        </p>
+        <div style="display:flex;gap:.75rem;justify-content:center;">
+            <button onclick="closeConfirm()" class="btn btn-secondary">
+                <i class="fas fa-arrow-left"></i> Revisar antes
+            </button>
+            <button onclick="submitComplete()" class="btn-complete">
+                <i class="fas fa-circle-check"></i> Sí, completar
+            </button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
 <script>
-    // Add form-control class to all inputs for styling
-    document.querySelectorAll('input[type="text"], input[type="number"], input[type="time"], select, textarea').forEach(el => {
-        if (!el.classList.contains('form-control')) {
-            el.classList.add('form-control');
+document.addEventListener('DOMContentLoaded', function () {
+
+    /* ── Apply form-control to widget inputs ─────────────────── */
+    document.querySelectorAll(
+        'input[type="text"], input[type="number"], input[type="time"], textarea, select'
+    ).forEach(el => {
+        if (!el.classList.contains('form-control')) el.classList.add('form-control');
+        if (el.type === 'time') el.classList.add('time-input');
+    });
+
+    /* ── Custom checkbox card styling ─────────────────────────── */
+    const colorMap = {
+        'FUNCIONAL':     'selected-green',
+        'DEFECTUOSO':    'selected-red',
+        'ALARMAS':       'selected-amber',
+        'INTERMITENTE':  'selected',
+    };
+    document.querySelectorAll('#recepcion-cards .check-card').forEach(card => {
+        const input = card.querySelector('input[type="checkbox"]');
+        const icon  = card.querySelector('.check-icon i');
+        const color = colorMap[card.dataset.color] || 'selected';
+
+        function sync() {
+            card.classList.toggle(color, input.checked);
+            icon.style.display = input.checked ? '' : 'none';
+        }
+        sync(); // init from server state
+        card.addEventListener('click', () => { input.checked = !input.checked; sync(); });
+    });
+
+    /* ── Custom radio card (entrega) ──────────────────────────── */
+    document.querySelectorAll('#entrega-cards .radio-card').forEach(card => {
+        const input = card.querySelector('input[type="radio"]');
+        const icon  = card.querySelector('.check-icon i');
+
+        function syncAll() {
+            document.querySelectorAll('#entrega-cards .radio-card').forEach(c => {
+                const ci = c.querySelector('.check-icon i');
+                const checked = c.querySelector('input').checked;
+                c.classList.toggle('selected-green', checked);
+                ci.style.display = checked ? '' : 'none';
+            });
+        }
+        syncAll();
+        card.addEventListener('click', () => { input.checked = true; syncAll(); });
+    });
+
+    /* ── Time duration calculator ─────────────────────────────── */
+    const hiInput = document.getElementById('{{ form.hora_inicio.id_for_label }}') ||
+                    document.querySelector('input[name="hora_inicio"]');
+    const hfInput = document.getElementById('{{ form.hora_fin.id_for_label }}') ||
+                    document.querySelector('input[name="hora_fin"]');
+    const durRow  = document.getElementById('duration-row');
+    const durVal  = document.getElementById('duration-val');
+    const durWarn = document.getElementById('duration-warn');
+
+    function calcDuration() {
+        if (!hiInput || !hfInput || !hiInput.value || !hfInput.value) {
+            durRow.style.display = 'none'; return;
+        }
+        const [hh, mm] = hiInput.value.split(':').map(Number);
+        const [hf, mf] = hfInput.value.split(':').map(Number);
+        const diffMin = (hf * 60 + mf) - (hh * 60 + mm);
+        durRow.style.display = 'flex';
+        if (diffMin <= 0) {
+            durVal.textContent = '—';
+            durWarn.style.display = '';
+        } else {
+            durWarn.style.display = 'none';
+            const h = Math.floor(diffMin / 60), m = diffMin % 60;
+            durVal.textContent = h > 0 ? `${h}h ${m}min` : `${m} min`;
+        }
+    }
+    if (hiInput) hiInput.addEventListener('change', calcDuration);
+    if (hfInput) hfInput.addEventListener('change', calcDuration);
+    calcDuration(); // init
+
+    /* ── Character counters ───────────────────────────────────── */
+    function bindCounter(textarea, counterId, max) {
+        if (!textarea) return;
+        const el = document.getElementById(counterId);
+        function update() {
+            const n = textarea.value.length;
+            el.textContent = `${n} / ${max} caracteres`;
+            el.className = 'char-counter' + (n > max * .9 ? (n >= max ? ' full' : ' warn') : '');
+        }
+        textarea.addEventListener('input', update);
+        update();
+    }
+    bindCounter(document.querySelector('[name="descripcion_funcionamiento"]'), 'cnt-desc-func', 1000);
+    bindCounter(document.querySelector('[name="procedimientos_realizados"]'),  'cnt-proc',       2000);
+    bindCounter(document.querySelector('[name="descripcion_mantenimiento"]'),  'cnt-desc-mant',  2000);
+    bindCounter(document.querySelector('[name="conclusion"]'),                  'cnt-concl',      1000);
+
+    /* ── Progress bar ─────────────────────────────────────────── */
+    const progFill  = document.getElementById('prog-fill');
+    const progLabel = document.getElementById('prog-label');
+    const required = [
+        document.querySelector('[name="descripcion_funcionamiento"]'),
+        document.querySelector('input[name="hora_inicio"]'),
+        document.querySelector('input[name="hora_fin"]'),
+        document.querySelector('[name="procedimientos_realizados"]'),
+        document.querySelector('[name="descripcion_mantenimiento"]'),
+        document.querySelector('[name="conclusion"]'),
+    ].filter(Boolean);
+
+    function updateProgress() {
+        const filled = required.filter(f => f.value && f.value.trim() !== '').length;
+        const pct = Math.round((filled / required.length) * 100);
+        progFill.style.width = pct + '%';
+        progLabel.textContent = pct < 100
+            ? `${filled} de ${required.length} campos obligatorios completados`
+            : '✅ Todos los campos obligatorios están completos';
+    }
+    required.forEach(f => f.addEventListener('input', updateProgress));
+    updateProgress();
+});
+
+/* ── Confirm modal ─────────────────────────────────────────── */
+function confirmComplete(e) {
+    e.preventDefault();
+    document.getElementById('confirm-modal').style.display = 'flex';
+    return false;
+}
+function closeConfirm() {
+    document.getElementById('confirm-modal').style.display = 'none';
+}
+function submitComplete() {
+    const btn = document.createElement('button');
+    btn.type = 'submit'; btn.name = 'completar';
+    btn.style.display = 'none';
+    document.getElementById('report-form').appendChild(btn);
+    btn.click();
+}
+
+/* ── Photo upload preview ──────────────────────────────────── */
+document.querySelectorAll('.foto-slot').forEach(slot => {
+    const input   = slot.querySelector('input[type="file"]');
+    const preview = slot.querySelector('.foto-preview-img');
+    if (!input || !preview) return;
+    input.addEventListener('change', function () {
+        const file = this.files[0];
+        if (file) {
+            const reader = new FileReader();
+            reader.onload = e => { preview.src = e.target.result; preview.style.display = ''; };
+            reader.readAsDataURL(file);
+        } else {
+            preview.style.display = 'none';
         }
     });
+});
 </script>
 {% endblock %}

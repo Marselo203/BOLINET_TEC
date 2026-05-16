@@ -1,0 +1,19 @@
+<div class="mb-4">
+    <ul class="nav nav-pills">
+        <li class="nav-item">
+            <a class="nav-link {% if request.resolver_match.url_name == 'qr_generator' %}active{% endif %}" href="{% url 'qr_generator' %}">
+                <i class="fas fa-plus-circle me-1"></i> Generador
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link {% if request.resolver_match.url_name == 'qr_list_view' %}active{% endif %}" href="{% url 'qr_list_view' %}">
+                <i class="fas fa-list me-1"></i> Historial
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link {% if request.resolver_match.url_name == 'qr_template_view' %}active{% endif %}" href="{% url 'qr_template_view' %}">
+                <i class="fas fa-copy me-1"></i> Plantillas
+            </a>
+        </li>
+    </ul>
+</div>

@@ -1,0 +1,17 @@
+{% extends "base_sistemas.html" %}
+
+{% block title %}Mantenimiento{% endblock %}
+
+{% block extra_js %}
+  {# Tailwind CDN para prototipo rápido #}
+  <script src="https://cdn.tailwindcss.com"></script>
+{% endblock %}
+
+{% block content %}
+  <div class="h-full bg-gray-50 text-gray-800 flex flex-col">
+    <!-- CONTENIDO ESPECÍFICO DE MANTENIMIENTO -->
+    <div class="flex-1 p-4">
+        {% block content_mant %}{% endblock %}
+    </div>
+  </div>
+{% endblock %}

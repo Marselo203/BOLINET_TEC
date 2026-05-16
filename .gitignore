@@ -1,0 +1,119 @@
+# =========================
+# Django / Python
+# =========================
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+*.pyd
+
+# Virtualenvs
+.venv/
+venv/
+env/
+ENV/
+.python-version
+
+# Django secrets / env
+.env
+.env.*
+*.env
+
+# Django local settings
+local_settings.py
+settings_local.py
+
+# Database
+db.sqlite3
+db.sqlite3-journal
+*.sqlite3
+
+# Media & static (ajusta según tu proyecto)
+media/
+staticfiles/
+static_collected/
+collected_static/
+
+# Django translations
+*.mo
+*.pot
+
+# Logs
+*.log
+logs/
+log/
+
+# Celery / Beat
+celerybeat-schedule
+celerybeat.pid
+
+# Cache / sessions
+*.cache
+.cache/
+*.pid
+
+# =========================
+# Testing / Coverage
+# =========================
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+nosetests.xml
+test-results/
+junit.xml
+
+# =========================
+# Build / Packaging
+# =========================
+build/
+dist/
+*.egg-info/
+.eggs/
+pip-wheel-metadata/
+wheels/
+
+# =========================
+# Jupyter / Notebooks
+# =========================
+.ipynb_checkpoints/
+
+# =========================
+# IDEs / Editors
+# =========================
+.vscode/
+.idea/
+*.iml
+*.sublime-project
+*.sublime-workspace
+
+# =========================
+# OS files
+# =========================
+.DS_Store
+Thumbs.db
+
+# =========================
+# Frontend (si usas React/Vite/etc.)
+# =========================
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+dist/
+.vite/
+
+# =========================
+# Optional: dotenv backups
+# =========================
+*.env.bak
+*.env.backup
+
+# =========================
+# Optional: migrations (NO recomendado ignorarlas)
+# =========================
+# Si de verdad quieres ignorar migraciones, descomenta:
+# **/migrations/
+# !**/migrations/__init__.py

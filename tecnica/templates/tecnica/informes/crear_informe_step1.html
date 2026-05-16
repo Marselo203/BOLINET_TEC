@@ -1,0 +1,120 @@
+{% extends 'tecnica/base_tecnica.html' %}
+
+{% block title %}Nuevo Informe de Turno - Técnica{% endblock %}
+
+{% block content %}
+<div class="container mt-5">
+    <div class="row justify-content-center">
+        <div class="col-md-6">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-primary text-white">
+                    <h5 class="mb-0"><i class="fas fa-file-signature"></i> Nuevo Informe de Turno</h5>
+                </div>
+                <div class="card-body p-4">
+                    <p class="text-muted mb-4">Paso 1: Elija la <strong>fecha</strong> (por defecto hoy), luego la <strong>región</strong>. Solo después podrá elegir el <strong>turno</strong> según los programas activos de esa región.</p>
+
+                    <form method="post">
+                        {% csrf_token %}
+
+                        <div class="mb-3">
+                            <label class="form-label fw-bold" for="id_fecha">{{ form.fecha.label }}</label>
+                            {{ form.fecha }}
+                            {% if form.fecha.errors %}
+                            <div class="invalid-feedback d-block">{{ form.fecha.errors }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-bold" for="id_region">{{ form.region.label }}</label>
+                            {{ form.region }}
+                            {% if form.region.errors %}
+                            <div class="invalid-feedback d-block">{{ form.region.errors }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div id="turno-field-wrapper" class="mb-3" style="display: none;" aria-hidden="true">
+                            <label class="form-label fw-bold" for="id_turno">{{ form.turno.label }}</label>
+                            {{ form.turno }}
+                            {% if form.turno.errors %}
+                            <div class="invalid-feedback d-block">{{ form.turno.errors }}</div>
+                            {% endif %}
+                            <p class="form-text small text-muted mb-0" id="turno-help"></p>
+                        </div>
+
+                        {% if form.non_field_errors %}
+                        <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+                        {% endif %}
+
+                        <div class="d-grid mt-4">
+                            <button type="submit" class="btn btn-primary btn-lg">Continuar <i class="fas fa-arrow-right ms-2"></i></button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.addEventListener("DOMContentLoaded", function() {
+        const regionSelect = document.getElementById('id_region');
+        const turnoSelect = document.getElementById('id_turno');
+        const turnoWrapper = document.getElementById('turno-field-wrapper');
+        const turnoHelp = document.getElementById('turno-help');
+
+        const regionTurnos = {{ region_turnos_json|safe }};
+        const turnoLabels = {{ turno_labels_json|safe }};
+
+        function updateTurnoOptions() {
+            const selectedRegion = regionSelect.value;
+            const currentTurno = turnoSelect.value;
+
+            turnoSelect.innerHTML = '';
+            turnoSelect.add(new Option('— Seleccione turno —', ''));
+
+            if (!selectedRegion) {
+                turnoWrapper.style.display = 'none';
+                turnoWrapper.setAttribute('aria-hidden', 'true');
+                turnoHelp.textContent = '';
+                return;
+            }
+
+            const key = String(selectedRegion);
+            const availableTurnos = regionTurnos[key] || [];
+
+            turnoWrapper.style.display = 'block';
+            turnoWrapper.setAttribute('aria-hidden', 'false');
+
+            if (!availableTurnos.length) {
+                turnoHelp.textContent = 'Esta región no tiene programas por turno configurados. No puede continuar hasta que existan programas activos.';
+                return;
+            }
+
+            availableTurnos.sort();
+            availableTurnos.forEach(function(tval) {
+                const label = turnoLabels[tval] || tval;
+                turnoSelect.add(new Option(label, tval));
+            });
+
+            if (availableTurnos.includes(currentTurno)) {
+                turnoSelect.value = currentTurno;
+            } else if (availableTurnos.length === 1) {
+                turnoSelect.value = availableTurnos[0];
+            } else {
+                turnoSelect.value = '';
+            }
+
+            if (availableTurnos.length === 1) {
+                turnoHelp.textContent = 'Solo hay un turno con programas para esta región; quedó seleccionado automáticamente.';
+            } else {
+                turnoHelp.textContent = 'Se muestran los turnos que tienen al menos un programa activo en esta región.';
+            }
+        }
+
+        regionSelect.addEventListener('change', updateTurnoOptions);
+        updateTurnoOptions();
+    });
+</script>
+{% endblock %}

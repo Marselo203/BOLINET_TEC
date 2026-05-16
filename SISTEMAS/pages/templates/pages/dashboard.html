@@ -1,0 +1,273 @@
+{% extends "base_sistemas.html" %}
+
+{% block title %}Inicio – Panel de Reportes{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+        <div>
+            <h1 style="font-size: 2rem; font-weight: 700; color: var(--dark);">Bienvenido al BOLINET</h1>
+            <p style="color: var(--secondary); font-size: 1rem;">Accede a los módulos y herramientas disponibles según tus permisos.</p>
+        </div>
+        <div>
+            {% if is_staff %}
+            <a href="/admin/" class="btn btn-secondary shadow-sm">
+                <i class="fas fa-cog"></i> Configuración Backend Admin
+            </a>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <!-- Main Modules -->
+    <div class="col-lg-8 pe-lg-4">
+
+        <!-- Sección: Sistemas y Soporte -->
+        <div class="mb-5">
+            <h2 class="h5 mb-3" style="color: var(--primary-dark); font-weight: 600; border-bottom: 2px solid var(--primary); padding-bottom: 0.5rem;">
+                <i class="fas fa-laptop-code me-2"></i> Sistemas y Soporte
+            </h2>
+            
+            <div class="row">
+                {% if not can_mant and not can_inv and not can_imp %}
+                <div class="col-12">
+                    <div class="alert alert-info border-0 shadow-sm d-flex align-items-center">
+                        <i class="fas fa-info-circle fa-2x me-3 text-info"></i>
+                        <div>
+                            <strong>Sin acceso a Sistemas:</strong><br>
+                            No dispones de módulos de mantenimiento, inventario o impresoras asignados. Si crees que es un error, contacta al administrador del sistema.
+                        </div>
+                    </div>
+                </div>
+                {% else %}
+                
+                    {% if can_mant %}
+                    <div class="col-md-6 mb-4">
+                        <a href="/mantenimiento/" class="card card-hover h-100 text-decoration-none text-dark">
+                            <div class="card-body">
+                                <div style="background-color: #eff6ff; width: 3rem; height: 3rem; border-radius: 0.75rem; display: flex; align-items: center; justify-content: center; margin-bottom: 1rem;">
+                                    <i class="fas fa-tools" style="font-size: 1.5rem; color: var(--primary);"></i>
+                                </div>
+                                <h3 class="card-title h5" style="font-weight: 600;">Mantenimientos</h3>
+                                <p class="text-muted mb-0" style="font-size: 0.875rem;">Programación, control e historial.</p>
+                                <div class="mt-4" style="color: var(--primary); font-size: 0.875rem; font-weight: 500;">
+                                    Abrir Módulo <i class="fas fa-arrow-right ms-1" style="font-size: 0.75rem;"></i>
+                                </div>
+                            </div>
+                        </a>
+                    </div>
+                    {% endif %}
+
+                    {% if can_inv %}
+                    <div class="col-md-6 mb-4">
+                        <a href="/inventario/" class="card card-hover h-100 text-decoration-none text-dark">
+                            <div class="card-body">
+                                <div style="background-color: #eff6ff; width: 3rem; height: 3rem; border-radius: 0.75rem; display: flex; align-items: center; justify-content: center; margin-bottom: 1rem;">
+                                    <i class="fas fa-boxes" style="font-size: 1.5rem; color: var(--primary);"></i>
+                                </div>
+                                <h3 class="card-title h5" style="font-weight: 600;">Inventario</h3>
+                                <p class="text-muted mb-0" style="font-size: 0.875rem;">PCs, periféricos y dispositivos.</p>
+                                <div class="mt-4" style="color: var(--primary); font-size: 0.875rem; font-weight: 500;">
+                                    Abrir Módulo <i class="fas fa-arrow-right ms-1" style="font-size: 0.75rem;"></i>
+                                </div>
+                            </div>
+                        </a>
+                    </div>
+                    {% endif %}
+
+                    {% if can_imp %}
+                    <div class="col-md-6 mb-4">
+                        <a href="/impresoras/panel/" class="card card-hover h-100 text-decoration-none text-dark border-primary" style="border-width: 2px;">
+                            <div class="card-body">
+                                <div style="background-color: var(--primary); width: 3rem; height: 3rem; border-radius: 0.75rem; display: flex; align-items: center; justify-content: center; margin-bottom: 1rem;">
+                                    <i class="fas fa-print" style="font-size: 1.5rem; color: white;"></i>
+                                </div>
+                                <h3 class="card-title h5" style="font-weight: 600;">Impresoras</h3>
+                                <p class="text-muted mb-0" style="font-size: 0.875rem;">Panel de control y stock de tóner, tinta, perfiles y áreas.</p>
+                                <div class="mt-4" style="color: var(--primary); font-size: 0.875rem; font-weight: 500;">
+                                    Abrir Módulo <i class="fas fa-arrow-right ms-1" style="font-size: 0.75rem;"></i>
+                                </div>
+                            </div>
+                        </a>
+                    </div>
+                    {% endif %}
+
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Sección: Reportes -->
+        <div class="mb-5">
+            <h2 class="h5 mb-3" style="color: var(--primary-dark); font-weight: 600; border-bottom: 2px solid var(--primary); padding-bottom: 0.5rem;">
+                <i class="fas fa-chart-line me-2"></i> Reportes Generales
+            </h2>
+            
+            <div class="row">
+                {% if not can_sims %}
+                <div class="col-12">
+                    <div class="alert alert-light border shadow-sm d-flex align-items-center">
+                        <i class="fas fa-lock fa-2x me-3 text-secondary"></i>
+                        <div class="text-muted">
+                            <strong>Restringido:</strong><br>
+                            Los módulos de reportes no están asignados en tu cuenta actual.
+                        </div>
+                    </div>
+                </div>
+                {% else %}
+                
+                    {% if can_sims %}
+                    <div class="col-md-6 mb-4">
+                        <a href="/reportes/sims/" class="card card-hover h-100 text-decoration-none text-dark">
+                            <div class="card-body">
+                                <div style="background-color: #eff6ff; width: 3rem; height: 3rem; border-radius: 0.75rem; display: flex; align-items: center; justify-content: center; margin-bottom: 1rem;">
+                                    <i class="fas fa-sim-card" style="font-size: 1.5rem; color: var(--primary);"></i>
+                                </div>
+                                <h3 class="card-title h5" style="font-weight: 600;">Consumos SIMs</h3>
+                                <p class="text-muted mb-0" style="font-size: 0.875rem;">Scraping ENTEL/TIGO, consumo y alertas de deuda.</p>
+                                <div class="mt-4" style="color: var(--primary); font-size: 0.875rem; font-weight: 500;">
+                                    Abrir Módulo <i class="fas fa-arrow-right ms-1" style="font-size: 0.75rem;"></i>
+                                </div>
+                            </div>
+                        </a>
+                    </div>
+                    {% endif %}
+                    
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Sección: Herramientas Administrativas -->
+        {% if is_staff %}
+        <div class="mb-5">
+            <h2 class="h5 mb-3" style="color: var(--primary-dark); font-weight: 600; border-bottom: 2px solid var(--primary); padding-bottom: 0.5rem;">
+                <i class="fas fa-cogs me-2"></i> Herramientas de Administración
+            </h2>
+            
+            <div class="row">
+                <div class="col-md-6 mb-4">
+                    <a href="{% url 'recipients_list' %}" class="card card-hover h-100 text-decoration-none text-dark">
+                        <div class="card-body">
+                            <div style="background-color: #eff6ff; width: 3rem; height: 3rem; border-radius: 0.75rem; display: flex; align-items: center; justify-content: center; margin-bottom: 1rem;">
+                                <i class="fab fa-telegram" style="font-size: 1.5rem; color: var(--primary);"></i>
+                            </div>
+                            <h3 class="card-title h5" style="font-weight: 600;">Alertas Telegram</h3>
+                            <p class="text-muted mb-0" style="font-size: 0.875rem;">Gestionar configuración y programar destinatarios.</p>
+                            <div class="mt-4" style="color: var(--primary); font-size: 0.875rem; font-weight: 500;">
+                                Gestionar <i class="fas fa-arrow-right ms-1" style="font-size: 0.75rem;"></i>
+                            </div>
+                        </div>
+                    </a>
+                </div>
+
+                <div class="col-md-6 mb-4">
+                    <a href="{% url 'qr_generator' %}" class="card card-hover h-100 text-decoration-none text-dark">
+                        <div class="card-body">
+                            <div style="background-color: #eff6ff; width: 3rem; height: 3rem; border-radius: 0.75rem; display: flex; align-items: center; justify-content: center; margin-bottom: 1rem;">
+                                <i class="fas fa-qrcode" style="font-size: 1.5rem; color: var(--primary);"></i>
+                            </div>
+                            <h3 class="card-title h5" style="font-weight: 600;">Generador QR</h3>
+                            <p class="text-muted mb-0" style="font-size: 0.875rem;">Plantillas dinámicas para activos y activos fijos.</p>
+                            <div class="mt-4" style="color: var(--primary); font-size: 0.875rem; font-weight: 500;">
+                                Abrir Panel <i class="fas fa-arrow-right ms-1" style="font-size: 0.75rem;"></i>
+                            </div>
+                        </div>
+                    </a>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+    </div>
+
+    <!-- Sidebar / UptimeRobot -->
+    <div class="col-lg-4">
+        <div class="card shadow-sm border-0 sticky-lg-top" style="top: 100px; z-index: 10;">
+            <div class="card-header bg-white border-bottom-0 pt-4 pb-2">
+                <div class="d-flex align-items-center gap-3">
+                    <div style="background-color: #d1fae5; width: 2.5rem; height: 2.5rem; border-radius: 0.5rem; display: flex; align-items: center; justify-content: center;">
+                        <i class="fas fa-heartbeat" style="color: #059669; font-size: 1.25rem;"></i>
+                    </div>
+                    <div>
+                        <h3 class="h6 mb-0" style="font-weight: 700; color: var(--dark);">Estado de servicios</h3>
+                        <p class="text-muted mb-0" style="font-size: 0.75rem;">UptimeRobot Monitor</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card-body">
+                {% if uptimerobot.totals %}
+                <div class="mb-3 d-flex justify-content-between align-items-center">
+                    <span class="text-secondary small fw-medium">Ratio general</span>
+                    <span class="badge bg-success rounded-pill px-3 py-2 shadow-sm">{{ uptimerobot.totals.up }}/{{ uptimerobot.totals.count }} OK</span>
+                </div>
+                {% endif %}
+
+                {% if uptimerobot.error %}
+                <div class="alert alert-warning text-sm border-0 shadow-sm">
+                    <i class="fas fa-exclamation-triangle me-1"></i> {{ uptimerobot.error }}
+                </div>
+                {% elif not uptimerobot.enabled %}
+                <p class="text-muted text-center py-3 bg-light rounded" style="font-size: 0.875rem;">
+                    Monitoreo desactivado.<br> Configura <code>UPTIMEROBOT_API_KEY</code>.
+                </p>
+                {% else %}
+                
+                <div class="row g-2 mb-4 text-center">
+                    <div class="col-4">
+                        <div class="p-2 rounded" style="background: #f8fafc;">
+                            <div class="text-secondary" style="font-size: 0.7rem; font-weight: 600; text-transform: uppercase;">Monitores</div>
+                            <div style="font-weight: 700; font-size: 1.1rem;">{{ uptimerobot.totals.count|default:"0" }}</div>
+                        </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="p-2 rounded" style="background: #ecfdf5;">
+                            <div style="color: #059669; font-size: 0.7rem; font-weight: 600; text-transform: uppercase;">Arriba</div>
+                            <div style="font-weight: 700; color: #059669; font-size: 1.1rem;">{{ uptimerobot.totals.up|default:"0" }}</div>
+                        </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="p-2 rounded" style="background: #fef2f2;">
+                            <div style="color: #dc2626; font-size: 0.7rem; font-weight: 600; text-transform: uppercase;">Caídos</div>
+                            <div style="font-weight: 700; color: #dc2626; font-size: 1.1rem;">{{ uptimerobot.totals.down|default:"0" }}</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="border-top pt-3">
+                    <p class="text-muted mb-3" style="font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Detalle Reciente</p>
+                    <ul class="list-unstyled mb-0 gap-2 d-flex flex-column">
+                        {% for m in uptimerobot.monitors %}
+                        <li class="d-flex justify-content-between align-items-center p-2 rounded hover-bg-light transition" style="font-size: 0.875rem; background: #f8fafc;">
+                            <div class="text-truncate pe-2" style="max-width: 70%;">
+                                <a href="{{ m.url|default:'#' }}" target="_blank" class="text-dark text-decoration-none fw-medium">
+                                    {{ m.name }}
+                                </a>
+                            </div>
+                            <div>
+                                {% if m.status == 'up' %}
+                                <span class="badge bg-success rounded-pill px-2">UP</span>
+                                {% elif m.status == 'down' %}
+                                <span class="badge bg-danger rounded-pill px-2">DOWN</span>
+                                {% else %}
+                                <span class="badge bg-secondary rounded-pill px-2">{{ m.status|upper }}</span>
+                                {% endif %}
+                            </div>
+                        </li>
+                        {% empty %}
+                        <li class="text-muted text-center py-2" style="font-size: 0.875rem;">No hay monitores activos.</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+
+                <div class="mt-4 pb-2">
+                    <a href="https://uptimerobot.com/dashboard" target="_blank" class="btn btn-primary w-100 fw-medium shadow-sm">
+                        Panel en vivo <i class="fas fa-external-link-alt ms-1"></i>
+                    </a>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
