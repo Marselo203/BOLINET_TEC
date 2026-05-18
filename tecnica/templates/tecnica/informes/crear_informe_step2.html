@@ -33,7 +33,9 @@
         <div class="card-header bg-light">
              <strong>Fecha:</strong> {{ object.fecha|date:"d/m/Y" }} | 
              <strong>Turno:</strong> {{ object.get_turno_display }} | 
-             <strong>Región:</strong> {{ object.region.nombre }}
+             <strong>Región:</strong> {{ object.region.nombre }} |
+             <strong>Entrada:</strong> {{ object.hora_entrada|time:"H:i" }} | 
+             <strong>Salida:</strong> {{ object.hora_salida|time:"H:i" }}
         </div>
         <div class="card-body">
             <form method="post">
@@ -160,8 +162,9 @@
 
                     <!-- Operadores -->
                     <div class="tab-pane fade" id="operadores" role="tabpanel">
+                        <p class="text-muted small mb-3"><i class="fas fa-info-circle me-1"></i> El tipo de entrada para responsable (lista o texto libre) está configurado por el administrador para cada cargo.</p>
                         <table class="table table-bordered align-middle">
-                            <thead class="table-light"><tr><th width="25%">Cargo</th><th width="25%">Responsable</th><th width="20%">Estado</th><th>Observación</th></tr></thead>
+                            <thead class="table-light"><tr><th width="22%">Cargo</th><th width="38%">Responsable / Pasante</th><th width="18%">Estado</th><th>Observación</th></tr></thead>
                             <tbody>
                                 {% for formset_form in operadores_formset %}
                                 <tr>
@@ -170,7 +173,10 @@
                                         {{ formset_form.cargo }}
                                     </td>
                                     <td class="fw-semibold text-dark">{{ formset_form.instance.cargo.nombre }}</td>
-                                    <td>{{ formset_form.responsable }}</td>
+                                    <td>
+                                        {{ formset_form.responsable_fk }}
+                                        {{ formset_form.responsable }}
+                                    </td>
                                     <td>{{ formset_form.estado }}</td>
                                     <td>{{ formset_form.observacion }}</td>
                                 </tr>
@@ -178,6 +184,7 @@
                             </tbody>
                         </table>
                     </div>
+
                 </div>
                 
                 <hr>
@@ -305,12 +312,14 @@
     }
 
     $(document).ready(function() {
-        $('select[id$="-responsable"]').select2({
+        // ── Select2 en FK de responsables ──
+        $('.op-responsable-fk').select2({
             width: '100%',
-            placeholder: "Buscar responsable...",
-            allowClear: true
+            placeholder: 'Buscar responsable...',
+            allowClear: true,
         });
     });
 })();
 </script>
 {% endblock %}
+

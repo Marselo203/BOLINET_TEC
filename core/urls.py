@@ -22,8 +22,9 @@ urlpatterns = [
     path("accounts/cambiar-password-forzado/", cambiar_contrasena_forzado, name="cambiar_contrasena_forzado"),
 
     # Dashboard & Hub
-    path("", pages_views.dashboard, name="dashboard"),
-    path("hub/", pages_views.module_hub, name="module_hub"),
+    path("", pages_views.module_hub, name="module_hub"),
+    path("hub/", pages_views.module_hub, name="module_hub_old"),
+    path("sistemas/", pages_views.dashboard, name="dashboard"),
     path("", include("django.contrib.auth.urls")),
 
     # Apps

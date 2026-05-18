@@ -55,8 +55,28 @@ ALL_MODULES = [
         'name': 'Técnica',
         'icon': 'fas fa-network-wired',
         'url': '/tecnica/',
-        'description': 'Gestión técnica, inventario y mantenimientos.',
+        'description': 'Portal de Gestión Técnica',
         'color': '#5E2D96',
+        'submodules': [
+            {
+                'key': 'tecnica_jefe',
+                'name': 'Jefatura Técnica',
+                'icon': 'fas fa-user-tie',
+                'url': '/tecnica/jefe/dashboard/',
+                'description': 'Panel administrativo de jefatura.',
+                'color': '#5E2D96',
+                'roles': ['Jefe de Técnica']
+            },
+            {
+                'key': 'tecnica_tecnico',
+                'name': 'Técnicos de Turno',
+                'icon': 'fas fa-tools',
+                'url': '/tecnica/tecnico/dashboard/',
+                'description': 'Panel operativo para técnicos.',
+                'color': '#8B5CF6',
+                'roles': ['Técnicos', 'Visualizadores']
+            }
+        ]
     },
     {
         'key': 'sistemas',
@@ -121,17 +141,38 @@ GROUP_MODULE_MAP = {
 def get_allowed_modules(user, groups, is_staff):
     """
     Return list of module dicts the user can access.
-    Modules that have 'submodules' are returned as-is (sub-módulos van incluidos).
+    Modules that have 'submodules' are filtered based on roles.
     """
-    if is_staff or user.is_superuser:
-        return ALL_MODULES
-
     allowed_keys = set()
     for group_name in groups:
         keys = GROUP_MODULE_MAP.get(group_name, [])
         allowed_keys.update(keys)
 
-    return [m for m in ALL_MODULES if m['key'] in allowed_keys]
+    filtered_modules = []
+    
+    for m in ALL_MODULES:
+        # Check if user has access to the main module
+        has_main_access = is_staff or user.is_superuser or (m['key'] in allowed_keys)
+        
+        if has_main_access:
+            m_copy = dict(m)
+            if 'submodules' in m_copy:
+                if is_staff or user.is_superuser:
+                    m_copy['submodules'] = list(m_copy['submodules'])
+                else:
+                    m_copy['submodules'] = [
+                        sub for sub in m_copy['submodules'] 
+                        if not sub.get('roles') or any(g in sub.get('roles', []) for g in groups)
+                    ]
+                
+                # Only include the group module if there are submodules available, 
+                # or if it originally had no role restrictions on its submodules.
+                if m_copy['submodules'] or not any('roles' in sub for sub in m['submodules']):
+                    filtered_modules.append(m_copy)
+            else:
+                filtered_modules.append(m_copy)
+
+    return filtered_modules
 
 
 def generate_user_token(user):

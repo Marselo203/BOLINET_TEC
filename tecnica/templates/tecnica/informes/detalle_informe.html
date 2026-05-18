@@ -1,278 +1,513 @@
 {% extends 'tecnica/base_tecnica.html' %}
+{% load static %}
 
-{% block title %}Informe de Turno - Técnica{% endblock %}
+{% block title %}Informe de Turno #{{ informe.id }} – {{ informe.region.nombre }}{% endblock %}
+
+{% block extra_css %}
+<style>
+/* ── Variables ─────────────────────────── */
+:root { --rpt-primary: #4f2682; --rpt-accent: #7c3aed; }
+
+/* ── Botones acción (no imprimir) ───────── */
+.no-print { }
+
+/* ── Contenedor del reporte ─────────────── */
+.report-wrap {
+    max-width: 860px;
+    margin: 0 auto;
+    background: #fff;
+    border-radius: 12px;
+    box-shadow: 0 4px 32px rgba(79,38,130,.12);
+    overflow: hidden;
+}
+
+/* ── Cabecera principal ─────────────────── */
+.rpt-header {
+    background: linear-gradient(135deg, #4f2682 0%, #7c3aed 100%);
+    color: #fff;
+    padding: 2.5rem 3rem 1.8rem;
+    position: relative;
+}
+.rpt-header::after {
+    content:'';
+    position:absolute;
+    bottom:-1px; left:0; right:0; height:32px;
+    background: #fff;
+    clip-path: ellipse(55% 100% at 50% 100%);
+}
+.rpt-logo-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 1rem;
+}
+.rpt-badge {
+    background: rgba(255,255,255,.18);
+    border: 1px solid rgba(255,255,255,.3);
+    border-radius: 999px;
+    padding: .25em .9em;
+    font-size: .78rem;
+    font-weight: 700;
+    letter-spacing: .04em;
+}
+.rpt-title {
+    font-size: 2rem;
+    font-weight: 900;
+    letter-spacing: .06em;
+    margin: 0;
+    line-height: 1.1;
+}
+.rpt-subtitle {
+    font-size: 1rem;
+    opacity: .85;
+    margin-top: .25rem;
+}
+
+/* ── Barra de meta-datos ───────────────── */
+.rpt-meta-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem 1.5rem;
+    padding: 1.1rem 3rem;
+    background: #f8f5ff;
+    border-bottom: 2px solid #ede9fe;
+    font-size: .87rem;
+}
+.rpt-meta-bar .meta-item {
+    display: flex;
+    align-items: center;
+    gap: .45rem;
+    color: #4f2682;
+    font-weight: 600;
+}
+.rpt-meta-bar .meta-item i { opacity: .7; }
+
+/* ── Cuerpo del reporte ─────────────────── */
+.rpt-body { padding: 2rem 3rem 3rem; }
+
+/* ── Títulos de sección ─────────────────── */
+.rpt-section-title {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+    font-size: 1rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .07em;
+    color: #4f2682;
+    border-bottom: 2px solid #ede9fe;
+    padding-bottom: .5rem;
+    margin-bottom: 1rem;
+}
+.rpt-section-title .icon-dot {
+    width: 10px; height: 10px;
+    background: #7c3aed;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+/* ── Card de alerta (obs. generales / reparación) */
+.rpt-alert-card {
+    border-left: 4px solid #7c3aed;
+    background: #f8f5ff;
+    border-radius: 0 8px 8px 0;
+    padding: 1rem 1.25rem;
+    font-size: .9rem;
+    line-height: 1.65;
+    color: #3b1d70;
+}
+.rpt-alert-card.danger {
+    border-left-color: #dc2626;
+    background: #fff1f1;
+    color: #7f1d1d;
+}
+
+/* ── Tabla de adelantos ─────────────────── */
+.rpt-table { width: 100%; border-collapse: collapse; font-size: .86rem; }
+.rpt-table th {
+    background: #f3f0ff;
+    color: #4f2682;
+    font-weight: 700;
+    padding: .5rem .75rem;
+    border: 1px solid #ddd6fe;
+    font-size: .78rem;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+}
+.rpt-table td {
+    padding: .5rem .75rem;
+    border: 1px solid #e5e7eb;
+    vertical-align: top;
+    color: #374151;
+}
+.rpt-table tr:nth-child(even) td { background: #fafafa; }
+
+/* ── Señales grid ───────────────────────── */
+.senales-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: .6rem;
+}
+.senal-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    padding: .6rem .85rem;
+    background: #fff;
+}
+.senal-name { font-weight: 600; font-size: .87rem; color: #1f2937; }
+.senal-obs { font-size: .75rem; color: #6b7280; margin-top: .2rem; font-style: italic; }
+.estado-pill {
+    white-space: nowrap;
+    font-size: .75rem;
+    font-weight: 700;
+    border-radius: 999px;
+    padding: .2em .75em;
+    flex-shrink: 0;
+}
+.ep-normal { background: #dcfce7; color: #166534; border: 1px solid #bbf7d0; }
+.ep-falla  { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+.ep-ausencia { background: #fef9c3; color: #854d0e; border: 1px solid #fde68a; }
+.ep-nd     { background: #f3f4f6; color: #6b7280; border: 1px solid #e5e7eb; }
+
+/* ── Bloque programa ────────────────────── */
+.prog-block { border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden; margin-bottom: 1rem; }
+.prog-header {
+    background: #f3f0ff;
+    color: #4f2682;
+    font-weight: 800;
+    font-size: .85rem;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    padding: .6rem 1rem;
+    border-bottom: 1px solid #ddd6fe;
+}
+.prog-table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.prog-table td {
+    padding: .45rem .9rem;
+    border-bottom: 1px solid #f3f4f6;
+    color: #374151;
+    vertical-align: middle;
+}
+.prog-table tr:last-child td { border-bottom: none; }
+.prog-table .param-parent { font-weight: 700; background: #fafafa; }
+.prog-table .param-child {
+    padding-left: 2.2rem;
+    border-left: 3px solid #ede9fe;
+}
+.prog-obs { font-size: .78rem; color: #6b7280; font-style: italic; }
+
+/* ── Tabla operadores ───────────────────── */
+.op-table { width: 100%; border-collapse: collapse; font-size: .87rem; }
+.op-table th {
+    background: #f3f0ff;
+    color: #4f2682;
+    font-weight: 700;
+    padding: .55rem .85rem;
+    border: 1px solid #ddd6fe;
+    font-size: .78rem;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+}
+.op-table td {
+    padding: .55rem .85rem;
+    border: 1px solid #e5e7eb;
+    vertical-align: middle;
+}
+.op-table tr:nth-child(even) td { background: #fafafa; }
+
+/* ── Firma ──────────────────────────────── */
+.rpt-signature {
+    margin-top: 3rem;
+    display: flex;
+    justify-content: center;
+}
+.sig-box {
+    text-align: center;
+    padding: 1rem 3rem 0;
+    border-top: 2px solid #4f2682;
+    min-width: 260px;
+}
+.sig-name { font-size: 1.05rem; font-weight: 800; color: #1f2937; }
+.sig-role { font-size: .78rem; text-transform: uppercase; letter-spacing: .08em; color: #7c3aed; font-weight: 700; }
+
+/* ── Numeración de página ──────────────── */
+.rpt-footer-bar {
+    background: #f8f5ff;
+    border-top: 2px solid #ede9fe;
+    padding: .75rem 3rem;
+    display: flex;
+    justify-content: space-between;
+    font-size: .78rem;
+    color: #7c3aed;
+    font-weight: 600;
+}
+
+/* ═══════════════════════════════════════════
+   MEDIA PRINT
+═══════════════════════════════════════════ */
+@media print {
+    body { background: white !important; margin: 0; }
+    body * { visibility: hidden; }
+    .print-wrap, .print-wrap * { visibility: visible; }
+    .no-print { display: none !important; }
+
+    .print-wrap {
+        position: absolute; left: 0; top: 0;
+        width: 100%; max-width: 100%;
+        margin: 0; padding: 0;
+    }
+    .report-wrap {
+        box-shadow: none !important;
+        border-radius: 0 !important;
+    }
+    .rpt-header { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .rpt-meta-bar, .prog-header, .rpt-table th, .op-table th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .senal-card { page-break-inside: avoid; }
+    .prog-block  { page-break-inside: avoid; }
+    .rpt-footer-bar { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .ep-normal, .ep-falla, .ep-ausencia, .ep-nd { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+</style>
+{% endblock %}
 
 {% block content %}
-<div class="container-fluid py-4" style="max-width: 1200px;">
-    <!-- Acciones de Cabecera -->
-    <div class="d-flex justify-content-between align-items-center mb-4 no-print">
-        <h2 class="mb-0 fw-bold text-primary-custom">
-            <i class="fas fa-file-invoice opacity-75 me-2"></i> Reporte Operativo
-        </h2>
-        <div class="btn-group shadow-sm">
-             <a href="{% url 'tecnica:informe_list' %}" class="btn btn-light border">
-                <i class="fas fa-arrow-left text-muted"></i> Volver
-            </a>
-            <button onclick="window.print()" class="btn btn-primary text-white">
-                <i class="fas fa-print"></i> PDF / Imprimir
-            </button>
-        </div>
-    </div>
+<div class="print-wrap">
 
-    <!-- Contenedor Principal (lo que se imprime) -->
-    <div class="card border-0 shadow form-report-card print-container mx-auto" style="border-radius: 12px; overflow: hidden;">
-        
-        <!-- Cabecera del Reporte -->
-        <div class="report-header position-relative bg-primary-custom text-white p-5 text-center">
-            <div class="position-absolute top-0 start-0 w-100 h-100" style="background: url('https://www.transparenttextures.com/patterns/cubes.png') opacity(0.1);"></div>
-            <h1 class="display-5 fw-bold mb-2 position-relative" style="letter-spacing: 1px; z-index: 1;">
-                INFORME DIARIO
-            </h1>
-            <h4 class="fw-light mb-0 position-relative" style="z-index: 1;">
-                {{ informe.fecha|date:"d DE F DE Y"|upper }}
-            </h4>
-        </div>
-
-        <div class="bg-light border-bottom p-3 text-center mb-4 text-primary-custom d-flex justify-content-center gap-4 fw-bold print-border">
-            <span><i class="fas fa-map-marker-alt opacity-75"></i> Región: {{ informe.region.nombre }}</span>
-            <span><i class="fas fa-clock opacity-75"></i> Turno: {{ informe.get_turno_display }}</span>
-        </div>
-
-        <div class="card-body px-5 pb-5">
-            
-            {% if informe.observaciones_generales %}
-            <div class="mb-4 p-4 bg-light rounded-3 border-start border-4 border-warning print-break-inside-avoid print-border">
-                <h5 class="fw-bold text-dark mb-3"><i class="fas fa-comment-dots text-warning me-2 print-hide"></i> Observaciones Generales</h5>
-                <p class="mb-0 fs-6 text-secondary" style="line-height: 1.6;">{{ informe.observaciones_generales|linebreaksbr }}</p>
-            </div>
-            {% endif %}
-
-            {% if informe.adelantos_noticias %}
-            <div class="mb-4 p-4 bg-white rounded-3 border print-break-inside-avoid print-border">
-                <h5 class="fw-bold text-dark mb-3"><i class="fas fa-newspaper text-primary me-2 print-hide"></i> Noticias extras / adelanto inf.</h5>
-                <div class="table-responsive">
-                    <table class="table table-sm table-bordered mb-0">
-                        <thead class="table-light"><tr><th style="width: 9rem;">Hora</th><th>Observaciones</th></tr></thead>
-                        <tbody>
-                            {% for fila in informe.adelantos_noticias %}
-                            <tr>
-                                <td class="text-nowrap">{{ fila.hora|default:"—" }}</td>
-                                <td>{{ fila.observaciones|default:""|linebreaksbr }}</td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-            {% endif %}
-
-            {% if informe.equipos_en_reparacion %}
-            <div class="mb-5 p-4 bg-danger bg-opacity-10 rounded-3 border-start border-4 border-danger print-break-inside-avoid print-border">
-                <h5 class="fw-bold text-danger mb-3"><i class="fas fa-tools me-2 print-hide"></i> Equipos en Reparación</h5>
-                <p class="mb-0 fs-6 text-dark" style="line-height: 1.6;">{{ informe.equipos_en_reparacion|linebreaksbr }}</p>
-            </div>
-            {% endif %}
-
-            <!-- SEÑALES -->
-            <div class="mb-5 print-break-inside-avoid">
-                <h4 class="fw-bold text-primary-custom border-bottom pb-2 mb-4 d-flex align-items-center">
-                    <i class="fas fa-broadcast-tower fa-sm opacity-50 me-2 print-hide"></i> Señales de Monitoreo
-                </h4>
-                <div class="row row-cols-1 row-cols-md-2 g-3">
-                    {% for detalle in informe.detalles_senales.all %}
-                    <div class="col">
-                        <div class="d-flex align-items-center justify-content-between p-3 border rounded-3 bg-white h-100 print-border">
-                            <span class="fw-semibold text-dark">{{ detalle.senal.nombre }}</span>
-                            <div class="text-end ms-3" style="min-width: 140px;">
-                                {% if detalle.estado == 'NORMALIDAD' %}
-                                    <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 print-badge"><i class="fas fa-check-circle print-hide"></i> Con normalidad</span>
-                                {% elif detalle.estado == 'FALLA' %}
-                                    <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 print-badge"><i class="fas fa-times-circle print-hide"></i> Falla</span>
-                                {% elif detalle.estado == 'AUSENCIA' %}
-                                    <span class="badge bg-warning bg-opacity-10 text-dark border border-warning border-opacity-25 print-badge"><i class="fas fa-exclamation-triangle print-hide"></i> Ausencia</span>
-                                {% else %}
-                                    <span class="badge bg-secondary print-badge">-----</span>
-                                {% endif %}
-
-                                {% if detalle.observacion %}
-                                    <div class="mt-1 small text-muted fst-italic"><i class="fas fa-info-circle opacity-50 print-hide"></i> {{ detalle.observacion }}</div>
-                                {% endif %}
-                            </div>
-                        </div>
-                    </div>
-                    {% endfor %}
-                </div>
-            </div>
-
-            <!-- PROGRAMAS -->
-            <div class="mb-5">
-                {% regroup informe.detalles_programas.all|dictsort:"parametro.programa.orden" by parametro.programa as programas_list %}
-                
-                {% for programa in programas_list %}
-                <div class="mb-4 print-break-inside-avoid">
-                    <h5 class="fw-bold bg-light p-3 rounded-top border text-dark mb-0 d-flex align-items-center print-border">
-                        <i class="fas fa-tv text-primary-custom opacity-75 me-2 print-hide"></i> {{ programa.grouper.nombre|upper }}
-                    </h5>
-                    <div class="border border-top-0 rounded-bottom p-0 overflow-hidden print-border">
-                        <table class="table table-hover mb-0">
-                            <tbody>
-                            {% for detalle in programa.list %}
-                                <tr>
-                                    <td class="{% if detalle.parametro.parent %}ps-5 border-start border-3 border-light{% else %}ps-4 fw-semibold{% endif %} align-middle" style="width: 45%;">
-                                        {% if detalle.parametro.parent %}
-                                            <i class="fas fa-level-up-alt fa-rotate-90 text-muted opacity-50 ms-2 me-2 print-hide"></i>
-                                        {% endif %}
-                                        {{ detalle.parametro.nombre }}
-                                    </td>
-                                    
-                                    <td class="align-middle" style="width: 25%;">
-                                        {% if detalle.estado == 'NORMALIDAD' %}
-                                            <span class="text-success fw-semibold print-badge"><i class="fas fa-check fa-sm print-hide me-1"></i> Con normalidad</span>
-                                        {% elif detalle.estado == 'FALLA' %}
-                                            <span class="text-danger fw-bold print-badge"><i class="fas fa-times fa-sm print-hide me-1"></i> Falla</span>
-                                        {% elif detalle.estado == 'AUSENCIA' %}
-                                            <span class="text-warning text-dark fw-semibold print-badge"><i class="fas fa-minus fa-sm print-hide me-1"></i> Ausente/No hubo</span>
-                                        {% else %}
-                                            <span class="text-muted print-badge">-----</span>
-                                        {% endif %}
-                                    </td>
-
-                                    <td class="text-muted small align-middle fst-italic">
-                                        {% if detalle.observacion %}
-                                            {{ detalle.observacion }}
-                                        {% endif %}
-                                    </td>
-                                </tr>
-                            {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-                {% endfor %}
-            </div>
-
-            <!-- OPERADORES -->
-            <div class="mb-5 print-break-inside-avoid">
-                <h4 class="fw-bold text-primary-custom border-bottom pb-2 mb-4 d-flex align-items-center">
-                    <i class="fas fa-users-cog fa-sm opacity-50 me-2 print-hide"></i> Operadores en Turno
-                </h4>
-                <div class="table-responsive border rounded-3 overflow-hidden print-border">
-                    <table class="table table-striped table-hover mb-0 align-middle">
-                        <thead class="table-light">
-                            <tr>
-                                <th class="ps-4">Cargo</th>
-                                <th>Responsable</th>
-                                <th>Estado</th>
-                                <th>Observación</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for detalle in informe.detalles_operadores.all %}
-                            <tr>
-                                <td class="ps-4 fw-semibold text-dark" style="width: 30%;">{{ detalle.cargo.nombre }}</td>
-                                <td style="width: 30%;">
-                                    {% if detalle.responsable %}
-                                        <div class="d-flex align-items-center">
-                                            <div class="bg-primary text-white rounded-circle d-inline-flex justify-content-center align-items-center me-2 print-hide" style="width: 24px; height: 24px; font-size: 10px;">
-                                                {{ detalle.responsable.nombre|make_list|first|upper }}
-                                            </div>
-                                            <span>{{ detalle.responsable.nombre }}</span>
-                                        </div>
-                                    {% else %}
-                                        <span class="text-muted fst-italic">Sin asignar</span>
-                                    {% endif %}
-                                </td>
-                                <td style="width: 15%;">
-                                    {% if detalle.estado == 'NORMALIDAD' %}
-                                        <span class="badge bg-success bg-opacity-75 print-badge">Normal</span>
-                                    {% elif detalle.estado == 'FALLA' %}
-                                        <span class="badge bg-danger print-badge">Remplazo/Otro</span>
-                                    {% elif detalle.estado == 'AUSENCIA' %}
-                                        <span class="badge bg-warning text-dark print-badge">Ausente</span>
-                                    {% else %}
-                                        <span class="badge bg-secondary print-badge">-</span>
-                                    {% endif %}
-                                </td>
-                                <td class="text-muted small fst-italic">{{ detalle.observacion }}</td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <div class="mt-5 pt-4 text-center print-break-inside-avoid">
-                <div class="d-inline-block px-5 border-top border-2 pt-3" style="border-color: #ddd !important;">
-                    <p class="fw-bold fs-5 mb-0 text-dark">{{ informe.tecnico.get_full_name|default:informe.tecnico.username }}</p>
-                    <p class="text-primary-custom text-uppercase small fw-semibold tracking-wide" style="letter-spacing: 1px;">Técnico Bolivisión</p>
-                </div>
-            </div>
-
-        </div>
+<!-- ── Acciones (no se imprimen) ─────────────────── -->
+<div class="d-flex justify-content-between align-items-center mb-4 no-print" style="max-width:860px;margin:0 auto;">
+    <h2 class="mb-0 fw-bold" style="color:var(--primary)">
+        <i class="fas fa-file-invoice opacity-75 me-2"></i>
+        Informe #{{ informe.id }}
+        {% if informe.completado %}
+        <span class="badge bg-success ms-2" style="font-size:.6rem;vertical-align:middle;">Completado</span>
+        {% else %}
+        <span class="badge bg-warning text-dark ms-2" style="font-size:.6rem;vertical-align:middle;">En proceso</span>
+        {% endif %}
+    </h2>
+    <div class="d-flex gap-2">
+        <a href="{% url 'tecnica:informe_list' %}" class="btn btn-light border">
+            <i class="fas fa-arrow-left me-1 text-muted"></i> Volver
+        </a>
+        {% if not informe.completado and request.user == informe.tecnico %}
+        <a href="{% url 'tecnica:informe_editar' informe.pk %}" class="btn btn-primary">
+            <i class="fas fa-edit me-1"></i> Editar
+        </a>
+        {% endif %}
+        <button onclick="window.print()" class="btn btn-success text-white">
+            <i class="fas fa-print me-1"></i> Imprimir / PDF
+        </button>
     </div>
 </div>
 
-<style>
-/* Estilos extra para personalización */
-.text-primary-custom { color: var(--primary); }
-.bg-primary-custom { background-color: var(--primary); }
+<!-- ══════════════════════════════════════════
+     CONTENEDOR IMPRIMIBLE
+══════════════════════════════════════════ -->
+<div class="report-wrap">
 
-@media print {
-    body {
-        background-color: white !important;
-    }
-    body * {
-        visibility: hidden;
-    }
-    .print-container, .print-container * {
-        visibility: visible;
-    }
-    .print-container {
-        position: absolute;
-        left: 0;
-        top: 0;
-        width: 100%;
-        max-width: 100%;
-        margin: 0 !important;
-        box-shadow: none !important;
-        border: none !important;
-    }
-    
-    .no-print, .print-hide { 
-        display: none !important; 
-    }
-    
-    .print-break-inside-avoid {
-        page-break-inside: avoid;
-    }
+    <!-- ── Cabecera ─────────────────────── -->
+    <div class="rpt-header">
+        <div class="rpt-logo-row">
+            <span class="fw-bold" style="font-size:1.1rem;opacity:.85;letter-spacing:.05em;">BOLIVISIÓN</span>
+            <span class="rpt-badge">INFORME DE TURNO</span>
+        </div>
+        <p class="rpt-title">{{ informe.fecha|date:"d \d\e F \d\e Y"|upper }}</p>
+        <p class="rpt-subtitle">Reporte Operativo — {{ informe.region.nombre }}</p>
+    </div>
 
-    .report-header {
-        color: #000 !important;
-        background: transparent !important;
-        border-bottom: 2px solid #000;
-        padding-top: 0 !important;
-        padding-bottom: 20px !important;
-    }
+    <!-- ── Barra de metadatos ────────────── -->
+    <div class="rpt-meta-bar">
+        <div class="meta-item"><i class="fas fa-map-marker-alt"></i> {{ informe.region.nombre }}</div>
+        <div class="meta-item"><i class="fas fa-clock"></i> Turno {{ informe.get_turno_display }}</div>
+        <div class="meta-item"><i class="fas fa-sign-in-alt"></i> Entrada: {{ informe.hora_entrada|time:"H:i" }}</div>
+        <div class="meta-item"><i class="fas fa-sign-out-alt"></i> Salida: {{ informe.hora_salida|time:"H:i" }}</div>
+        <div class="meta-item"><i class="fas fa-user-cog"></i> {{ informe.tecnico.get_full_name|default:informe.tecnico.username }}</div>
+        <div class="meta-item"><i class="fas fa-hashtag"></i> ID {{ informe.id }}</div>
+    </div>
 
-    .report-header h1, .report-header h4 {
-        color: #000 !important;
-    }
-    
-    .report-header .position-absolute {
-        display: none !important;
-    }
+    <!-- ── Cuerpo ────────────────────────── -->
+    <div class="rpt-body">
 
-    .print-badge {
-        color: #000 !important;
-        background: transparent !important;
-        border: none !important;
-        font-weight: bold !important;
-        padding: 0 !important;
-    }
+        {% if informe.observaciones_generales %}
+        <!-- Observaciones generales -->
+        <div class="mb-4">
+            <div class="rpt-section-title"><span class="icon-dot"></span> Observaciones Generales</div>
+            <div class="rpt-alert-card">{{ informe.observaciones_generales|linebreaksbr }}</div>
+        </div>
+        {% endif %}
 
-    .print-border {
-        border-color: #000 !important;
-    }
-}
-</style>
+        {% if informe.equipos_en_reparacion %}
+        <!-- Equipos en reparación -->
+        <div class="mb-4">
+            <div class="rpt-section-title"><span class="icon-dot" style="background:#dc2626;"></span> Equipos en Reparación</div>
+            <div class="rpt-alert-card danger">{{ informe.equipos_en_reparacion|linebreaksbr }}</div>
+        </div>
+        {% endif %}
+
+        {% if informe.adelantos_noticias %}
+        <!-- Adelantos / Noticias -->
+        <div class="mb-4">
+            <div class="rpt-section-title"><span class="icon-dot" style="background:#0ea5e9;"></span> Noticias / Adelantos del Noticiero</div>
+            <table class="rpt-table">
+                <thead><tr><th style="width:8rem;">Hora</th><th>Observación</th></tr></thead>
+                <tbody>
+                    {% for fila in informe.adelantos_noticias %}
+                    {% if fila.hora or fila.observaciones %}
+                    <tr>
+                        <td class="fw-semibold text-nowrap">{{ fila.hora|default:"—" }}</td>
+                        <td>{{ fila.observaciones|default:""|linebreaksbr }}</td>
+                    </tr>
+                    {% endif %}
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+
+        <!-- ── Señales de monitoreo ────── -->
+        {% with senales=informe.detalles_senales.all %}
+        {% if senales %}
+        <div class="mb-4">
+            <div class="rpt-section-title"><span class="icon-dot" style="background:#059669;"></span> Señales de Monitoreo</div>
+            <div class="senales-grid">
+                {% for detalle in senales %}
+                <div class="senal-card">
+                    <div>
+                        <div class="senal-name">{{ detalle.senal.nombre }}</div>
+                        {% if detalle.observacion %}
+                        <div class="senal-obs">{{ detalle.observacion }}</div>
+                        {% endif %}
+                    </div>
+                    {% if detalle.estado == 'NORMALIDAD' %}
+                        <span class="estado-pill ep-normal">✓ Normal</span>
+                    {% elif detalle.estado == 'FALLA' %}
+                        <span class="estado-pill ep-falla">✗ Falla</span>
+                    {% elif detalle.estado == 'AUSENCIA' %}
+                        <span class="estado-pill ep-ausencia">— Ausencia</span>
+                    {% else %}
+                        <span class="estado-pill ep-nd">—</span>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+        {% endwith %}
+
+        <!-- ── Programas ───────────────── -->
+        {% with programas_agrupados=informe.detalles_programas.all|dictsort:"parametro.programa.orden" %}
+        {% regroup programas_agrupados by parametro.programa as programas_list %}
+        {% if programas_list %}
+        <div class="mb-4">
+            <div class="rpt-section-title"><span class="icon-dot" style="background:#d97706;"></span> Programas en Turno</div>
+            {% for programa in programas_list %}
+            <div class="prog-block">
+                <div class="prog-header">
+                    <i class="fas fa-tv me-2 no-print" style="opacity:.7;"></i>{{ programa.grouper.nombre|upper }}
+                </div>
+                <table class="prog-table">
+                    <tbody>
+                    {% for detalle in programa.list %}
+                    <tr>
+                        <td class="{% if detalle.parametro.parent %}param-child{% else %}param-parent{% endif %}" style="width:46%;">
+                            {% if detalle.parametro.parent %}<span style="color:#c4b5fd;margin-right:.4rem;">↳</span>{% endif %}
+                            {{ detalle.parametro.nombre }}
+                        </td>
+                        <td style="width:20%;">
+                            {% if detalle.estado == 'NORMALIDAD' %}
+                                <span class="estado-pill ep-normal">Normal</span>
+                            {% elif detalle.estado == 'FALLA' %}
+                                <span class="estado-pill ep-falla">Falla</span>
+                            {% elif detalle.estado == 'AUSENCIA' %}
+                                <span class="estado-pill ep-ausencia">Ausente</span>
+                            {% else %}
+                                <span class="estado-pill ep-nd">—</span>
+                            {% endif %}
+                        </td>
+                        <td class="prog-obs">{{ detalle.observacion|default:"" }}</td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+        {% endwith %}
+
+        <!-- ── Operadores en turno ─────── -->
+        {% with operadores=informe.detalles_operadores.select_related %}
+        {% if informe.detalles_operadores.all %}
+        <div class="mb-4">
+            <div class="rpt-section-title"><span class="icon-dot" style="background:#6366f1;"></span> Personal en Turno</div>
+            <table class="op-table">
+                <thead>
+                    <tr>
+                        <th style="width:28%;">Cargo</th>
+                        <th style="width:32%;">Responsable</th>
+                        <th style="width:15%;">Estado</th>
+                        <th>Observación</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for detalle in informe.detalles_operadores.all %}
+                    <tr>
+                        <td class="fw-semibold" style="color:#1f2937;">{{ detalle.cargo.nombre }}</td>
+                        <td>
+                            {% with nombre=detalle.nombre_responsable %}
+                            {% if nombre %}
+                                {% if detalle.responsable_fk %}
+                                <span style="display:inline-flex;align-items:center;gap:.4rem;">
+                                    <span style="width:22px;height:22px;border-radius:50%;background:#7c3aed;color:#fff;font-size:.65rem;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;" class="no-print">{{ nombre|make_list|first|upper }}</span>
+                                    {{ nombre }}
+                                </span>
+                                {% else %}
+                                {{ nombre }}
+                                {% endif %}
+                            {% else %}
+                            <span style="color:#9ca3af;font-style:italic;font-size:.82rem;">Sin asignar</span>
+                            {% endif %}
+                            {% endwith %}
+                        </td>
+                        <td>
+                            {% if detalle.estado == 'NORMALIDAD' %}
+                                <span class="estado-pill ep-normal">Normal</span>
+                            {% elif detalle.estado == 'FALLA' %}
+                                <span class="estado-pill ep-falla">Reemplazo</span>
+                            {% elif detalle.estado == 'AUSENCIA' %}
+                                <span class="estado-pill ep-ausencia">Ausente</span>
+                            {% else %}
+                                <span class="estado-pill ep-nd">—</span>
+                            {% endif %}
+                        </td>
+                        <td class="prog-obs">{{ detalle.observacion|default:"" }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+        {% endwith %}
+
+        <!-- ── Firma ─────────────────────── -->
+        <div class="rpt-signature">
+            <div class="sig-box">
+                <div class="sig-name">{{ informe.tecnico.get_full_name|default:informe.tecnico.username }}</div>
+                <div class="sig-role">Técnico Bolivisión</div>
+            </div>
+        </div>
+
+    </div><!-- /rpt-body -->
+
+    <!-- ── Footer del reporte ───────────── -->
+    <div class="rpt-footer-bar">
+        <span><i class="fas fa-file-alt me-1 no-print"></i> Informe de Turno #{{ informe.id }}</span>
+        <span>Generado: {% now "d/m/Y H:i" %}</span>
+    </div>
+
+</div><!-- /report-wrap -->
+</div><!-- /print-wrap -->
 {% endblock %}

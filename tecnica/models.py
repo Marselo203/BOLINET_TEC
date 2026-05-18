@@ -235,6 +235,12 @@ class CargoOperador(models.Model):
     region = models.ForeignKey('core.Regiones', on_delete=models.CASCADE, related_name='cargos_operador')
     orden = models.IntegerField(default=0)
     activo = models.BooleanField(default=True)
+    usar_texto_libre = models.BooleanField(
+        default=False,
+        verbose_name="Usar texto libre para responsable",
+        help_text="Si está activo, el campo 'Responsable' en el informe será texto libre (ej. pasante). "
+                  "Si no, se selecciona de la lista de responsables registrados."
+    )
 
     class Meta:
         ordering = ['region', 'orden']
@@ -242,6 +248,7 @@ class CargoOperador(models.Model):
 
     def __str__(self):
         return f"{self.nombre} ({self.region})"
+
 
 class AsignacionOperadorDefault(models.Model):
     cargo = models.ForeignKey(CargoOperador, on_delete=models.CASCADE)
@@ -264,6 +271,8 @@ class InformeTurno(models.Model):
     region = models.ForeignKey('core.Regiones', on_delete=models.CASCADE, related_name='informes_turno')
     turno = models.CharField(max_length=20, choices=TurnoChoices.choices)
     tecnico = models.ForeignKey('auth.User', on_delete=models.SET_NULL, null=True, related_name='informes_creados')
+    hora_entrada = models.TimeField(verbose_name="Hora de Entrada")
+    hora_salida = models.TimeField(verbose_name="Hora de Salida")
     observaciones_generales = models.TextField(blank=True, null=True)
     adelantos_noticias = models.JSONField(
         default=_default_adelantos_noticias,
@@ -297,6 +306,18 @@ class DetallePrograma(models.Model):
 class DetalleOperador(models.Model):
     informe = models.ForeignKey(InformeTurno, on_delete=models.CASCADE, related_name='detalles_operadores')
     cargo = models.ForeignKey(CargoOperador, on_delete=models.CASCADE)
-    responsable = models.ForeignKey('core.Responsables', on_delete=models.SET_NULL, blank=True, null=True)
+    responsable_fk = models.ForeignKey(
+        'core.Responsables', on_delete=models.SET_NULL, blank=True, null=True,
+        verbose_name="Responsable (de la lista)"
+    )
+    responsable = models.CharField(max_length=200, blank=True, null=True, verbose_name="Responsable (texto libre)")
     estado = models.CharField(max_length=20, choices=EstadoReporteChoices.choices, default=EstadoReporteChoices.NORMALIDAD)
     observacion = models.TextField(blank=True, null=True)
+
+    @property
+    def nombre_responsable(self):
+        """Devuelve el nombre a mostrar: FK si existe, sino texto libre."""
+        if self.responsable_fk_id:
+            return self.responsable_fk.nombre
+        return self.responsable or ''
+
