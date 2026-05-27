@@ -466,11 +466,17 @@ class InformeTurnoCreateForm(forms.ModelForm):
     """Primer paso: seleccionar los datos base del informe"""
     class Meta:
         model = InformeTurno
-        fields = ['fecha', 'region', 'turno']
+        fields = ['fecha', 'region', 'turno', 'hora_entrada', 'hora_salida']
         widgets = {
             'fecha': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
             'region': forms.Select(attrs={'class': 'form-control'}),
             'turno': forms.Select(attrs={'class': 'form-control'}),
+            'hora_entrada': forms.TimeInput(attrs={'type': 'time', 'class': 'form-control'}),
+            'hora_salida': forms.TimeInput(attrs={'type': 'time', 'class': 'form-control'}),
+        }
+        labels = {
+            'hora_entrada': 'Hora de Entrada',
+            'hora_salida': 'Hora de Salida',
         }
 
     def __init__(self, *args, user=None, **kwargs):
@@ -482,6 +488,8 @@ class InformeTurnoCreateForm(forms.ModelForm):
         self.fields['region'].empty_label = 'Seleccione una región'
         self.fields['turno'].choices = [('', '— Elija región para ver turnos —')] + list(TurnoChoices.choices)
         self.fields['turno'].required = True
+        self.fields['hora_entrada'].required = True
+        self.fields['hora_salida'].required = True
 
         regiones_con_programas = ProgramaTurno.objects.filter(activo=True).values_list(
             'region_id', flat=True
@@ -557,29 +565,61 @@ DetalleProgramaFormSet = inlineformset_factory(
 class _DetalleOperadorForm(forms.ModelForm):
     class Meta:
         model = DetalleOperador
-        fields = ['cargo', 'responsable', 'estado', 'observacion']
+        fields = ['cargo', 'responsable_fk', 'responsable', 'estado', 'observacion']
         widgets = {
-            'cargo': forms.Select(attrs={'class': 'form-control', 'style': 'pointer-events: none; background-color: #e9ecef;'}),
-            'responsable': forms.Select(attrs={'class': 'form-control advanced-select', 'data-placeholder': 'Buscar responsable...'}),
+            'cargo': forms.Select(attrs={
+                'class': 'form-control',
+                'style': 'pointer-events: none; background-color: #e9ecef;',
+            }),
+            'responsable_fk': forms.Select(attrs={
+                'class': 'form-control op-responsable-fk',
+            }),
+            'responsable': forms.TextInput(attrs={
+                'class': 'form-control op-responsable-texto',
+                'placeholder': 'Escriba el nombre o pasante...',
+            }),
             'estado': forms.Select(attrs={'class': 'form-control'}),
             'observacion': forms.TextInput(attrs={'class': 'form-control'}),
+        }
+        labels = {
+            'responsable_fk': '',
+            'responsable': '',
         }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        _r = self.fields.get('responsable')
-        if _r is not None:
-            self.fields['responsable'] = ResponsableModelChoiceField(
+        _rfk = self.fields.get('responsable_fk')
+        if _rfk is not None:
+            self.fields['responsable_fk'] = ResponsableModelChoiceField(
                 queryset=Responsables.objects.select_related('region').order_by('nombre'),
-                required=_r.required,
-                widget=_r.widget,
-                label=_r.label,
+                required=False,
+                widget=forms.Select(attrs={'class': 'form-control op-responsable-fk'}),
+                label='',
             )
+        self.fields['responsable'].required = False
+        
+        # Ocultar campos según configuración de cargo si hay instancia
+        if self.instance and getattr(self.instance, 'cargo_id', None):
+            if self.instance.cargo.usar_texto_libre:
+                self.fields['responsable_fk'].widget.attrs['style'] = 'display:none;'
+            else:
+                self.fields['responsable'].widget.attrs['style'] = 'display:none;'
+
+    def clean(self):
+        cleaned = super().clean()
+        cargo = cleaned.get('cargo')
+        if cargo:
+            if cargo.usar_texto_libre:
+                cleaned['responsable_fk'] = None
+            else:
+                cleaned['responsable'] = ''
+        return cleaned
 
 
 DetalleOperadorFormSet = inlineformset_factory(
     InformeTurno, DetalleOperador,
     form=_DetalleOperadorForm,
-    fields=['cargo', 'responsable', 'estado', 'observacion'],
+    fields=['cargo', 'responsable_fk', 'responsable', 'estado', 'observacion'],
     extra=0, can_delete=False,
 )
+

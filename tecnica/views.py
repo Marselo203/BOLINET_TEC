@@ -1044,19 +1044,27 @@ def tecnico_crear_mantenimiento_correctivo(request, pk):
     from django.utils import timezone
     equipo = get_object_or_404(EquipoTecnica, pk=pk)
     ensure_equipo_visible(request.user, equipo)
-    
-    nuevo_mant = Mantenimiento.objects.create(
-        tipo_mantenimiento='CORRECTIVO',
-        estado=Mantenimiento.EN_CURSO,
-        equipo=equipo,
-        usuario_jefe=request.user,  # El técnico actúa como creador
-        fecha_asignada=timezone.now().date(),
-    )
-    # Assign the current technician manually
-    nuevo_mant.tecnicos_asignados.add(request.user)
-    
-    messages.success(request, f'Mantenimiento correctivo iniciado para {equipo.nombre}.')
-    return redirect('tecnica:llenar_mantenimiento', pk=nuevo_mant.pk)
+
+    if request.method == 'POST':
+        if request.POST.get('confirmar') == '1':
+            nuevo_mant = Mantenimiento.objects.create(
+                tipo_mantenimiento='CORRECTIVO',
+                estado=Mantenimiento.EN_CURSO,
+                equipo=equipo,
+                usuario_jefe=request.user,
+                fecha_asignada=timezone.now().date(),
+            )
+            nuevo_mant.tecnicos_asignados.add(request.user)
+            messages.success(request, f'Mantenimiento correctivo iniciado para {equipo.nombre}.')
+            return redirect('tecnica:llenar_mantenimiento', pk=nuevo_mant.pk)
+        else:
+            # Cancelado desde el formulario POST
+            return redirect('tecnica:detalle_equipo', pk=pk)
+
+    # GET: mostrar pantalla de confirmación sin crear nada
+    return render(request, 'tecnica/tecnico_confirmar_correctivo.html', {
+        'equipo': equipo,
+    })
 
 @role_required(is_tecnico)
 def tecnico_programar_mantenimiento(request, pk):
@@ -1300,8 +1308,8 @@ class InformeTurnoCreateView(LoginRequiredMixin, RoleRequiredMixin, CreateView):
             cargos = CargoOperador.objects.filter(region=informe.region, activo=True).order_by('orden')
             for cargo in cargos:
                 asignacion = AsignacionOperadorDefault.objects.filter(cargo=cargo, turno=informe.turno).first()
-                responsable = asignacion.responsable if asignacion else None
-                DetalleOperador.objects.create(informe=informe, cargo=cargo, responsable=responsable)
+                responsable_fk = asignacion.responsable if asignacion else None
+                DetalleOperador.objects.create(informe=informe, cargo=cargo, responsable_fk=responsable_fk)
 
         return redirect(f"{reverse_lazy('tecnica:informe_editar', kwargs={'pk': informe.pk})}?new=1")
 

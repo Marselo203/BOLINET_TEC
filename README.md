@@ -29,11 +29,11 @@
 
 BOLINET_TEC es una plataforma web interna de Bolivia's Bolivisión construida con **Django 5.2** y **PostgreSQL**. Centraliza:
 
-- 📦 **Inventario IT** — PCs, monitores, tablets, routers, switches, accesorios.
-- 🔧 **Mantenimientos Técnicos** — Gestión de mantenimientos preventivos y correctivos con flujo de aprobación (Jefe → Técnico).
+- 📦 **Inventario IT** — PCs, monitores, tablets, routers, switches, impresoras, toners, accesorios.
+- 🔧 **Mantenimientos Técnicos y Reportes** — Gestión de mantenimientos (preventivos/correctivos), generación de informes de turno con operadores dinámicos y reportes exportables en PDF.
 - 📡 **SIMs y Consumos** — Scrapers automáticos para consumo de datos de proveedores Entel y Tigo.
-- 📺 **Monitores de Streaming** — Monitoreo en tiempo real de señales RTMP.
-- 🔐 **Control de Acceso** — Sistema de tokens de sesión con roles por grupos de Django.
+- 📺 **Monitores de Streaming y VNC** — Monitoreo en tiempo real de señales RTMP y visualización interactiva de scrapers Selenium vía VNC/noVNC.
+- 🔐 **Control de Acceso (Hub)** — Portal dinámico de entrada (Hub) con sistema de tokens de sesión y acceso basado en roles por grupos de Django.
 
 ---
 
@@ -46,8 +46,9 @@ BOLINET_TEC/
 ├── SISTEMAS/
 │   ├── sims/           # Módulo de SIMs: scrapers Entel y Tigo, consumos
 │   ├── mantenimiento/  # Módulo de mantenimiento de sistemas (SISTEMAS)
-│   ├── pages/          # Dashboard principal y hub de módulos
-│   └── Monitores/      # Monitoreo de streaming RTMP
+│   ├── impresoras/     # Módulo de gestión de impresoras y toners
+│   ├── pages/          # Hub de módulos y dashboard
+│   └── Monitores/      # Monitoreo de streaming RTMP y VNC Scrapers
 ├── templates/          # Templates base del proyecto
 ├── static/             # Archivos estáticos globales
 ├── media/              # Archivos subidos (fotos de equipos, mantenimientos)
@@ -66,20 +67,19 @@ BOLINET_TEC/
 - **Admin personalizado**: panel de administración Django con modelos registrados.
 
 ### 2. `tecnica` — Módulo de Técnica
-Accesible en `/tecnica/`. Maneja dos sub-roles: **Jefe de Técnica** y **Técnicos**.
+Accesible desde el Hub principal en modo agrupado. Maneja dos vistas principales:
 
 | Funcionalidad | URL | Rol |
 |---|---|---|
 | Dashboard del jefe | `/tecnica/jefe/dashboard/` | Jefe de Técnica |
 | Dashboard del técnico | `/tecnica/tecnico/dashboard/` | Técnicos |
-| Programar mantenimiento | `/tecnica/jefe/mantenimiento/programar/` | Jefe de Técnica |
-| Detalle de mantenimiento | `/tecnica/jefe/mantenimiento/<id>/` | Jefe de Técnica |
-| Llenar mantenimiento | `/tecnica/tecnico/mantenimiento/<id>/llenar/` | Técnicos |
-| Exportar PDF | `/tecnica/jefe/mantenimiento/<id>/pdf/` | Jefe de Técnica |
-| Inventario | `/tecnica/jefe/inventario/` | Jefe de Técnica |
+| Gestión de Informes de Turno | `/tecnica/jefe/informes/` | Jefe de Técnica |
+| Crear Informe/Mantenimiento | `/tecnica/tecnico/informes/crear/` | Técnicos |
+| Generación de PDF | `/tecnica/jefe/informes/<id>/pdf/` | Jefe de Técnica |
+| Configurar Cargos/Op. por defecto | `/tecnica/admin/` | Jefe de Técnica |
 | Ubicaciones CRUD | `/tecnica/ubicaciones/` | Jefe de Técnica |
 
-**APIs AJAX** en `/tecnica/api/search/` y `/tecnica/api/modal/` para búsquedas y modales de creación rápida.
+**Novedades:** Generación de informes en PDF detallado con control de ingresos/salidas, operadores configurables por sistema (Selector de BD o Texto libre para pasantes), y flujo consolidado de mantenimiento preventivo y correctivo sin creación de registros fantasma.
 
 ### 3. `sims` — Consumos de SIMs
 Accesible en `/reportes/sims/`. Gestiona SIMs de los proveedores **Entel** y **Tigo**.
@@ -93,12 +93,15 @@ Accesible en `/reportes/sims/`. Gestiona SIMs de los proveedores **Entel** y **T
 Accesible en `/mantenimiento/`. Módulo interno del área de SISTEMAS (no confundir con `tecnica`).
 
 ### 5. `pages` — Dashboard y Hub
-- `/` → Dashboard principal.
-- `/hub/` → Hub de módulos (según el rol del usuario, muestra distintos módulos).
-- Página 403 personalizada.
+- `/` → Hub de módulos (entrada principal, redirige según tokens y roles).
+- `/sistemas/` → Dashboard principal antiguo de sistemas.
+- Página 403 personalizada para restricciones de acceso.
 
-### 6. `Monitores` — Monitoreo RTMP
-Accesible en `/monitor/`. Monitoreo en tiempo real de señales de streaming (servicios RTMP).
+### 6. `Monitores` — Monitoreo RTMP y VNC
+Accesible en `/monitor/`. Monitoreo en tiempo real de señales de streaming (servicios RTMP). Incluye integración con Xvfb y noVNC para poder ver interactivamente y en tiempo real el comportamiento de los scrapers automatizados creados con Selenium.
+
+### 7. `impresoras` — Gestión de Impresoras
+Accesible en `/impresoras/`. Manejo automatizado de entradas y salidas de toners y tintas, importaciones masivas por Excel y relación automática con los equipos en el inventario general.
 
 ---
 
@@ -148,9 +151,12 @@ Accesible en `/monitor/`. Monitoreo en tiempo real de señales de streaming (ser
 |---|---|
 | `UbicacionTecnica` | Ubicaciones físicas de equipos técnicos |
 | `EquipoTecnica` | Equipos en el área técnica (con foto, región, área, responsable) |
-| `Mantenimiento` | Órdenes de mantenimiento (PREVENTIVO/CORRECTIVO) con estados y flujo de aprobación |
-| `MantenimientoTecnicos` | Tabla intermedia M2M: asignación de técnicos a mantenimientos |
-| `FotoMantenimiento` | Fotos adjuntas a un mantenimiento (hasta 2) |
+| `InformeTurno` | Informes de turno, que fungen como mantenimientos preventivos o correctivos |
+| `DetalleSenal` / `DetallePrograma` | Detalles de reportes sobre señales y programas |
+| `CargoOperador` | Tipos de cargo técnico en el informe (con boolean de `usar_texto_libre`) |
+| `DetalleOperador` | Asignación de responsables al informe (FK o Texto Libre para pasantes) |
+| `AsignacionOperadorDefault` | Precarga de responsables por defecto según región y turno |
+| `Mantenimiento` | (Legado/Alternativo) Órdenes de mantenimiento |
 
 **Estados del Mantenimiento:**
 ```
@@ -179,16 +185,16 @@ PENDIENTE_REVISION → APROBADO / RECHAZADO
 ### Decoradores de Acceso
 
 ```python
-from core.decorators import role_required, is_sistemas, is_tecnica
+from core.decorators import role_required, is_sistemas
 
 # Para vistas de función
 @role_required(is_sistemas)
 def mi_vista(request): ...
 
 # Para CBVs
-class MiVista(RoleRequiredMixin, ListView):
+class MiVista(LoginRequiredMixin, RoleRequiredMixin, ListView):
     def test_func(self):
-        return is_tecnica(self.request.user)
+        return can_view_informes_turno(self.request.user)
 ```
 
 ### Token de Sesión

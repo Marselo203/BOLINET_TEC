@@ -1,0 +1,66 @@
+{% extends 'tecnica/base_tecnica.html' %}
+
+{% block title %}Confirmar Mantenimiento Correctivo - Técnica{% endblock %}
+
+{% block content %}
+<div class="container mt-5">
+    <div class="row justify-content-center">
+        <div class="col-md-6">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-warning text-dark">
+                    <h5 class="mb-0"><i class="fas fa-tools"></i> Iniciar Mantenimiento Correctivo</h5>
+                </div>
+                <div class="card-body p-4">
+                    <div class="alert alert-warning mb-4">
+                        <i class="fas fa-exclamation-triangle me-2"></i>
+                        ¿Está seguro de que desea iniciar un <strong>mantenimiento correctivo</strong> para el siguiente equipo?
+                    </div>
+
+                    <div class="p-3 bg-light rounded mb-4">
+                        <div class="row g-2">
+                            <div class="col-6">
+                                <div class="text-muted small fw-bold text-uppercase">Equipo</div>
+                                <div class="fw-semibold">{{ equipo.nombre }}</div>
+                            </div>
+                            {% if equipo.codigo %}
+                            <div class="col-6">
+                                <div class="text-muted small fw-bold text-uppercase">Código</div>
+                                <div>{{ equipo.codigo }}</div>
+                            </div>
+                            {% endif %}
+                            {% if equipo.marca or equipo.modelo %}
+                            <div class="col-6">
+                                <div class="text-muted small fw-bold text-uppercase">Marca / Modelo</div>
+                                <div>{{ equipo.marca|default:'' }} {{ equipo.modelo|default:'' }}</div>
+                            </div>
+                            {% endif %}
+                            <div class="col-6">
+                                <div class="text-muted small fw-bold text-uppercase">Ubicación</div>
+                                <div>{{ equipo.ubicacion.nombre }}</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <p class="text-muted small mb-4">
+                        Al confirmar, se creará un registro de mantenimiento correctivo en estado <strong>En Curso</strong>.
+                        Si presiona <em>Cancelar</em>, no se creará ningún registro.
+                    </p>
+
+                    <div class="d-flex gap-2">
+                        <a href="{% url 'tecnica:detalle_equipo' pk=equipo.pk %}" class="btn btn-secondary flex-fill">
+                            <i class="fas fa-times me-2"></i>Cancelar
+                        </a>
+                        <form method="post" class="flex-fill">
+                            {% csrf_token %}
+                            <input type="hidden" name="confirmar" value="1">
+                            <button type="submit" class="btn btn-warning w-100 text-dark fw-semibold">
+                                <i class="fas fa-tools me-2"></i>Sí, iniciar correctivo
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

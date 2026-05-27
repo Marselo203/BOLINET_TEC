@@ -41,6 +41,27 @@
                             <p class="form-text small text-muted mb-0" id="turno-help"></p>
                         </div>
 
+                        <div class="row g-3 mb-3">
+                            <div class="col-6">
+                                <label class="form-label fw-bold" for="id_hora_entrada">
+                                    {{ form.hora_entrada.label }} <span class="text-danger">*</span>
+                                </label>
+                                {{ form.hora_entrada }}
+                                {% if form.hora_entrada.errors %}
+                                <div class="invalid-feedback d-block">{{ form.hora_entrada.errors }}</div>
+                                {% endif %}
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label fw-bold" for="id_hora_salida">
+                                    {{ form.hora_salida.label }} <span class="text-danger">*</span>
+                                </label>
+                                {{ form.hora_salida }}
+                                {% if form.hora_salida.errors %}
+                                <div class="invalid-feedback d-block">{{ form.hora_salida.errors }}</div>
+                                {% endif %}
+                            </div>
+                        </div>
+
                         {% if form.non_field_errors %}
                         <div class="alert alert-danger">{{ form.non_field_errors }}</div>
                         {% endif %}
