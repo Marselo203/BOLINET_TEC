@@ -9,14 +9,12 @@ LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "tecnica:portal"
 LOGOUT_REDIRECT_URL = "login"
 UPTIMEROBOT_API_KEY = os.environ.get(
-    "UPTIMEROBOT_API_KEY",
-    "u3011488-36da749fa459a9ea5a815f0d"
+    "UPTIMEROBOT_API_KEY"
 )
 
 # Telegram Config
 TELEGRAM_BOT_TOKEN = os.environ.get(
-    "TELEGRAM_BOT_TOKEN",
-    "8577015564:AAGuXjaXUy2ul8xSpBxzs2_PCDhhp98YHcs"
+    "TELEGRAM_BOT_TOKEN"
 )
 
 # Cookies y sesión (ajusta en prod)
@@ -37,14 +35,9 @@ USE_I18N = True
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
-SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "qwerty123")
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
 DEBUG = os.getenv("DJANGO_DEBUG", "0") == "1"
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-x7=e_2o7a8x3#bi86q^b1_ks4zn-!t@%1=*_(*!34%adr$iha+'
-
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
 
 ALLOWED_HOSTS = ["*"]
 
@@ -123,11 +116,11 @@ WSGI_APPLICATION = 'core.wsgi.application'
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
-        "NAME": os.getenv("POSTGRES_DB", "Bolinet"),
-        "USER": os.getenv("POSTGRES_USER", "postgres"),
-        "PASSWORD": os.getenv("POSTGRES_PASSWORD", "qwerty123"),
-        "HOST": os.getenv("POSTGRES_HOST", "192.168.1.6"),
-        "PORT": os.getenv("POSTGRES_PORT", "5432"),
+        "NAME": os.getenv("POSTGRES_DB"),
+        "USER": os.getenv("POSTGRES_USER"),
+        "PASSWORD": os.getenv("POSTGRES_PASSWORD"),
+        "HOST": os.getenv("POSTGRES_HOST"),
+        "PORT": os.getenv("POSTGRES_PORT"),
         "CONN_MAX_AGE": 60,
     }
 }
