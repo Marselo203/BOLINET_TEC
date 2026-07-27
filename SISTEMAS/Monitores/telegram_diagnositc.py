@@ -5,7 +5,7 @@ import json
 # Tu bot token
 # Tu bot token
 import os
-BOT_TOKEN = os.environ.get("TG_BOT_TOKEN", "8577015564:AAGuXjaXUy2ul8xSpBxzs2_PCDhhp98YHcs")
+BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 
 def get_bot_info():
     """Obtiene información del bot"""

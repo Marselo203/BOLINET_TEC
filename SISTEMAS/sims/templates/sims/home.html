@@ -82,7 +82,7 @@
                         <input class="form-check-input mt-0" type="checkbox" id="headless" checked style="width: 3rem; height: 1.5rem; cursor: pointer;">
                         <label class="form-check-label fw-bold ms-3" for="headless">
                             Modo Oculto (Headless)
-                            <small class="d-block text-muted fw-normal" style="font-size: 0.8rem;">Apagar para ver VNC interactivo 👀</small>
+                            <small class="d-block text-muted fw-normal" style="font-size: 0.8rem;">En desarrollo (DEBUG) se ve el navegador en vivo 👀</small>
                         </label>
                     </div>
                 </div>
@@ -137,9 +137,10 @@
                         <div id="barEntel" class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar" style="width: 0%; background-color: #004d99;"></div>
                     </div>
 
-                    <!-- VNC View -->
-                    <div id="vncWrapEntel" class="vnc-container mb-4" style="display: none;">
-                        <iframe id="vncIframeEntel" class="vnc-iframe" src=""></iframe>
+                    <!-- Vista de desarrollador (solo DEBUG): navegador en vivo vía screenshots -->
+                    <div id="devWrapEntel" class="vnc-container mb-4" style="display: none;">
+                        <div class="small text-muted mb-1"><i class="fas fa-flask me-1"></i>Vista de desarrollador (solo local)</div>
+                        <img id="devImgEntel" class="vnc-iframe" style="width:100%; border-radius:8px;" alt="Selenium en vivo">
                     </div>
 
                     <div id="summaryEntel" class="alert alert-light border shadow-sm mb-4" style="display:none;">
@@ -208,9 +209,10 @@
                         <div id="barTigo" class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar" style="width: 0%; background-color: #00B1EB;"></div>
                     </div>
 
-                    <!-- VNC View -->
-                    <div id="vncWrapTigo" class="vnc-container mb-4" style="display: none;">
-                        <iframe id="vncIframeTigo" class="vnc-iframe" src=""></iframe>
+                    <!-- Vista de desarrollador (solo DEBUG): navegador en vivo vía screenshots -->
+                    <div id="devWrapTigo" class="vnc-container mb-4" style="display: none;">
+                        <div class="small text-muted mb-1"><i class="fas fa-flask me-1"></i>Vista de desarrollador (solo local)</div>
+                        <img id="devImgTigo" class="vnc-iframe" style="width:100%; border-radius:8px;" alt="Selenium en vivo">
                     </div>
 
                     <ul class="nav nav-pills nav-fill mb-3" id="tigoTabs" role="tablist" style="background-color: #f1f5f9; border-radius: 10px; padding: 4px;">
@@ -272,8 +274,8 @@
   const sumSoonEntel = $('sumSoonEntel');
   const sumExpiredEntel = $('sumExpiredEntel');
   const resultsBodyEntel = $('resultsBodyEntel');
-  const vncWrapEntel = $('vncWrapEntel');
-  const vncIframeEntel = $('vncIframeEntel');
+  const devWrapEntel = $('devWrapEntel');
+  const devImgEntel = $('devImgEntel');
   const badgeEntel = $('badgeEntel');
   const btnEntelResultsTab = $('entel-results-tab');
 
@@ -285,8 +287,8 @@
   const logTigo = $('logTigo');
   const stepsListEntel = $('stepsListEntel');
   const stepsListTigo = $('stepsListTigo');
-  const vncWrapTigo = $('vncWrapTigo');
-  const vncIframeTigo = $('vncIframeTigo');
+  const devWrapTigo = $('devWrapTigo');
+  const devImgTigo = $('devImgTigo');
   const badgeTigo = $('badgeTigo');
 
   let pollEntel = null;
@@ -303,8 +305,8 @@
     statusEntel.textContent = 'Lanzando ENTEL…';
     logEntel.textContent = '';
     stepsListEntel.innerHTML = '';
-    vncWrapEntel.style.display = 'none';
-    vncIframeEntel.src = '';
+    devWrapEntel.style.display = 'none';
+    devImgEntel.src = '';
     badgeEntel.className = 'badge bg-primary rounded-pill px-3 py-2';
     badgeEntel.textContent = 'Ejecutando';
     btnEntelResultsTab.disabled = true;
@@ -320,8 +322,8 @@
     statusTigo.textContent = 'Lanzando TIGO…';
     logTigo.textContent = '';
     stepsListTigo.innerHTML = '';
-    vncWrapTigo.style.display = 'none';
-    vncIframeTigo.src = '';
+    devWrapTigo.style.display = 'none';
+    devImgTigo.src = '';
     badgeTigo.className = 'badge bg-info text-white rounded-pill px-3 py-2';
     badgeTigo.textContent = 'Ejecutando';
     
@@ -440,9 +442,9 @@
         const d = await resp.json();
 
         if (d.status === 'running') {
-          if (d.vnc_ws_port && vncWrapEntel.style.display === 'none') {
-              vncWrapEntel.style.display = 'block';
-              vncIframeEntel.src = window.location.protocol + "//" + window.location.hostname + ":" + d.vnc_ws_port + "/vnc.html?host=" + window.location.hostname + "&port=" + d.vnc_ws_port + "&autoconnect=true";
+          if (d.dev_view && d.screenshot) {
+              devWrapEntel.style.display = 'block';
+              devImgEntel.src = 'data:image/jpeg;base64,' + d.screenshot;
           }
           statusEntel.textContent = `${d.step || 'Trabajando…'} (${d.progress ?? 0}%)`;
           barEntel.style.width = (d.progress ?? 0) + '%';
@@ -547,9 +549,9 @@
         const d = await resp.json();
 
         if (d.status === 'running') {
-          if (d.vnc_ws_port && vncWrapTigo.style.display === 'none') {
-              vncWrapTigo.style.display = 'block';
-              vncIframeTigo.src = window.location.protocol + "//" + window.location.hostname + ":" + d.vnc_ws_port + "/vnc.html?host=" + window.location.hostname + "&port=" + d.vnc_ws_port + "&autoconnect=true";
+          if (d.dev_view && d.screenshot) {
+              devWrapTigo.style.display = 'block';
+              devImgTigo.src = 'data:image/jpeg;base64,' + d.screenshot;
           }
           statusTigo.textContent = `${d.step || 'Trabajando…'} (${d.progress ?? 0}%)`;
           barTigo.style.width = (d.progress ?? 0) + '%';

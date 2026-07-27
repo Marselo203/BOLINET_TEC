@@ -264,6 +264,11 @@
                         <small style="font-size: 0.75rem;">{{ user.groups.all.0.name }}</small>
                     </div>
                 </div>
+                
+                <a href="/" class="nav-link text-white w-100 border-0 bg-transparent mb-2" style="font-size: 0.9rem;">
+                    <i class="fas fa-arrow-left"></i> Volver al Hub Principal
+                </a>
+                
                 <form action="{% url 'logout' %}" method="post">
                     {% csrf_token %}
                     <button type="submit" class="nav-link text-danger w-100 border-0 bg-transparent">

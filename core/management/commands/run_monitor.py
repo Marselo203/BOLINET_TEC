@@ -15,7 +15,7 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(
 
 STREAM_URL = "https://www.rqp.com.bo/en-vivo/"
 STREAM_NAME = "stream_principal_rqp"
-BOT_TOKEN = "8577015564:AAGuXjaXUy2ul8xSpBxzs2_PCDhhp98YHcs"
+BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
 
 PLAY_RETRIES = 3
 RELOAD_RETRIES = 2

@@ -19,8 +19,8 @@ try:
     result = run_tigo_playwright(
         job_id="test-playwright-001",
         headless=True,
-        email="mary.herrera@redbolivision.tv.bo",
-        password="Galavision2020",
+        email=os.getenv("TIGO_EMAIL"),
+        password=os.getenv("TIGO_PASSWORD"),
         max_restarts=1
     )
     print("\n✅ Test completed!")

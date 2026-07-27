@@ -24,9 +24,7 @@ def start_entel(*, headless=True, engine="selenium", actor="manual", sync=False)
     scraper_fn = run_entel_playwright if engine == "playwright" else run_scraper
     
     kwargs = {"headless": headless}
-    if engine == "selenium":
-        kwargs["visual_mode"] = not headless
-        
+
     if sync:
         _safe(scraper_fn, job_id, **kwargs)  # BLOQUEA hasta terminar
         return job_id
@@ -43,9 +41,7 @@ def start_tigo(*, headless=True, engine="selenium", actor="manual", sync=False):
     scraper_fn = run_tigo_playwright if engine == "playwright" else run_tigo
     
     kwargs = {"headless": headless}
-    if engine == "selenium":
-        kwargs["visual_mode"] = not headless
-        
+
     if sync:
         _safe(scraper_fn, job_id, **kwargs)      # BLOQUEA hasta terminar
         return job_id

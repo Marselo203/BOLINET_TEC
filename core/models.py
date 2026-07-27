@@ -1,5 +1,6 @@
 # core/models.py
 from django.db import models
+from django.core.exceptions import ObjectDoesNotExist
 from django.utils import timezone
 from django.db.models import Q
 from django.contrib.postgres.indexes import GinIndex
@@ -264,6 +265,46 @@ class CelularesR(DispositivoTecnica):
     
     def __str__(self):
         return f" {self.marca} {self.nombre} ({self.region})"
+
+
+class SubUbicacion(models.Model):
+    """Sub-ubicación dentro de un dispositivo (ej. MODEM 1..N de una mochila)."""
+    id_sububicacion = models.BigAutoField(primary_key=True)
+    dispositivo = models.ForeignKey(
+        DispositivoTecnica, on_delete=models.CASCADE,
+        db_column="id_disp", related_name="sububicaciones",
+        verbose_name="Dispositivo",
+    )
+    nombre = models.TextField(verbose_name="Sub-ubicación")
+    activo = models.BooleanField(default=True)
+
+    class Meta:
+        db_table = "sububicaciones"
+        verbose_name = "Sub-ubicación"
+        verbose_name_plural = "Sub-ubicaciones"
+        ordering = ("nombre",)
+
+    # accesor del subtipo (MTI) -> campo FK en Sims
+    SUBTIPO_A_SIM_FK = {
+        "mochilasum": "id_moch",
+        "camaras": "id_cam",
+        "celularesr": "id_cel",
+        "roumod": "id_roumod",
+    }
+
+    def __str__(self):
+        return self.nombre
+
+    def resolver_dispositivo_sim(self):
+        """Devuelve (nombre_campo_fk_en_Sims, instancia_subtipo) del dispositivo."""
+        for accesor, fk in self.SUBTIPO_A_SIM_FK.items():
+            try:
+                return fk, getattr(self.dispositivo, accesor)
+            except ObjectDoesNotExist:
+                continue
+        return None, None
+
+
 class TelegramRecipient(models.Model):
     nombre = models.CharField(
         max_length=100, 
@@ -298,6 +339,13 @@ class Sims(AuditFieldsMixin, models.Model):
     id_cam  = models.ForeignKey('Camaras', models.DO_NOTHING, db_column='id_cam', blank=True, null=True, related_name='sims_camara')
     id_cel  = models.ForeignKey('CelularesR', models.DO_NOTHING, db_column='id_cel', blank=True, null=True, related_name='sims_celular')
     id_roumod  = models.ForeignKey('Roumod', models.DO_NOTHING, db_column='id_roumod', blank=True, null=True, related_name='sims_roumod')
+
+    # Sub-ubicación (modem) dentro del dispositivo en la que está esta línea.
+    sububicacion = models.ForeignKey(
+        'SubUbicacion', models.SET_NULL, db_column='id_sububicacion',
+        blank=True, null=True, related_name='sims',
+        verbose_name='Sub-ubicación (modem)',
+    )
 
     class Meta:
         permissions = [
@@ -441,18 +489,12 @@ class Responsables(AuditFieldsMixin, models.Model):
         unique_together = [['nombre', 'region']]
 
     def __str__(self):
+        # Solo nombre y cargo (sin CI ni área), por preferencia de uso.
         base = (self.nombre or '').strip() or '—'
-        bits = [base]
-        if self.cedula:
-            bits.append(f'CI {self.cedula}')
-        if self.cargo:
-            bits.append(self.cargo)
-        if self.area:
-            bits.append(self.area)
-        label = ' · '.join(bits)
-        if self.region:
-            return f'{label} ({self.region})'
-        return label
+        cargo = (self.cargo or '').strip()
+        if cargo:
+            return f'{base} · {cargo}'
+        return base
 
 class TarjetaVideo(AuditFieldsMixin, models.Model):
     id_tvideo = models.BigAutoField(primary_key=True)
@@ -504,9 +546,11 @@ class PC(TimeStampedSoftDelete):
     antivirus = models.BooleanField(default=False)
     disponibilidad = models.BooleanField(default=True)
     foto = models.BinaryField(blank=True, null=True)
+    imagen = models.ImageField(upload_to='inventario/equipos/', blank=True, null=True, verbose_name='Foto')
     comprado_en = models.DateField(blank=True, null=True)
     codigo_qr = models.TextField(blank=True, null=True)
     region = models.ForeignKey(Regiones, on_delete=models.SET_NULL, null=True, db_column='region_id', related_name='pcs')
+    ubicacion = models.ForeignKey('inventario.UbicacionSistemas', on_delete=models.SET_NULL, null=True, blank=True, db_column='ubicacion_id', related_name='pcs', verbose_name='Ubicación')
 
     def __str__(self):
         return self.nombre
@@ -548,6 +592,7 @@ class Accesorio(TimeStampedSoftDelete):
     area = models.ForeignKey(Area, on_delete=models.SET_NULL, null=True, db_column='area_id', related_name='accesorios')
     responsable = models.ForeignKey(Responsables, on_delete=models.SET_NULL, null=True, db_column='responsable_id', related_name='accesorios')
     pc = models.ForeignKey(PC, on_delete=models.SET_NULL, null=True, db_column='pc_id', related_name='accesorios')
+    ubicacion = models.ForeignKey('inventario.UbicacionSistemas', on_delete=models.SET_NULL, null=True, blank=True, db_column='ubicacion_id', related_name='accesorios', verbose_name='Ubicación')
     foto = models.BinaryField(blank=True, null=True)
     codigo_qr = models.TextField(blank=True, null=True)
     descripcion = models.TextField(blank=True, null=True)
@@ -598,9 +643,11 @@ class Switch(TimeStampedSoftDelete):
         ]
 
     id_switch = models.BigAutoField(primary_key=True)
+    nombre = models.TextField(blank=True, null=True, verbose_name='Nombre / hostname')
     marca = models.TextField(blank=True, null=True)
     modelo = models.TextField(blank=True, null=True)
     serie = models.TextField(blank=True, null=True)
+    ip_gestion = models.GenericIPAddressField(blank=True, null=True, protocol='both', verbose_name='IP de gestión')
     puertos = models.IntegerField(blank=True, null=True)
     estado = models.TextField(blank=True, null=True)
     disponibilidad = models.BooleanField(default=True)
@@ -611,9 +658,10 @@ class Switch(TimeStampedSoftDelete):
     region = models.ForeignKey(Regiones, on_delete=models.SET_NULL, null=True, db_column='region_id', related_name='switches')
     responsable = models.ForeignKey(Responsables, on_delete=models.SET_NULL, null=True, db_column='responsable_id', related_name='switches')
     area = models.ForeignKey(Area, on_delete=models.SET_NULL, null=True, db_column='area_id', related_name='switches')
+    ubicacion = models.ForeignKey('inventario.UbicacionSistemas', on_delete=models.SET_NULL, null=True, blank=True, db_column='ubicacion_id', related_name='switches', verbose_name='Ubicación')
 
     def __str__(self):
-        return f"Switch {self.marca or ''} {self.modelo or ''}".strip()
+        return f"Switch {self.nombre or ''} {self.marca or ''} {self.modelo or ''}".strip()
 
 class Router(TimeStampedSoftDelete):
     class Meta:
@@ -627,9 +675,16 @@ class Router(TimeStampedSoftDelete):
         ]
 
     id_router = models.BigAutoField(primary_key=True)
+    nombre = models.TextField(blank=True, null=True, verbose_name='Nombre / hostname')
     marca = models.TextField(blank=True, null=True)
     modelo = models.TextField(blank=True, null=True)
     serie = models.TextField(blank=True, null=True)
+    ip_gestion = models.GenericIPAddressField(blank=True, null=True, protocol='both', verbose_name='IP de gestión')
+    wifi = models.BooleanField(default=False, verbose_name='WiFi')
+    ssid = models.CharField(max_length=50, blank=True, null=True, verbose_name='SSID')
+    usr_adm = models.CharField(max_length=100, blank=True, null=True, verbose_name='Usuario admin')
+    psw_adm = models.CharField(max_length=100, blank=True, null=True, verbose_name='Contraseña admin')
+    pass_wifi = models.CharField(max_length=100, blank=True, null=True, verbose_name='Contraseña WiFi')
     puertos_ether = models.IntegerField(blank=True, null=True)
     puertos_wan = models.IntegerField(blank=True, null=True)
     antenas = models.IntegerField(blank=True, null=True)
@@ -642,9 +697,12 @@ class Router(TimeStampedSoftDelete):
     area = models.ForeignKey(Area, on_delete=models.SET_NULL, null=True, db_column='area_id', related_name='routers')
     region = models.ForeignKey(Regiones, on_delete=models.SET_NULL, null=True, db_column='region_id', related_name='routers')
     responsable = models.ForeignKey(Responsables, on_delete=models.SET_NULL, null=True, db_column='responsable_id', related_name='routers')
+    red = models.ForeignKey('redes.Red', on_delete=models.SET_NULL, null=True, blank=True, db_column='red_id', related_name='routers', verbose_name='Red LAN principal')
+    isp = models.OneToOneField('redes.Isp', on_delete=models.SET_NULL, null=True, blank=True, db_column='isp_id', related_name='router', verbose_name='ISP (1 a 1)')
+    ubicacion = models.ForeignKey('inventario.UbicacionSistemas', on_delete=models.SET_NULL, null=True, blank=True, db_column='ubicacion_id', related_name='routers', verbose_name='Ubicación')
 
     def __str__(self):
-        return f"Router {self.marca or ''} {self.modelo or ''}".strip()
+        return f"Router {self.nombre or ''} {self.marca or ''} {self.modelo or ''}".strip()
 
 class LectorLTO(TimeStampedSoftDelete):
     class Meta:
@@ -758,6 +816,7 @@ class Impresora(TimeStampedSoftDelete):
         related_name="impresoras_compatibles"
     )
     # --- Inventario ---
+    ubicacion = models.ForeignKey('inventario.UbicacionSistemas', on_delete=models.SET_NULL, null=True, blank=True, db_column='ubicacion_id', related_name='impresoras', verbose_name='Ubicación')
     foto = models.BinaryField(blank=True, null=True)
     comprado_en = models.DateField(blank=True, null=True, verbose_name="Fecha de compra")
     codigo_qr = models.TextField(blank=True, null=True, verbose_name="Código QR")

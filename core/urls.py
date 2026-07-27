@@ -31,6 +31,9 @@ urlpatterns = [
     path("sims/", include("sims.urls")),            # ya lo tienes
     path("mantenimiento/", include("mantenimiento.urls")),  # si aplica
     path("admin/", admin.site.urls),
+    # Submódulos SISTEMAS — deben ir ANTES del include de 'pages' (que captura /inventario/ en su raíz)
+    path("inventario/", include("inventario.urls")),
+    path("redes/", include("redes.urls")),
     path("", include("pages.urls")),  # Esto incluye las URLs de la app 'pages'
     path("reportes/sims/", include("sims.urls")),  # Aquí se incluyen las rutas de 'sims'
     path("api/", include(api_router.urls)),

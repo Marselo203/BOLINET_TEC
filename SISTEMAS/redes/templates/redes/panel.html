@@ -1,0 +1,107 @@
+{% extends "base_sistemas.html" %}
+{% block title %}Panel de Redes{% endblock %}
+
+{% block extra_css %}
+<style>
+    .kpi-card { border-radius: 16px; padding: 1.5rem; transition: all 0.3s ease; }
+    .kpi-card:hover { transform: translateY(-2px); }
+    .kpi-value { font-size: 2rem; font-weight: 800; line-height: 1.2; }
+    .kpi-label { font-size: 0.8rem; text-transform: uppercase; font-weight: 600; letter-spacing: 0.5px; }
+    .nav-pills-custom .nav-link {
+        border-radius: 10px; font-weight: 500; padding: 0.6rem 1.2rem;
+        color: var(--secondary); transition: all 0.2s; border: 1px solid #e2e8f0; background: #fff;
+    }
+    .nav-pills-custom .nav-link:hover { border-color: var(--primary); color: var(--primary); }
+    .nav-pills-custom .nav-link.active { background: var(--primary); color: white; border-color: var(--primary); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+    <div>
+        <h1 style="font-size: 1.8rem; font-weight: 800; color: var(--dark);">
+            <i class="fas fa-network-wired me-2" style="color: var(--primary);"></i>
+            Redes
+        </h1>
+        <p class="text-muted mb-0">ISP / IPs públicas · Redes LAN · VLANs · IPs de dispositivos</p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="{% url 'redes:topologia' %}" class="btn btn-dark shadow-sm">
+            <i class="fas fa-diagram-project me-1"></i> Ver Topología
+        </a>
+        <a href="{% url 'redes:isp_create' %}" class="btn btn-primary shadow-sm">
+            <i class="fas fa-plus me-1"></i> Nuevo ISP
+        </a>
+        <a href="{% url 'redes:red_create' %}" class="btn btn-success shadow-sm">
+            <i class="fas fa-plus me-1"></i> Nueva Red
+        </a>
+    </div>
+</div>
+
+<!-- KPI Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="kpi-card shadow-sm" style="background: linear-gradient(135deg, #eff6ff, #dbeafe);">
+            <div class="kpi-label text-primary mb-1"><i class="fas fa-globe me-1"></i> ISPs</div>
+            <div class="kpi-value text-primary">{{ total_isps }}</div>
+            <small class="text-muted">Proveedores de Internet</small>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="kpi-card shadow-sm" style="background: linear-gradient(135deg, #fee2e2, #fecaca);">
+            <div class="kpi-label mb-1" style="color: #991b1b;"><i class="fas fa-broadcast-tower me-1"></i> IPs públicas</div>
+            <div class="kpi-value" style="color: #991b1b;">{{ total_ips_publicas }}</div>
+            <small class="text-muted">Asignadas por ISP</small>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="kpi-card shadow-sm" style="background: linear-gradient(135deg, #f0f9ff, #e0f2fe);">
+            <div class="kpi-label mb-1" style="color: #0369a1;"><i class="fas fa-sitemap me-1"></i> Redes LAN</div>
+            <div class="kpi-value" style="color: #0369a1;">{{ total_redes }}</div>
+            <small class="text-muted">Subredes CIDR</small>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="kpi-card shadow-sm" style="background: linear-gradient(135deg, #ecfdf5, #d1fae5);">
+            <div class="kpi-label mb-1" style="color: #059669;"><i class="fas fa-project-diagram me-1"></i> VLANs</div>
+            <div class="kpi-value" style="color: #059669;">{{ total_vlans }}</div>
+            <small class="text-muted">Sobre switches</small>
+        </div>
+    </div>
+</div>
+
+<!-- Navigation pills -->
+<ul class="nav nav-pills-custom mb-4 gap-2 flex-wrap">
+    <li><a href="{% url 'redes:isp_list' %}" class="nav-link"><i class="fas fa-globe me-1"></i> ISPs</a></li>
+    <li><a href="{% url 'redes:ippublica_list' %}" class="nav-link"><i class="fas fa-broadcast-tower me-1"></i> IPs públicas</a></li>
+    <li><a href="{% url 'redes:red_list' %}" class="nav-link"><i class="fas fa-sitemap me-1"></i> Redes</a></li>
+    <li><a href="{% url 'redes:vlan_list' %}" class="nav-link"><i class="fas fa-project-diagram me-1"></i> VLANs</a></li>
+    <li><a href="{% url 'redes:ipdispositivo_list' %}" class="nav-link"><i class="fas fa-ethernet me-1"></i> IPs equipos ({{ total_ips_disp }})</a></li>
+</ul>
+
+<!-- ISPs table -->
+<div class="card shadow-sm border-0">
+    <div class="card-header"><i class="fas fa-globe me-2 text-primary"></i>ISPs y su alcance</div>
+    <div class="card-body p-0">
+        <table class="table table-hover mb-0">
+            <thead class="table-light">
+                <tr><th>ISP</th><th>Proveedor</th><th>Región</th><th>Velocidad</th><th class="text-center">Redes</th><th class="text-center">IPs públicas</th></tr>
+            </thead>
+            <tbody>
+            {% for i in isps %}
+                <tr>
+                    <td class="fw-medium">{{ i.nombre }}</td>
+                    <td>{{ i.proveedor|default:"—" }}</td>
+                    <td>{{ i.region|default:"—" }}</td>
+                    <td>{{ i.velocidad|default:"—" }}</td>
+                    <td class="text-center"><span class="badge bg-primary">{{ i.n_redes }}</span></td>
+                    <td class="text-center"><span class="badge bg-danger">{{ i.n_ips }}</span></td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="6" class="text-center text-muted py-4">Aún no hay ISPs registrados.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

@@ -1,5 +1,6 @@
 # rtmp_health_api.py
 from flask import Flask, jsonify
+import os
 import subprocess
 import time
 import logging
@@ -21,10 +22,10 @@ RTMP_URLS = {
     "stream_principal": "rtmp://91.199.82.244/live/3035cea9-80ce-4f04-806f-a0bfb38102ea"
 }
 
-# Configuración de Telegram - RELLENA CON TUS DATOS
+# Configuración de Telegram - se toma del entorno (.env)
 TELEGRAM_CONFIG = {
-    "bot_token": "8577015564:AAGuXjaXUy2ul8xSpBxzs2_PCDhhp98YHcs",  # Ej: "1234567890:ABCdefGHIjkLMNoPQRstUVwxyz"
-    "chat_id": "8431910495",      # Ej: "123456789" o "-1001234567890" para grupos
+    "bot_token": os.getenv("TELEGRAM_BOT_TOKEN", ""),
+    "chat_id": os.getenv("TELEGRAM_CHAT_ID", ""),
     "enabled": True  # Cambiar a False para desactivar notificaciones
 }
 
@@ -236,7 +237,7 @@ def start_monitor():
     
     # Verificar configuración de Telegram
     if TELEGRAM_CONFIG["enabled"]:
-        if TELEGRAM_CONFIG["bot_token"] == "8577015564:AAGuXjaXUy2ul8xSpBxzs2_PCDhhp98YHcs" or TELEGRAM_CONFIG["chat_id"] == "8431910495":
+        if not TELEGRAM_CONFIG["bot_token"] or not TELEGRAM_CONFIG["chat_id"]:
             logging.warning("⚠️ Configuración de Telegram no completada - Las notificaciones no funcionarán")
         else:
             # Test de Telegram

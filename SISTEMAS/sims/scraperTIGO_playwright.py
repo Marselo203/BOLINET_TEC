@@ -251,11 +251,13 @@ def run_tigo_playwright(job_id: Optional[str] = None, headless: bool = True,
     """
     Ejecuta el scraper TIGO usando Playwright
     """
-    # Credenciales
+    # Credenciales (desde el entorno / .env)
     if not email:
-        email = "mary.herrera@redbolivision.tv.bo"
+        email = os.getenv("TIGO_EMAIL", "")
     if not password:
-        password = "Galavision2020"
+        password = os.getenv("TIGO_PASSWORD", "")
+    if not email or not password:
+        raise ValueError("Faltan credenciales. Define TIGO_EMAIL y TIGO_PASSWORD en el entorno.")
     
     last_err = None
     for attempt in range(1, max_restarts + 1):

@@ -9,6 +9,7 @@ import io
 import base64
 import contextlib
 import tempfile
+import traceback
 from pathlib import Path
 from dataclasses import dataclass
 from datetime import datetime
@@ -25,6 +26,7 @@ from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.firefox.options import Options
 from selenium.webdriver.firefox.service import Service
 
+from django.conf import settings
 from django.db import transaction, connection
 from django.utils import timezone  # ✅ TZ-aware
 from core.models import Sims, Cuenta, CuentasTigoSims  # ORM
@@ -34,13 +36,9 @@ from sims.scraper_logger import ScraperLogger, capture_screenshot
 from sims.logging_config import get_logger
 from PIL import Image
 
-# Xvfb support for visual mode
-try:
-    from pyvirtualdisplay import Display
-    XVFB_AVAILABLE = True
-except ImportError:
-    Display = None
-    XVFB_AVAILABLE = False
+# Vista de desarrollador: transmite screenshots en vivo al front SOLO en DEBUG.
+# En producción (headless, sin GUI) queda apagado para no gastar recursos.
+DEV_VIEW = bool(getattr(settings, "DEBUG", False))
 
 
 # =========================
@@ -276,6 +274,32 @@ def wait_until_captcha_clears(
 
     start = time.time()
     warned = False
+    last_hb = 0.0
+
+    def _heartbeat(state: str):
+        """Reporta al front QUÉ está pasando mientras espera (para depurar el hang)."""
+        nonlocal last_hb
+        if not job_id:
+            return
+        now = time.time()
+        if (now - last_hb) < 5.0:
+            return
+        last_hb = now
+        elapsed = int(now - start)
+        probes = _probe_xpaths(driver, {f"esperado[{i}]": xp for i, xp in enumerate(expected_xps)})
+        visibles = [k for k, v in probes.items() if isinstance(v, dict) and v.get("visible")]
+        ts = datetime.now().strftime("%H:%M:%S")
+        line = (f"[{ts}] ⏳ {step_label} [{state}] +{elapsed}s "
+                f"url={driver.current_url} title={_page_title(driver)!r} "
+                f"readyState={_ready_state(driver)} visibles={visibles or 'ninguno'}")
+        try:
+            progress.update(job_id, {
+                "step": f"{step_label}: esperando… (+{elapsed}s) [{state}]",
+                "log_lines": [line],
+            })
+            _capture_and_send_screenshot(driver, job_id, f"{step_label}_{state}")
+        except Exception:
+            pass
 
     while (time.time() - start) < timeout:
         if is_captcha_or_block_present(driver):
@@ -295,6 +319,7 @@ def wait_until_captcha_clears(
                 except Exception:
                     pass
 
+            _heartbeat("captcha")
             time.sleep(poll)
             continue
 
@@ -311,6 +336,7 @@ def wait_until_captcha_clears(
                     pass
             return
         except Exception:
+            _heartbeat("buscando-elemento")
             time.sleep(0.8)
 
     # ✅ error claro + evidencia
@@ -489,14 +515,15 @@ def _dismiss_suggestions(driver: WebDriver, X_CONTRACT_INPUT: str):
 
 
 # =========================
-# VISUAL MODE: Screenshot stream
+# DEV VIEW: Screenshot stream (solo DEBUG)
 # =========================
 _last_screenshot_time = 0.0
 
 
 def _capture_and_send_screenshot(driver: WebDriver, job_id: Optional[str], step_name: str, force: bool = False):
+    """Transmite un screenshot en vivo al front. Solo activo en DEBUG (dev)."""
     global _last_screenshot_time
-    if not job_id:
+    if not job_id or not DEV_VIEW:
         return
 
     now = time.time()
@@ -514,6 +541,7 @@ def _capture_and_send_screenshot(driver: WebDriver, job_id: Optional[str], step_
 
         screenshot_b64 = base64.b64encode(jpeg_bytes).decode("utf-8")
         progress.update(job_id, {
+            "dev_view": True,
             "screenshot": screenshot_b64,
             "screenshot_step": step_name,
             "screenshot_size": len(jpeg_bytes)
@@ -526,34 +554,12 @@ def _capture_and_send_screenshot(driver: WebDriver, job_id: Optional[str], step_
 # =========================
 # Selenium driver
 # =========================
-def _setup_driver(headless: bool = True, visual_mode: bool = False):
+def _setup_driver(headless: bool = True):
     """
-    visual_mode=True -> usa Xvfb (si disponible) para screenshots “en vivo”.
+    Firefox headless. La "vista de desarrollador" se hace por screenshots en vivo
+    (DEV_VIEW), no por Xvfb/VNC — el server de producción no tiene entorno gráfico.
     """
-    logger.info(f"Setting up Firefox driver. Headless={headless}, VisualMode={visual_mode}")
-
-    vnc_info = None
-    display = None
-    if visual_mode:
-        if not XVFB_AVAILABLE:
-            logger.warning("visual_mode solicitado pero pyvirtualdisplay no está instalado. Se usa headless.")
-            visual_mode = False
-        else:
-            try:
-                display = Display(visible=False, size=(1920, 1080), extra_args=['-listen', 'tcp'])
-                display.start()
-                
-                from sims.vnc_utils import start_vnc_for_display
-                d_str = getattr(display, 'new_display_var', None) or getattr(display, 'display', None) or os.environ.get('DISPLAY')
-                vnc_port, ws_port, vnc_procs = start_vnc_for_display(str(d_str))
-                vnc_info = {'ws_port': ws_port, 'procs': vnc_procs}
-                logger.info(f"Xvfb started on DISPLAY={display.display}. VNC ws_port={ws_port}")
-                
-                headless = False
-            except Exception as e:
-                logger.error(f"Failed to start Xvfb: {e}. Falling back to headless.")
-                display = None
-                headless = True
+    logger.info(f"Setting up Firefox driver. Headless={headless}")
 
     opts = Options()
     if headless:
@@ -569,11 +575,6 @@ def _setup_driver(headless: bool = True, visual_mode: bool = False):
             logger.info(f"Found Firefox binary at: {p}")
             break
     else:
-        if display:
-            try:
-                display.stop()
-            except Exception:
-                pass
         raise RuntimeError("No encuentro el binario REAL de Firefox. Revisa rutas de Firefox.")
 
     gecko_path = "/snap/bin/geckodriver"
@@ -582,7 +583,7 @@ def _setup_driver(headless: bool = True, visual_mode: bool = False):
     # Define local TMPDIR in HOME to allow Snap Firefox access (it cannot read /srv/...)
     local_tmp = os.path.join(os.path.expanduser("~"), 'scraper_tmp')
     os.makedirs(local_tmp, exist_ok=True)
-    
+
     import tempfile
     old_tmpdir = os.environ.get("TMPDIR")
     os.environ["TMPDIR"] = local_tmp
@@ -598,15 +599,9 @@ def _setup_driver(headless: bool = True, visual_mode: bool = False):
         env.pop("XAUTHORITY", None)
     else:
         env.pop("MOZ_HEADLESS", None)
-        if visual_mode and display:
-            d_str = str(display.display)
-            if not d_str.startswith(':'):
-                d_str = ':' + d_str
-            os.environ["DISPLAY"] = f"127.0.0.1{d_str}"
-            env["DISPLAY"] = f"127.0.0.1{d_str}"
 
     service = Service(executable_path=gecko_path, log_output=log_path, env=env)
-    
+
     try:
         driver = webdriver.Firefox(service=service, options=opts)
     except Exception as driver_err:
@@ -614,24 +609,23 @@ def _setup_driver(headless: bool = True, visual_mode: bool = False):
         if os.path.exists(log_path):
             with open(log_path, "r", encoding="utf-8", errors="replace") as f:
                 log_tail = "".join(f.readlines()[-20:])
-                
+
         # Restore old tmpdir before crashing
         if old_tmpdir:
             os.environ["TMPDIR"] = old_tmpdir
         else:
             os.environ.pop("TMPDIR", None)
-            
+
         raise Exception(f"{driver_err} | GeckoTail:\n{log_tail}")
-        
+
     driver.set_page_load_timeout(45)
-    
-    # Optional: cleanup or just leave it for the process to exit
+
     if old_tmpdir:
         os.environ["TMPDIR"] = old_tmpdir
     else:
         os.environ.pop("TMPDIR", None)
-        
-    return driver, display, vnc_info
+
+    return driver
 
 
 # =========================
@@ -1129,25 +1123,33 @@ def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None, stream: bool = 
     rows_out: List[Dict[str, Any]] = resume_state.get("rows_out", []) if resume_state else []
     done_ok = resume_state.get("done_ok", 0) if resume_state else 0
     sims_procesadas = resume_state.get("sims_procesadas", 0) if resume_state else 0
-    
+
     start_c_idx = resume_state.get("c_idx", 1) if resume_state else 1
     start_s_idx = resume_state.get("s_idx", 1) if resume_state else 1
     consecutive_errors = 0
 
+    # Logger enriquecido (alimenta "Pasos" y "Terminal" del front, igual que ENTEL)
+    scraper_log = ScraperLogger(job_id or "unknown", "TIGO", total_items=total or 1)
+    scraper_log.log_step("Inicialización", f"{total} SIMs TIGO en {accounts.count()} cuentas")
     progress.update(job_id, {"step": "Inicializando…", "progress": 0})
 
     # panel IR
     try:
-        progress.update(job_id, {"step": "Abriendo panel de consulta…"})
-        robust_step(
-            driver,
-            action_fn=lambda: safe_click_xpath_ex(driver, X_BTN_IR, timeout=15, pause_after=0.2),
-            check_xpath=X_CONTRACT_INPUT,
-            pre_xpath=X_BTN_IR,
-            step_name="CLICK_IR_PANEL",
-            retries=5,
-            job_id=job_id
-        )
+        # Tras "DETALLES CONTRATOS" ya solemos estar en la pantalla de contratos.
+        # Solo abrimos el panel IR si el input de contrato NO está presente.
+        if driver.find_elements(By.XPATH, X_CONTRACT_INPUT):
+            logger.info("Input de contrato ya visible; se omite CLICK_IR_PANEL")
+        else:
+            progress.update(job_id, {"step": "Abriendo panel de consulta…"})
+            robust_step(
+                driver,
+                action_fn=lambda: safe_click_xpath_ex(driver, X_BTN_IR, timeout=15, pause_after=0.2),
+                check_xpath=X_CONTRACT_INPUT,
+                pre_xpath=X_BTN_IR,
+                step_name="CLICK_IR_PANEL",
+                retries=2,
+                job_id=job_id
+            )
     except Exception as e:
         logger.info("No se pudo clickear X_BTN_IR (quizá ya dentro): %s", e)
 
@@ -1158,6 +1160,7 @@ def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None, stream: bool = 
 
         nro = str(cuenta.nro_cuenta)
         step_cuenta = f"Cuenta {nro} ({c_idx}/{accounts.count()})"
+        scraper_log.log_step(f"Cuenta {nro}", f"Preparando ({c_idx}/{accounts.count()})")
         progress.update(job_id, {"step": f"{step_cuenta}: preparando…"})
 
         try:
@@ -1180,17 +1183,19 @@ def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None, stream: bool = 
 
         except Exception as e:
             consecutive_errors += 1
-            capture_screenshot(driver, f"CONTRACT-{nro}", job_id or "unknown")
+            shot = capture_screenshot(driver, f"CONTRACT-{nro}", job_id or "unknown")
             art = capture_artifacts(driver, prefix=f"CONTRACT-{nro}")
             logger.exception("Error al preparar cuenta %s: %s | %s", nro, e, art)
+            scraper_log.log_item_error(f"Cuenta {nro}", e, shot)
             if consecutive_errors >= 3:
                 raise RestartRequiredException(c_idx, 1, rows_out, done_ok, sims_procesadas, str(e))
             continue
-            
+
         consecutive_errors = 0
 
         sims_list = list(_sims_of_account_tigo(cuenta))
         sims_count = len(sims_list)
+        scraper_log.log_step(f"Cuenta {nro}", f"{sims_count} SIMs a procesar")
         progress.update(job_id, {"step": f"{step_cuenta}: {sims_count} SIMs a procesar"})
 
         sim_start = start_s_idx if c_idx == start_c_idx else 1
@@ -1200,15 +1205,20 @@ def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None, stream: bool = 
 
             instancia = (sim.instancia or "").strip()
             step_msg = f"{step_cuenta} → SIM {instancia or '(vacía)'} ({s_idx}/{sims_count})"
+            scraper_log.current_item = sims_procesadas
+            scraper_log.log_step(f"SIM {instancia or '(vacía)'}", f"Cuenta {nro} ({s_idx}/{sims_count})")
             progress.update(job_id, {"step": step_msg})
 
             if not instancia:
-                rows_out.append({
+                empty_row = {
                     "instancia": None, "plan": None, "fecha_exp": None, "days_left": None,
                     "ok": None, "soon": None, "saldo": None, "saldo_mb": None,
                     "fecha_activacion": None, "fecha_expiracion": None,
                     "error": "instancia vacía"
-                })
+                }
+                rows_out.append(empty_row)
+                scraper_log.log_warning(f"SIM (vacía) en cuenta {nro}", "Instancia vacía, se omite")
+                progress.update(job_id, {"last_log": json.dumps(empty_row, ensure_ascii=False), "data": [empty_row]})
                 continue
 
             try:
@@ -1237,50 +1247,72 @@ def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None, stream: bool = 
                     row_error = f"DBError: {ex_db.__class__.__name__}: {str(ex_db) or 'sin detalle'}"
                     logger.exception("Error insertando consumo (TIGO) id_sims=%s: %s", sim.id_sims, ex_db)
 
-                rows_out.append({
+                ok_row = {
                     "instancia": instancia, "plan": None, "fecha_exp": None, "days_left": None,
                     "ok": None, "soon": None, "saldo": consumo_bs, "saldo_mb": None,
                     "fecha_activacion": None, "fecha_expiracion": None,
                     "error": row_error
-                })
+                }
+                rows_out.append(ok_row)
+
+                if row_error:
+                    scraper_log.log_item_error(f"SIM {instancia}", Exception(row_error))
+                else:
+                    scraper_log.log_item_success(f"SIM {instancia}", f"Saldo Bs {consumo_bs}")
 
                 progress.update(job_id, {
                     "progress": int((sims_procesadas or 0) * 100 / (total or 1)),
                     "step": step_msg,
-                    "ok": done_ok, "total": total or 1
+                    "ok": done_ok, "total": total or 1,
+                    "last_log": json.dumps(ok_row, ensure_ascii=False),
+                    "data": [ok_row],
                 })
                 consecutive_errors = 0
 
             except WaitError as we:
                 consecutive_errors += 1
-                capture_screenshot(driver, f"{we.step}-{instancia}", job_id or "unknown")
+                shot = capture_screenshot(driver, f"{we.step}-{instancia}", job_id or "unknown")
                 art = capture_artifacts(driver, prefix=f"{we.step}-{instancia}")
                 logger.exception("WaitError %s en %s | %s", instancia, we, art)
-                rows_out.append({
+                err_row = {
                     "instancia": instancia, "plan": None, "fecha_exp": None, "days_left": None,
-                    "ok": None, "soon": None, "saldo": None, "saldo_mb": None,
+                    "ok": False, "soon": None, "saldo": None, "saldo_mb": None,
                     "fecha_activacion": None, "fecha_expiracion": None,
                     "error": {"type": "WaitError", "step": we.step, "xpath": we.xpath, "timeout": we.timeout,
                               "url": driver.current_url, "ready_state": _ready_state(driver),
                               "screenshot": art.get("screenshot", ""), "html": art.get("html", "")}
+                }
+                rows_out.append(err_row)
+                scraper_log.log_item_error(f"SIM {instancia}", we, shot)
+                progress.update(job_id, {
+                    "step": step_msg,
+                    "last_log": json.dumps({"instancia": instancia, "error": f"WaitError en {we.step}"}, ensure_ascii=False),
+                    "data": [err_row],
                 })
                 if consecutive_errors >= 3:
                      raise RestartRequiredException(c_idx, s_idx + 1, rows_out, done_ok, sims_procesadas, str(we))
 
             except Exception as e:
                 consecutive_errors += 1
-                capture_screenshot(driver, f"GENERIC-{_current_step or 'UNKNOWN'}-{instancia}", job_id or "unknown")
+                shot = capture_screenshot(driver, f"GENERIC-{_current_step or 'UNKNOWN'}-{instancia}", job_id or "unknown")
                 art = capture_artifacts(driver, prefix=f"GENERIC-{_current_step or 'UNKNOWN'}-{instancia}")
                 err = f"{e.__class__.__name__}: {str(e) or 'sin detalle'}"
                 logger.exception("Fallo genérico con instancia %s en step %s: %s | %s",
                                  instancia, _current_step, err, art)
-                rows_out.append({
+                err_row = {
                     "instancia": instancia, "plan": None, "fecha_exp": None, "days_left": None,
-                    "ok": None, "soon": None, "saldo": None, "saldo_mb": None,
+                    "ok": False, "soon": None, "saldo": None, "saldo_mb": None,
                     "fecha_activacion": None, "fecha_expiracion": None,
                     "error": {"type": "GenericError", "step": _current_step or "UNKNOWN", "detail": err,
                               "url": driver.current_url, "ready_state": _ready_state(driver),
                               "screenshot": art.get("screenshot", ""), "html": art.get("html", "")}
+                }
+                rows_out.append(err_row)
+                scraper_log.log_item_error(f"SIM {instancia} (paso {_current_step or 'UNKNOWN'})", e, shot)
+                progress.update(job_id, {
+                    "step": step_msg,
+                    "last_log": json.dumps({"instancia": instancia, "error": err}, ensure_ascii=False),
+                    "data": [err_row],
                 })
                 if consecutive_errors >= 3:
                      raise RestartRequiredException(c_idx, s_idx + 1, rows_out, done_ok, sims_procesadas, err)
@@ -1301,6 +1333,7 @@ def Obtain_Data(driver: WebDriver, job_id: Optional[str] = None, stream: bool = 
         "ok": done_ok,
         "total": total or 0,
     }
+    scraper_log.log_step("Finalizado", f"{done_ok}/{total or 0} SIMs con dato")
     progress.update(job_id, {"final_data": final_payload})
     progress.set_done(job_id, title="Reporte SIMs TIGO (por cuenta)")
     return rows_out
@@ -1314,7 +1347,6 @@ def LOGEO(
     email: Optional[str] = None,
     password: Optional[str] = None,
     headless: bool = True,
-    visual_mode: bool = False,
     resume_state: Optional[Dict[str, Any]] = None
 ) -> str:
     logger.info("Starting TIGO Login (LOGEO)")
@@ -1325,7 +1357,8 @@ def LOGEO(
     X_EMAIL_INPUT = '//*[@id="email"]'
     X_PASS_INPUT = '//*[@id="root"]/div/div/div/div[2]/div[2]/div/input'
     X_PASS_SUBMIT = '//*[@id="root"]/div/div/div/div[2]/div[6]/div[1]/button'
-    X_POST_LOGIN_CARD = '/html/body/div[1]/div/main/div/div/div[2]/div/div[1]/div/div/div/a[1]/div/div[2]'
+    # Botón "DETALLES CONTRATOS" del dashboard post-login (robusto por texto/href, no posicional)
+    X_POST_LOGIN_CARD = "//a[contains(normalize-space(.), 'DETALLES CONTRATO') or contains(@href, '/resumen')]"
 
     email = email or os.getenv("TIGO_EMAIL")
     password = password or os.getenv("TIGO_PASSWORD")
@@ -1333,16 +1366,19 @@ def LOGEO(
         raise ValueError("Faltan credenciales. Define TIGO_EMAIL y TIGO_PASSWORD en el entorno.")
 
     driver = None
-    display = None
-    vnc_info = None
+
+    login_log = ScraperLogger(job_id or "unknown", "TIGO-LOGIN", total_items=0)
+    login_log.log_step("Iniciando login", "Abriendo Tigo Business")
+    if DEV_VIEW:
+        progress.update(job_id, {"dev_view": True})
 
     try:
-        driver, display, vnc_info = _setup_driver(headless=headless, visual_mode=visual_mode)
-        if vnc_info:
-            progress.update(job_id, {"vnc_ws_port": vnc_info['ws_port']})
-            
+        driver = _setup_driver(headless=headless)
+
+        login_log.log_step("Abriendo portal", URL)
         progress.update(job_id, {"step": "Abriendo Tigo Business…"})
         driver.get(URL)
+        _capture_and_send_screenshot(driver, job_id, "OPEN_URL", force=True)
 
         # Si carga con challenge, esperar operador
         
@@ -1350,6 +1386,7 @@ def LOGEO(
                                  timeout=900, poll=2.0, step_label="OPEN_URL")
         
         # 1) landing -> email
+        login_log.log_step("Pantalla de ingreso", "Cargando landing → email")
         progress.update(job_id, {"step": "Cargando pantalla de ingreso…"})
         
         def _action_landing():
@@ -1396,6 +1433,7 @@ def LOGEO(
         )
 
         # 2) email -> password
+        login_log.log_step("Ingresando email", "Enviando usuario")
         progress.update(job_id, {"step": "Ingresando email…"})
         def _action_email():
             # 1) esperar que sea "clickable", no solo visible
@@ -1456,8 +1494,10 @@ def LOGEO(
             job_id=job_id,
             captcha_timeout=180
         )
+        _capture_and_send_screenshot(driver, job_id, "AFTER_EMAIL", force=True)
 
         # 3) password -> post login card
+        login_log.log_step("Ingresando password", "Enviando credenciales")
         progress.update(job_id, {"step": "Ingresando password…"})
         def _action_password():
             el = wait_visible(driver, X_PASS_INPUT, timeout=15)
@@ -1474,20 +1514,29 @@ def LOGEO(
             retries=5,
             job_id=job_id
         )
+        _capture_and_send_screenshot(driver, job_id, "AFTER_PASSWORD", force=True)
 
-        # 4) card -> dashboard (IR)
+        # ✅ Login confirmado: el dashboard con "DETALLES CONTRATOS" ya está visible.
+        # Se avisa al front ACÁ (antes solo avisaba tras el panel, y si ese paso colgaba
+        # el usuario nunca veía que sí se había logueado).
+        login_log.log_step("Sesión iniciada ✅", "Dashboard visible — abriendo Detalles de Contratos")
+        progress.update(job_id, {"step": "Sesión iniciada ✅ — abriendo Detalles de Contratos…"})
+        _capture_and_send_screenshot(driver, job_id, "DASHBOARD_LOGGED_IN", force=True)
+
+        # 4) Click "DETALLES CONTRATOS" -> pantalla de consulta de contratos
+        X_CONTRACT_INPUT = '//*[@id="contract"]'
         X_BTN_IR = '/html/body/div[1]/div/main/div/div/div[4]/div/div/div/div[1]/div/div/div/div/div[1]/div/div/div/div/div/div[3]/a'
-        progress.update(job_id, {"step": "Entrando al panel…"})
         robust_step(
             driver,
             action_fn=lambda: safe_click_xpath_ex(driver, X_POST_LOGIN_CARD, timeout=15, pause_after=0.4),
-            check_xpath=X_BTN_IR,
+            check_xpath=[X_CONTRACT_INPUT, X_BTN_IR],  # acepta llegar a contratos o al panel IR
             pre_xpath=X_POST_LOGIN_CARD,
-            step_name="CLICK_CARD_LOGIN",
+            step_name="CLICK_DETALLES_CONTRATOS",
             retries=5,
             job_id=job_id
         )
 
+        login_log.log_step("En pantalla de contratos", "Iniciando extracción de datos")
         progress.update(job_id, {"step": "Logueo completado ✅"})
         resultados = Obtain_Data(driver, job_id=job_id, resume_state=resume_state)
         payload = {"titulo": "LOGIN_OK", "title": "tigo", "data": resultados}
@@ -1499,22 +1548,31 @@ def LOGEO(
                 driver.quit()
             except Exception:
                 pass
-        if display:
-            try:
-                display.stop()
-            except Exception:
-                pass
 
 
 # =========================
 # Wrapper
 # =========================
+def _log_error_to_terminal(job_id: Optional[str], header: str, exc: Exception):
+    """Empuja el error EXACTO (tipo + mensaje + traceback) a la Terminal del front."""
+    if not job_id:
+        return
+    ts = datetime.now().strftime("%H:%M:%S")
+    lines = [f"[{ts}] ❌ {header}: {exc.__class__.__name__}: {exc}"]
+    tb = traceback.format_exc()
+    if tb and tb.strip() not in ("", "NoneType: None"):
+        lines.append(tb.rstrip())
+    progress.update(job_id, {
+        "step": f"{header}: {exc.__class__.__name__}: {exc}",
+        "log_lines": lines,
+    })
+
+
 def run_tigo(
     job_id: Optional[str] = None,
     headless: bool = True,
     max_restarts: int = 8,
     sleep_between: float = 5.0,
-    visual_mode: bool = False
 ) -> str:
     logger.info("Starting TIGO Scraper (run_tigo)")
 
@@ -1529,7 +1587,7 @@ def run_tigo(
     for attempt in range(1, max_restarts + 1):
         try:
             progress.update(job_id, {"step": f"Intento {attempt}/{max_restarts}…"})
-            return LOGEO(job_id=job_id, email=email, password=password, headless=headless, visual_mode=visual_mode, resume_state=resume_state)
+            return LOGEO(job_id=job_id, email=email, password=password, headless=headless, resume_state=resume_state)
 
         except RestartRequiredException as e:
             last_err = e
@@ -1540,21 +1598,25 @@ def run_tigo(
                 "done_ok": e.done_ok,
                 "sims_procesadas": e.sims_procesadas
             }
-            progress.update(job_id, {"step": f"Reiniciando navegador tras múltiples errores (Retomando cuenta {e.c_idx}, SIM {e.s_idx})..."})
+            ts = datetime.now().strftime("%H:%M:%S")
+            progress.update(job_id, {
+                "step": f"Reiniciando navegador tras 3 errores seguidos (retomando cuenta {e.c_idx}, SIM {e.s_idx})…",
+                "log_lines": [f"[{ts}] ⚠️ Reinicio: {e.last_err_msg or 'errores consecutivos'}"],
+            })
             time.sleep(sleep_between)
             continue
 
         except HardBlockError as e:
             last_err = e
-            progress.update(job_id, {"step": f"Bloqueo/CAPTCHA persistente (intento {attempt}). Reiniciando navegador…"})
+            _log_error_to_terminal(job_id, f"Bloqueo/CAPTCHA persistente (intento {attempt})", e)
             time.sleep(sleep_between)
             continue
 
         except Exception as e:
             last_err = e
-            progress.update(job_id, {"step": f"Error {e.__class__.__name__}: {e}. Reintentando…"})
+            _log_error_to_terminal(job_id, f"Error en intento {attempt}", e)
             time.sleep(sleep_between)
             continue
 
-    progress.set_error(job_id, f"Abortado tras {max_restarts} intentos. Último error: {last_err}")
+    progress.set_error(job_id, f"Abortado tras {max_restarts} intentos. Último error: {last_err.__class__.__name__}: {last_err}")
     return "HARD_BLOCK"

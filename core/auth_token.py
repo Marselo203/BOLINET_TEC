@@ -88,6 +88,22 @@ ALL_MODULES = [
         # Sub-módulos agrupados bajo SISTEMAS
         'submodules': [
             {
+                'key': 'inventario',
+                'name': 'Inventario',
+                'icon': 'fas fa-boxes',
+                'url': '/inventario/',
+                'description': 'Sucursales, ubicaciones y componentes.',
+                'color': '#00A7FF',
+            },
+            {
+                'key': 'redes',
+                'name': 'Redes',
+                'icon': 'fas fa-network-wired',
+                'url': '/redes/',
+                'description': 'ISP, redes LAN, VLANs e IPs de equipos.',
+                'color': '#6366F1',
+            },
+            {
                 'key': 'mantenimiento',
                 'name': 'Mantenimiento',
                 'icon': 'fas fa-tools',

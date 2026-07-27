@@ -1,0 +1,58 @@
+{% extends "base_sistemas.html" %}
+{% block title %}Mantenimiento #{{ obj.pk }}{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+    <div>
+        <h1 class="h3 fw-bold">
+            <i class="fas fa-screwdriver-wrench me-2 text-primary"></i>Mantenimiento #{{ obj.pk }}
+            {% if obj.estado == 'Realizado' %}
+            <span class="badge bg-success align-middle ms-1"><i class="fas fa-check me-1"></i>Completado</span>
+            {% elif obj.estado == 'En progreso' %}
+            <span class="badge bg-warning text-dark align-middle ms-1">En progreso</span>
+            {% else %}
+            <span class="badge bg-info text-dark align-middle ms-1">Programado</span>
+            {% endif %}
+        </h1>
+        <p class="text-muted mb-0">Ficha de solo lectura del registro de mantenimiento</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'mantenimiento:mantenimiento_list' %}" class="btn btn-outline-secondary"><i class="fas fa-arrow-left me-1"></i> Volver</a>
+        {% if obj.estado == 'Realizado' %}
+        <a href="{% url 'mantenimiento:mantenimiento_exportar_pdf' obj.pk %}" class="btn btn-outline-danger" target="_blank" title="Exportar PDF">
+            <i class="fas fa-file-pdf me-1"></i> Exportar PDF
+        </a>
+        {% else %}
+        <a href="{% url 'mantenimiento:mantenimiento_update' obj.pk %}" class="btn btn-primary"><i class="fas fa-pen-to-square me-1"></i> Editar</a>
+        {% endif %}
+    </div>
+</div>
+
+<div class="card shadow-sm border-0">
+    <div class="card-header bg-white fw-bold"><i class="fas fa-circle-info me-2 text-primary"></i>Datos del mantenimiento</div>
+    <div class="card-body p-0">
+        <table class="table table-sm mb-0">
+            <tbody>
+                <tr><td class="text-muted small fw-bold" style="width:30%;">Equipo</td>
+                    <td>
+                        <span class="badge bg-secondary text-capitalize me-1">{{ obj.content_type.model }}</span>
+                        {% if obj.dispositivo %}
+                        <a href="{% url 'mantenimiento:equipo_historial' obj.content_type.model obj.object_id %}" class="text-decoration-none">{{ obj.dispositivo }}</a>
+                        {% else %}(equipo no encontrado){% endif %}
+                    </td></tr>
+                <tr><td class="text-muted small fw-bold">Fecha</td><td>{{ obj.fecha|date:"d/m/Y" }}</td></tr>
+                <tr><td class="text-muted small fw-bold">Tipo</td><td>{{ obj.tipo }}</td></tr>
+                <tr><td class="text-muted small fw-bold">Estado</td><td>{{ obj.estado }}</td></tr>
+                <tr><td class="text-muted small fw-bold">Responsable</td>
+                    <td>{% firstof obj.responsable.get_full_name obj.responsable.username "—" %}</td></tr>
+                <tr><td class="text-muted small fw-bold">Materiales / insumos</td><td>{{ obj.materiales|default:"—"|linebreaksbr }}</td></tr>
+                <tr><td class="text-muted small fw-bold">Trabajos realizados</td><td>{{ obj.descripcion|default:"—"|linebreaksbr }}</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% if obj.estado == 'Realizado' %}
+<p class="text-muted small mt-3"><i class="fas fa-lock me-1"></i>Este mantenimiento está completado y ya no se puede modificar ni eliminar.</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,211 @@
+{% extends "base_sistemas.html" %}
+{% block title %}Inventario General{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+    <div>
+        <h1 class="h3 fw-bold"><i class="fas fa-desktop me-2 text-primary"></i>Inventario General</h1>
+        <p class="text-muted mb-0">Vista detallada de todos los equipos y componentes no asignados.</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'inventario:panel' %}" class="btn btn-outline-secondary"><i class="fas fa-arrow-left me-1"></i> Panel</a>
+        <a href="{% url 'inventario:equipo_create' %}" class="btn btn-primary shadow-sm"><i class="fas fa-plus me-1"></i> Nuevo Equipo</a>
+    </div>
+</div>
+
+<form method="get" class="card shadow-sm border-0 mb-3"><div class="card-body py-3">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-6">
+            <label class="form-label small mb-1">Buscar</label>
+            <input type="text" name="q" value="{{ filtro_q }}" class="form-control" placeholder="Buscar por nombre, código, responsable...">
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small mb-1">Ver</label>
+            <select name="tipo_vista" class="form-select">
+                <option value="pcs" {% if tipo_vista == 'pcs' %}selected{% endif %}>PCs Completas</option>
+                <option value="componentes" {% if tipo_vista == 'componentes' %}selected{% endif %}>Componentes no asignados</option>
+            </select>
+        </div>
+        <div class="col-md-3 d-flex gap-2">
+            <button type="submit" class="btn btn-primary w-100"><i class="fas fa-filter me-1"></i> Filtrar</button>
+            <a href="{% url 'inventario:equipo_list' %}" class="btn btn-outline-secondary">Limpiar</a>
+        </div>
+    </div>
+</div></form>
+
+<div class="card shadow-sm border-0">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0" style="border-collapse: collapse;">
+                <thead class="table-light">
+                    <tr>
+                        <th style="width: 40px;"></th>
+                        <th>Nº</th>
+                        <th>Ciudad / Región</th>
+                        <th>Área</th>
+                        <th>Responsable</th>
+                        <th>Nombre del Equipo</th>
+                        <th>Estado</th>
+                        <th>Disponibilidad</th>
+                        <th class="text-end">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% if tipo_vista == 'pcs' %}
+                    {% for item in items %}
+                        <tr data-bs-toggle="collapse" data-bs-target="#detalle-pc-{{ item.pk }}" style="cursor: pointer;">
+                            <td class="text-center">
+                                <i class="fas fa-chevron-down text-muted" style="transition: transform 0.2s;" id="icon-{{ item.pk }}"></i>
+                            </td>
+                            <td>{{ forloop.counter }}</td>
+                            <td>{{ item.ubicacion.sucursal.ciudad|default:item.region|default:"—" }}</td>
+                            <td>{{ item.area|default:"—" }}</td>
+                            <td>{{ item.responsable|default:"—" }}</td>
+                            <td class="fw-medium">{{ item.nombre }} <br><small class="text-muted">{{ item.codigo_qr|default:"" }}</small></td>
+                            <td>{{ item.estado|default:"—" }}</td>
+                            <td>
+                                {% if item.disponibilidad %}
+                                    <span class="badge bg-success">DISPONIBLE</span>
+                                {% else %}
+                                    <span class="badge bg-secondary">NO DISP.</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-end">
+                                <a href="{% url 'inventario:equipo_update' item.pk %}" class="btn btn-sm btn-outline-primary" title="Editar"><i class="fas fa-edit"></i></a>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td colspan="9" class="p-0 border-0">
+                                <div class="collapse bg-light" id="detalle-pc-{{ item.pk }}">
+                                    <div class="p-4 border-bottom">
+                                        <div class="row g-3">
+                                            <div class="col-md-3">
+                                                <strong>Red / IP:</strong> N/A<br>
+                                                <strong>Procesador:</strong> 
+                                                    {{ item.procesador|default:"" }}
+                                                    {% if not item.procesador %}—{% endif %}<br>
+                                                <strong>Memoria RAM:</strong> 
+                                                    {% if item.comp_ram %}
+                                                        {% for c in item.comp_ram %}{{ c.marca|default:"" }} {{ c.capacidad|default:c.modelo|default:"" }} ({{ c.nserie|default:"" }}){% if not forloop.last %}, {% endif %}{% endfor %}
+                                                    {% else %}{{ item.rams|default:"—" }}{% endif %}<br>
+                                                <strong>Capacidad de Disco:</strong> 
+                                                    {% if item.comp_disco %}
+                                                        {% for c in item.comp_disco %}{{ c.marca|default:"" }} {{ c.modelo|default:"" }} ({{ c.nserie|default:"" }}){% if not forloop.last %}, {% endif %}{% endfor %}
+                                                    {% else %}{{ item.rom|default:"—" }}{% endif %}<br>
+                                                <strong>Sistema Operativo:</strong> {{ item.so|default:"—" }}<br>
+                                                <strong>Antivirus:</strong> {% if item.antivirus %}Sí{% else %}No{% endif %}<br>
+                                            </div>
+                                            <div class="col-md-3">
+                                                <strong>Categoría:</strong> {{ item.categoria|default:"—" }}<br>
+                                                <strong>Marca / Modelo:</strong> 
+                                                    {% if item.comp_marca or item.comp_modelo %}
+                                                        {{ item.comp_marca }} {{ item.comp_modelo }}
+                                                    {% else %}—{% endif %}<br>
+                                                <strong>Nº Serie:</strong> {{ item.comp_serie|default:"—" }}<br>
+                                                <strong>Fecha de Compra:</strong> {{ item.comprado_en|date:"d/m/Y"|default:"—" }}<br>
+                                                <strong>Renovación:</strong> {{ item.renovacion|default:"—" }}<br>
+                                                <strong>Descripción:</strong> {{ item.descripcion|default:"—" }}<br>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <strong>Componentes Asignados:</strong>
+                                                <ul class="mb-0 ps-3 text-muted small" style="list-style-type: square;">
+                                                    {% for c in item.comp_monitor %}
+                                                        <li><strong>Monitor:</strong> {{ c.marca|default:"" }} {{ c.modelo|default:"" }} {{ c.nserie|default:"" }}</li>
+                                                    {% endfor %}
+                                                    {% for c in item.comp_teclado %}
+                                                        <li><strong>Teclado:</strong> {{ c.marca|default:"" }} {{ c.modelo|default:"" }} {{ c.nserie|default:"" }}</li>
+                                                    {% endfor %}
+                                                    {% for c in item.comp_mouse %}
+                                                        <li><strong>Mouse:</strong> {{ c.marca|default:"" }} {{ c.modelo|default:"" }} {{ c.nserie|default:"" }}</li>
+                                                    {% endfor %}
+                                                    {% for c in item.comp_impresora %}
+                                                        <li><strong>Impresora:</strong> {{ c.marca|default:"" }} {{ c.modelo|default:"" }} {{ c.nserie|default:"" }}</li>
+                                                    {% endfor %}
+                                                    {% for c in item.comp_tarjeta %}
+                                                        <li><strong>Tarjeta (Video/Red):</strong> {{ c.marca|default:"" }} {{ c.modelo|default:"" }} {{ c.nserie|default:"" }}</li>
+                                                    {% endfor %}
+                                                    
+                                                    {% for c in item.comp_otros %}
+                                                        <li><strong>{{ c.categoria.nombre|default:"Otro" }}:</strong> {{ c.marca|default:"" }} {{ c.modelo|default:"" }} {{ c.nserie|default:"" }}</li>
+                                                    {% endfor %}
+                                                    
+                                                    {% for a in item.accesorios.all %}
+                                                        <li><strong>Accesorio ({{ a.tipo|default:"General" }}):</strong> {{ a.marca|default:"" }} {{ a.modelo|default:"" }} {{ a.serie|default:"" }}</li>
+                                                    {% endfor %}
+                                                    
+                                                    {% if not item.componentes.all and not item.accesorios.all %}
+                                                        <li>No hay componentes asignados.</li>
+                                                    {% endif %}
+                                                </ul>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="9" class="text-center text-muted py-4"><i class="fas fa-inbox fa-2x mb-2 d-block"></i>No hay PCs registradas.</td></tr>
+                    {% endfor %}
+                {% else %}
+                    {% for item in componentes_libres %}
+                        <tr data-bs-toggle="collapse" data-bs-target="#detalle-comp-{{ item.pk }}" style="cursor: pointer;">
+                            <td class="text-center">
+                                <i class="fas fa-chevron-down text-muted" style="transition: transform 0.2s;"></i>
+                            </td>
+                            <td>{{ forloop.counter }}</td>
+                            <td>{{ item.ubicacion.sucursal.ciudad|default:item.ubicacion.region|default:"—" }}</td>
+                            <td>{{ item.ubicacion.area|default:"—" }}</td>
+                            <td>{{ item.ubicacion.responsable|default:"—" }}</td>
+                            <td class="fw-medium">{{ item.nombre }} <br><small class="text-muted">{{ item.codigo|default:"" }}</small></td>
+                            <td>{{ item.estado|default:"—" }}</td>
+                            <td><span class="badge bg-info">{{ item.disponibilidad }}</span></td>
+                            <td class="text-end">
+                                <a href="{% url 'inventario:componente_update' item.pk %}" class="btn btn-sm btn-outline-primary" title="Editar"><i class="fas fa-edit"></i></a>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td colspan="9" class="p-0 border-0">
+                                <div class="collapse bg-light" id="detalle-comp-{{ item.pk }}">
+                                    <div class="p-4 border-bottom">
+                                        <div class="row g-3">
+                                            <div class="col-md-4">
+                                                <strong>Categoría:</strong> {{ item.categoria.nombre|default:"—" }}<br>
+                                                <strong>Marca:</strong> {{ item.marca|default:"—" }}<br>
+                                                <strong>Modelo:</strong> {{ item.modelo|default:"—" }}<br>
+                                                <strong>Nº Serie:</strong> {{ item.nserie|default:"—" }}<br>
+                                            </div>
+                                            <div class="col-md-8">
+                                                <strong>Descripción:</strong> {{ item.descripcion|default:"—" }}<br>
+                                                <strong>Ubicación Física:</strong> {{ item.ubicacion|default:"En almacén/depósito" }}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="9" class="text-center text-muted py-4"><i class="fas fa-inbox fa-2x mb-2 d-block"></i>No hay componentes libres.</td></tr>
+                    {% endfor %}
+                {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.addEventListener("DOMContentLoaded", function() {
+        var collapsibles = document.querySelectorAll('.collapse');
+        collapsibles.forEach(function(el) {
+            el.addEventListener('show.bs.collapse', function () {
+                var icon = document.getElementById('icon-' + this.id.split('-').pop());
+                if(icon) { icon.style.transform = 'rotate(180deg)'; }
+            });
+            el.addEventListener('hide.bs.collapse', function () {
+                var icon = document.getElementById('icon-' + this.id.split('-').pop());
+                if(icon) { icon.style.transform = 'rotate(0deg)'; }
+            });
+        });
+    });
+</script>
+{% endblock %}

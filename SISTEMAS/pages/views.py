@@ -37,7 +37,7 @@ def _get_uptimerobot_summary():
     Llama a UptimeRobot (v2/getMonitors) y devuelve un resumen amigable
     para el dashboard. Cachea el resultado ~60s para no pasar el rate limit.
     """
-    api_key = getattr(settings, "UPTIMEROBOT_API_KEY", "u3011488-36da749fa459a9ea5a815f0d")
+    api_key = getattr(settings, "UPTIMEROBOT_API_KEY", "")
     if not api_key:
         return {
             "enabled": False,
@@ -553,8 +553,7 @@ def recipient_ping(request, pk):
     try:
         recipient = TelegramRecipient.objects.get(pk=pk)
         
-        # Token harcodeado (temporal, idealmente mover a settings/env)
-        BOT_TOKEN = "8577015564:AAGuXjaXUy2ul8xSpBxzs2_PCDhhp98YHcs"
+        BOT_TOKEN = settings.TELEGRAM_BOT_TOKEN
         
         message = (
             f"🔔 <b>PRUEBA DE CONEXIÓN</b>\n\n"

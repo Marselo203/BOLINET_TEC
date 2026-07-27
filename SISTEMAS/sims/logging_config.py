@@ -1,9 +1,28 @@
 import os
+import tempfile
 import logging
 from logging.handlers import RotatingFileHandler
 
-# Base directory for logs
+# Base directory for logs (production path).
 LOG_DIR = "/srv/django/BOLINET_TEC/logs"
+
+
+def _resolve_log_dir(preferred: str) -> str:
+    """Return a writable log directory, falling back to <repo>/logs or a temp
+    dir when the production path is not writable (local dev / CI)."""
+    candidates = [
+        preferred,
+        os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "logs"),
+        os.path.join(tempfile.gettempdir(), "bolinet_logs"),
+    ]
+    for path in candidates:
+        try:
+            os.makedirs(path, exist_ok=True)
+            if os.access(path, os.W_OK):
+                return path
+        except OSError:
+            continue
+    return tempfile.gettempdir()
 
 def get_logger(name: str, filename: str, level=logging.INFO) -> logging.Logger:
     """
@@ -19,10 +38,9 @@ def get_logger(name: str, filename: str, level=logging.INFO) -> logging.Logger:
     
     # Avoid adding multiple handlers if get_logger is called multiple times
     if not logger.handlers:
-        # Create directory if it doesn't exist (though it should)
-        os.makedirs(LOG_DIR, exist_ok=True)
-        
-        log_path = os.path.join(LOG_DIR, filename)
+        # Resolve a writable log directory (prod path, or a local fallback).
+        log_dir = _resolve_log_dir(LOG_DIR)
+        log_path = os.path.join(log_dir, filename)
         
         # Rotating file handler (10MB per file, max 5 backups)
         handler = RotatingFileHandler(

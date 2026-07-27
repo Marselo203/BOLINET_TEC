@@ -1,4 +1,5 @@
 import threading
+import time
 import uuid
 import logging
 
@@ -35,6 +36,27 @@ CACHE_KEY = lambda jid: f"sims:job:{jid}"
 
 LOCK_KEY_ENTEL = "sims:lock:entel"
 LOCK_KEY_TIGO  = "sims:lock:tigo"
+
+# Un run se considera "colgado" si su progreso no se actualiza en este tiempo.
+# El scraper reporta al menos cada pocos segundos (pasos/screenshots), así que
+# este umbral distingue un run vivo de uno muerto (p.ej. el server se reinició
+# a mitad y el hilo murió sin liberar el lock).
+LOCK_STALE_AFTER = 180  # segundos
+
+
+def _scraper_busy(lock_key):
+    """
+    True solo si hay un run REALMENTE en curso para este lock.
+    Auto-libera locks huérfanos (runs que murieron sin ejecutar su finally).
+    """
+    held = cache.get(lock_key)
+    if not held:
+        return False
+    data = progress.get(str(held))
+    if data.get("status") == "running" and (time.time() - data.get("updated_at", 0)) < LOCK_STALE_AFTER:
+        return True
+    cache.delete(lock_key)  # lock colgado o run ya terminado → liberar
+    return False
 
 from sims.logging_config import get_logger
 
@@ -587,12 +609,13 @@ def sims_start_entel(request):
     logger.info("Entré a la vista sims_start_entel con el usuario %s", request.user)
     if request.method != "POST":
         return JsonResponse({"error": "Método no permitido"}, status=405)
-    if cache.get(LOCK_KEY_ENTEL):
+    if _scraper_busy(LOCK_KEY_ENTEL):
         return JsonResponse({"error": "Scraper ENTEL en curso."}, status=409)
-    cache.set(LOCK_KEY_ENTEL, True, 3600)
 
     headless = request.POST.get("headless", "1") == "1"
     job_id = uuid.uuid4()
+    cache.set(LOCK_KEY_ENTEL, str(job_id), 3600)
+    progress.update(str(job_id), {"status": "running", "step": "ENTEL: en cola…", "progress": 0})
 
     def _runner():
         try:
@@ -609,12 +632,13 @@ def sims_start_tigo(request):
     logger.info("Entré a la vista sims_start_tigo con el usuario %s", request.user)
     if request.method != "POST":
         return JsonResponse({"error": "Método no permitido"}, status=405)
-    if cache.get(LOCK_KEY_TIGO):
+    if _scraper_busy(LOCK_KEY_TIGO):
         return JsonResponse({"error": "Scraper TIGO en curso."}, status=409)
-    cache.set(LOCK_KEY_TIGO, True, 3600)
 
     headless = request.POST.get("headless", "1") == "1"
     job_id = uuid.uuid4()
+    cache.set(LOCK_KEY_TIGO, str(job_id), 3600)
+    progress.update(str(job_id), {"status": "running", "step": "TIGO: en cola…", "progress": 0})
 
     def _runner():
         try:
@@ -645,7 +669,7 @@ def _bg_worker_entel(job_id: uuid.UUID, headless: bool):
     jid = str(job_id)
     progress.update(jid, {"step": "ENTEL: iniciando…", "progress": 0})
     try:
-        title = run_scraper_entel(headless=headless, job_id=jid)  # scrapers también actualizan progress
+        title = run_scraper_entel(headless=headless, job_id=jid)  # dev view = screenshots (DEBUG)
         progress.set_done(jid, title=str(title))
     except Exception as e:
         progress.set_error(jid, str(e))
@@ -656,7 +680,254 @@ def _bg_worker_tigo(job_id: uuid.UUID, headless: bool):
     jid = str(job_id)
     progress.update(jid, {"step": "TIGO: iniciando…", "progress": 0})
     try:
-        title = run_scraper_tigo(job_id=jid, headless=headless)
+        title = run_scraper_tigo(job_id=jid, headless=headless)  # dev view = screenshots (DEBUG)
         progress.set_done(jid, title=str(title))
     except Exception as e:
         progress.set_error(jid, str(e))
+
+
+# ═════════════════════════════════════════════════════════════════════
+#  CRUD de líneas SIM (gestiona qué líneas scrapea ENTEL/TIGO vía `activo`)
+# ═════════════════════════════════════════════════════════════════════
+from django.shortcuts import get_object_or_404, redirect
+from django.contrib import messages
+from django.db import IntegrityError, transaction
+from sims.forms import SimsForm, DISPOSITIVO_TIPOS, dispositivo_form_class, SubUbicacionFormSet
+
+
+# tipo de dispositivo -> campo FK en Sims que debe estar asignado
+SIM_DISPOSITIVO_FK = {
+    "mochila": "id_moch",
+    "camara": "id_cam",
+    "celular": "id_cel",
+    "roumod": "id_roumod",
+}
+
+
+@role_required(is_sistemas)
+def sims_list(request):
+    qs = Sims.objects.select_related(
+        "proveedor", "region", "id_moch", "id_cam", "id_cel", "id_roumod",
+        "sububicacion", "sububicacion__dispositivo",
+    )
+
+    q = request.GET.get("q", "").strip()
+    if q:
+        from django.db.models import Q
+        qs = qs.filter(Q(instancia__icontains=q) | Q(sim_codigo__icontains=q) | Q(plan__icontains=q))
+
+    proveedor = request.GET.get("proveedor")
+    if proveedor:
+        qs = qs.filter(proveedor_id=proveedor)
+
+    region = request.GET.get("region")
+    if region:
+        qs = qs.filter(region_id=region)
+
+    plan = request.GET.get("plan")
+    if plan:
+        qs = qs.filter(plan=plan)
+
+    dispositivo = request.GET.get("dispositivo")
+    if dispositivo == "none":
+        qs = qs.filter(**{f"{fk}__isnull": True for fk in SIM_DISPOSITIVO_FK.values()})
+    elif dispositivo in SIM_DISPOSITIVO_FK:
+        qs = qs.filter(**{f"{SIM_DISPOSITIVO_FK[dispositivo]}__isnull": False})
+
+    estado = request.GET.get("activo")
+    if estado in ("1", "0"):
+        qs = qs.filter(activo=(estado == "1"))
+
+    qs = qs.order_by("proveedor__nombre", "instancia")
+
+    planes = (
+        Sims.objects.exclude(plan__isnull=True).exclude(plan="")
+        .values_list("plan", flat=True).distinct().order_by("plan")
+    )
+    return render(request, "sims/sims_list.html", {
+        "items": qs,
+        "proveedores": Proveedor.objects.all(),
+        "regiones": Regiones.objects.all(),
+        "planes": planes,
+        "total": qs.count(),
+        "activas": qs.filter(activo=True).count(),
+        "filtro_q": q,
+        "filtro_proveedor": proveedor or "",
+        "filtro_region": region or "",
+        "filtro_plan": plan or "",
+        "filtro_dispositivo": dispositivo or "",
+        "filtro_activo": estado or "",
+    })
+
+
+@role_required(is_sistemas)
+def sims_create(request):
+    if request.method == "POST":
+        form = SimsForm(request.POST)
+        if form.is_valid():
+            obj = form.save(commit=False)
+            obj.created_by = request.user
+            obj.updated_by = request.user
+            obj.save()
+            messages.success(request, "Línea SIM creada correctamente.")
+            return redirect("sims:sims_list")
+        messages.error(request, "Corrige los errores del formulario.")
+    else:
+        form = SimsForm()
+    return render(request, "sims/sims_form.html", {
+        "form": form, "titulo": "Nueva línea SIM", "action": "Crear",
+    })
+
+
+@role_required(is_sistemas)
+def sims_update(request, pk):
+    obj = get_object_or_404(Sims, pk=pk)
+    if request.method == "POST":
+        form = SimsForm(request.POST, instance=obj)
+        if form.is_valid():
+            obj = form.save(commit=False)
+            obj.updated_by = request.user
+            obj.save()
+            messages.success(request, "Línea SIM actualizada.")
+            return redirect("sims:sims_list")
+        messages.error(request, "Corrige los errores del formulario.")
+    else:
+        form = SimsForm(instance=obj)
+    return render(request, "sims/sims_form.html", {
+        "form": form, "titulo": f"Editar línea SIM #{obj.pk}", "action": "Guardar",
+    })
+
+
+@role_required(is_sistemas)
+def sims_delete(request, pk):
+    obj = get_object_or_404(Sims, pk=pk)
+    if request.method == "POST":
+        # Sims no tiene borrado lógico. Si tiene consumos registrados, el FK
+        # (DO_NOTHING) impide el borrado: en ese caso la desactivamos para
+        # conservar el histórico y sacarla del scraper.
+        # El FK de consumos es deferido: el borrado falla recién al hacer commit,
+        # cuando obj.delete() ya dejó obj.pk=None. Por eso la desactivación usa
+        # un UPDATE por pk (la fila sigue existiendo tras el rollback), nunca obj.save().
+        try:
+            with transaction.atomic():
+                obj.delete()
+            messages.success(request, "Línea SIM eliminada.")
+        except IntegrityError:
+            Sims.objects.filter(pk=pk).update(activo=False, updated_by=request.user)
+            messages.warning(
+                request,
+                "La línea tiene consumos registrados: se desactivó en lugar de "
+                "eliminarla (ya no se scrapea, pero conserva su histórico).",
+            )
+        return redirect("sims:sims_list")
+    return render(request, "mantenimiento/confirm_delete.html", {
+        "obj": obj, "tipo": "Línea SIM", "cancel_url": "sims:sims_list",
+    })
+
+
+# ═════════════════════════════════════════════════════════════════════
+#  CRUD de dispositivos (Mochilas UM, Cámaras, Celulares, Roumods)
+# ═════════════════════════════════════════════════════════════════════
+@role_required(is_sistemas)
+def dispositivos_list(request):
+    tipo_filtro = request.GET.get("tipo")
+    region = request.GET.get("region")
+    q = request.GET.get("q", "").strip()
+
+    items = []
+    for slug, (model, label, _extra) in DISPOSITIVO_TIPOS.items():
+        if tipo_filtro and tipo_filtro != slug:
+            continue
+        qs = model.objects.select_related("region").prefetch_related("sububicaciones")
+        if region:
+            qs = qs.filter(region_id=region)
+        if q:
+            qs = qs.filter(nombre__icontains=q)
+        for d in qs:
+            items.append({"slug": slug, "label": label, "obj": d})
+
+    items.sort(key=lambda x: (x["label"], (x["obj"].nombre or "")))
+    return render(request, "sims/dispositivos_list.html", {
+        "items": items,
+        "tipos": DISPOSITIVO_TIPOS,
+        "regiones": Regiones.objects.all(),
+        "filtro_tipo": tipo_filtro or "",
+        "filtro_region": region or "",
+        "filtro_q": q,
+        "total": len(items),
+    })
+
+
+@role_required(is_sistemas)
+def dispositivo_create(request, tipo):
+    if tipo not in DISPOSITIVO_TIPOS:
+        raise Http404("Tipo de dispositivo desconocido.")
+    label = DISPOSITIVO_TIPOS[tipo][1]
+    FormClass = dispositivo_form_class(tipo)
+    if request.method == "POST":
+        form = FormClass(request.POST)
+        formset = SubUbicacionFormSet(request.POST)
+        if form.is_valid() and formset.is_valid():
+            obj = form.save()
+            formset.instance = obj
+            formset.save()
+            messages.success(request, f"{label} creado correctamente.")
+            return redirect("sims:dispositivos_list")
+        messages.error(request, "Corrige los errores del formulario.")
+    else:
+        form = FormClass()
+        formset = SubUbicacionFormSet()
+    return render(request, "sims/dispositivo_form.html", {
+        "form": form, "formset": formset, "titulo": f"Nuevo {label}", "action": "Crear",
+    })
+
+
+@role_required(is_sistemas)
+def dispositivo_update(request, tipo, pk):
+    if tipo not in DISPOSITIVO_TIPOS:
+        raise Http404("Tipo de dispositivo desconocido.")
+    model, label, _extra = DISPOSITIVO_TIPOS[tipo]
+    obj = get_object_or_404(model, pk=pk)
+    FormClass = dispositivo_form_class(tipo)
+    if request.method == "POST":
+        form = FormClass(request.POST, instance=obj)
+        formset = SubUbicacionFormSet(request.POST, instance=obj)
+        if form.is_valid() and formset.is_valid():
+            form.save()
+            formset.save()
+            messages.success(request, f"{label} actualizado.")
+            return redirect("sims:dispositivos_list")
+        messages.error(request, "Corrige los errores del formulario.")
+    else:
+        form = FormClass(instance=obj)
+        formset = SubUbicacionFormSet(instance=obj)
+    return render(request, "sims/dispositivo_form.html", {
+        "form": form, "formset": formset, "titulo": f"Editar {label} #{obj.pk}", "action": "Guardar",
+    })
+
+
+@role_required(is_sistemas)
+def dispositivo_delete(request, tipo, pk):
+    if tipo not in DISPOSITIVO_TIPOS:
+        raise Http404("Tipo de dispositivo desconocido.")
+    model, label, _extra = DISPOSITIVO_TIPOS[tipo]
+    obj = get_object_or_404(model, pk=pk)
+    if request.method == "POST":
+        # Si una SIM lo referencia el borrado falla recién en el commit (FK deferido),
+        # con obj.pk ya en None: desactivamos con UPDATE por pk. `activo` vive en la
+        # tabla base (herencia), así que el update apunta a DispositivoTecnica.
+        try:
+            with transaction.atomic():
+                obj.delete()
+            messages.success(request, f"{label} eliminado.")
+        except IntegrityError:
+            DispositivoTecnica.objects.filter(pk=pk).update(activo=False)
+            messages.warning(
+                request,
+                "El dispositivo está asignado a una SIM: se desactivó en lugar "
+                "de eliminarlo.",
+            )
+        return redirect("sims:dispositivos_list")
+    return render(request, "mantenimiento/confirm_delete.html", {
+        "obj": obj, "tipo": label, "cancel_url": "sims:dispositivos_list",
+    })

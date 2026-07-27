@@ -15,6 +15,7 @@ from core.models import (
     CelularesR, DispositivoTecnica, Roumod, TarjetaVideo, PC, Accesorio,
     Tablet, Switch, Router, LectorLTO, EnDeCoder, Impresora
 )
+from redes.models import Vlan
 
 
 # ── UserProfile inline ────────────────────────────────────────────────────────
@@ -416,7 +417,7 @@ class PCAdmin(AuditFieldsAdminMixin, SoftDeleteAdminMixin):
         "responsable__nombre", "responsable__cedula",
         "created_by__username", "updated_by__username"
     )
-    autocomplete_fields = ("gpu", "area", "responsable", "region")
+    autocomplete_fields = ("gpu", "area", "responsable", "region", "ubicacion")
     date_hierarchy = "comprado_en"
     ordering = ("-created_at",)
     list_per_page = 50
@@ -434,7 +435,7 @@ class PCAdmin(AuditFieldsAdminMixin, SoftDeleteAdminMixin):
                        "rams", "rom", "gpu")
         }),
         ("Relaciones", {
-            "fields": (("responsable", "area", "region"),)
+            "fields": (("responsable", "area", "region"), "ubicacion")
         }),
         ("Inventario", {
             "fields": (("codigo_qr", "comprado_en"),
@@ -482,7 +483,7 @@ class AccesorioAdmin(AuditFieldsAdminMixin, SoftDeleteAdminMixin):
     list_display = ("id", "tipo", "marca", "modelo", "serie", "estado", "disponible", "pc_link", "area", "region", "responsable", "codigo_qr", 'created_at', 'created_by_display', 'updated_at', 'updated_by_display', "is_deleted")
     list_filter = ("disponible", "estado", "area", "region", "responsable", "is_deleted")
     search_fields = ("tipo", "marca", "modelo", "serie", "descripcion", "codigo_qr", "pc__nombre", "created_by__username", "updated_by__username")
-    autocomplete_fields = ("region", "area", "responsable", "pc")
+    autocomplete_fields = ("region", "area", "responsable", "pc", "ubicacion")
     ordering = ("-created_at",)
     list_per_page = 50
     list_select_related = ("pc", "area", "region", "responsable", "created_by", "updated_by")
@@ -504,7 +505,7 @@ class AccesorioAdmin(AuditFieldsAdminMixin, SoftDeleteAdminMixin):
                        )
         }),
         ("Asignación", {
-            "fields": (("region", "area", "responsable"), "pc")
+            "fields": (("region", "area", "responsable"), ("pc", "ubicacion"))
         }),
         ("Metadatos de Auditoría", {
             "fields": (("created_at", "created_by_display"), ("updated_at", "updated_by_display"), "is_deleted")
@@ -571,29 +572,39 @@ class TabletAdmin(AuditFieldsAdminMixin, SoftDeleteAdminMixin):
 # Switches
 # =========================================================
 
+class VlanInline(admin.TabularInline):
+    model = Vlan
+    fk_name = "switch"
+    extra = 0
+    fields = ("numero_vlan", "nombre", "red", "isp", "descripcion")
+    autocomplete_fields = ("red", "isp")
+    show_change_link = True
+
+
 @admin.register(Switch)
 class SwitchAdmin(AuditFieldsAdminMixin, SoftDeleteAdminMixin):
-    list_display = ("id_switch", "marca", "modelo", "serie", "puertos", "estado", "disponibilidad", "region", "area", "responsable", "codigo_qr", 'created_at', 'created_by_display', 'updated_at', 'updated_by_display', "is_deleted")
+    list_display = ("id_switch", "nombre", "marca", "modelo", "serie", "ip_gestion", "puertos", "estado", "disponibilidad", "region", "area", "responsable", "ubicacion", "codigo_qr", 'created_at', 'created_by_display', 'updated_at', 'updated_by_display', "is_deleted")
     list_filter = ("disponibilidad", "estado", "region", "area", "responsable", "is_deleted")
-    search_fields = ("marca", "modelo", "serie", "descripcion", "codigo_qr", "created_by__username", "updated_by__username")
-    autocomplete_fields = ("region", "area", "responsable")
+    search_fields = ("nombre", "marca", "modelo", "serie", "ip_gestion", "descripcion", "codigo_qr", "created_by__username", "updated_by__username")
+    autocomplete_fields = ("region", "area", "responsable", "ubicacion")
     date_hierarchy = "comprado_en"
     ordering = ("-created_at",)
     list_per_page = 50
-    list_select_related = ("region", "area", "responsable", "created_by", "updated_by")
+    list_select_related = ("region", "area", "responsable", "ubicacion", "created_by", "updated_by")
+    inlines = [VlanInline]
 
     fieldsets = (
         (None, {
-            "fields": (("marca", "modelo"),
+            "fields": (("nombre", "marca", "modelo"),
                        ("serie", "puertos", "estado"),
-                       ("disponibilidad", "comprado_en"),
+                       ("ip_gestion", "disponibilidad", "comprado_en"),
                        "descripcion",
                        "codigo_qr",
                        "foto_upload", "limpiar_foto", "preview_foto"
                        )
         }),
         ("Asignación", {
-            "fields": (("region", "area", "responsable"),)
+            "fields": (("region", "area", "responsable"), "ubicacion")
         }),
         ("Metadatos de Auditoría", {
             "fields": (("created_at", "created_by_display"), ("updated_at", "updated_by_display"), "is_deleted")
@@ -617,18 +628,18 @@ class SwitchAdmin(AuditFieldsAdminMixin, SoftDeleteAdminMixin):
 
 @admin.register(Router)
 class RouterAdmin(AuditFieldsAdminMixin, SoftDeleteAdminMixin):
-    list_display = ("id_router", "marca", "modelo", "serie", "puertos_ether", "puertos_wan", "antenas", "estado", "disponibilidad", "area", "region", "responsable", "codigo_qr", 'created_at', 'created_by_display', 'updated_at', 'updated_by_display', "is_deleted")
-    list_filter = ("disponibilidad", "estado", "area", "region", "responsable", "is_deleted")
-    search_fields = ("marca", "modelo", "serie", "descripcion", "codigo_qr", "created_by__username", "updated_by__username")
-    autocomplete_fields = ("area", "region", "responsable")
+    list_display = ("id_router", "nombre", "marca", "modelo", "serie", "ip_gestion", "wifi", "ssid", "estado", "disponibilidad", "isp", "red", "area", "region", "responsable", "ubicacion", "codigo_qr", 'created_at', 'created_by_display', 'updated_at', 'updated_by_display', "is_deleted")
+    list_filter = ("disponibilidad", "estado", "wifi", "area", "region", "responsable", "is_deleted")
+    search_fields = ("nombre", "marca", "modelo", "serie", "ip_gestion", "ssid", "descripcion", "codigo_qr", "created_by__username", "updated_by__username")
+    autocomplete_fields = ("area", "region", "responsable", "red", "isp", "ubicacion")
     date_hierarchy = "comprado_en"
     ordering = ("-created_at",)
     list_per_page = 50
-    list_select_related = ("area", "region", "responsable", "created_by", "updated_by")
+    list_select_related = ("area", "region", "responsable", "red", "isp", "ubicacion", "created_by", "updated_by")
 
     fieldsets = (
         (None, {
-            "fields": (("marca", "modelo"),
+            "fields": (("nombre", "marca", "modelo"),
                        ("serie", "puertos_ether", "puertos_wan"),
                        ("antenas", "estado", "disponibilidad"),
                        ("comprado_en", "codigo_qr"),
@@ -636,8 +647,13 @@ class RouterAdmin(AuditFieldsAdminMixin, SoftDeleteAdminMixin):
                        "foto_upload", "limpiar_foto", "preview_foto"
                        )
         }),
+        ("Red / WiFi", {
+            "fields": (("ip_gestion", "isp", "red"),
+                       ("wifi", "ssid", "pass_wifi"),
+                       ("usr_adm", "psw_adm"))
+        }),
         ("Asignación", {
-            "fields": (("area", "region", "responsable"),)
+            "fields": (("area", "region", "responsable"), "ubicacion")
         }),
         ("Metadatos de Auditoría", {
             "fields": (("created_at", "created_by_display"), ("updated_at", "updated_by_display"), "is_deleted")
@@ -767,13 +783,13 @@ class ImpresoraAdmin(AuditFieldsAdminMixin, SoftDeleteAdminMixin):
         "proveedor_imp__nombre",
         "created_by__username", "updated_by__username",
     )
-    autocomplete_fields = ("area", "region", "responsable", "proveedor_imp", "toneres_compatibles")
+    autocomplete_fields = ("area", "region", "responsable", "proveedor_imp", "toneres_compatibles", "ubicacion")
     date_hierarchy = "comprado_en"
     ordering = ("-created_at",)
     list_per_page = 50
     list_select_related = (
         "area", "region", "responsable",
-        "proveedor_imp",
+        "proveedor_imp", "ubicacion",
         "created_by", "updated_by",
     )
     readonly_fields = (
@@ -802,6 +818,7 @@ class ImpresoraAdmin(AuditFieldsAdminMixin, SoftDeleteAdminMixin):
         }),
         ("Inventario", {
             "fields": (
+                "ubicacion",
                 ("comprado_en", "codigo_qr"),
                 "descripcion",
                 "foto_upload", "limpiar_foto", "preview_foto",

@@ -238,9 +238,20 @@
                 <a href="/inventario/" class="nav-link {% if 'inventario' in request.path %}active{% endif %}">
                     <i class="fas fa-boxes"></i> Inventario
                 </a>
-                {% elif mod.key == 'sims' %}
-                <a href="/reportes/sims/" class="nav-link {% if 'sims' in request.path %}active{% endif %}">
+                <a href="/redes/" class="nav-link {% if 'redes' in request.path %}active{% endif %}">
+                    <i class="fas fa-network-wired"></i> Redes
+                </a>
+                <a href="/mantenimiento/registros/" class="nav-link {% if 'mantenimiento' in request.path %}active{% endif %}">
+                    <i class="fas fa-screwdriver-wrench"></i> Mantenimientos
+                </a>
+                <a href="/reportes/sims/" class="nav-link {% if 'sims' in request.path and 'lineas' not in request.path %}active{% endif %}">
                     <i class="fas fa-sim-card"></i> Consumos SIMs
+                </a>
+                <a href="/reportes/sims/lineas/" class="nav-link {% if 'sims/lineas' in request.path %}active{% endif %}">
+                    <i class="fas fa-list"></i> Gestión SIMs
+                </a>
+                <a href="/reportes/sims/dispositivos/" class="nav-link {% if 'sims/dispositivos' in request.path %}active{% endif %}">
+                    <i class="fas fa-hdd"></i> Dispositivos
                 </a>
                 {% elif mod.key == 'monitores' %}
                 <a href="/monitor/" class="nav-link {% if 'monitor' in request.path %}active{% endif %}">

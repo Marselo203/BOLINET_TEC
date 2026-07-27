@@ -1,0 +1,37 @@
+{% extends "base_sistemas.html" %}
+{% block title %}Categorías de componente{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+    <div>
+        <h1 class="h3 fw-bold"><i class="fas fa-tags me-2 text-primary"></i>Categorías de componente</h1>
+        <p class="text-muted mb-0">Tipos de pieza/periférico (RAM, Disco, Fuente…)</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'inventario:panel' %}" class="btn btn-outline-secondary"><i class="fas fa-arrow-left me-1"></i> Panel</a>
+        <a href="{% url 'inventario:categoria_create' %}" class="btn btn-primary shadow-sm"><i class="fas fa-plus me-1"></i> Nueva Categoría</a>
+    </div>
+</div>
+
+<div class="card shadow-sm border-0"><div class="card-body p-0"><div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+        <thead class="table-light"><tr>
+            <th>Nombre</th><th class="text-center">Componentes</th><th class="text-center">Acciones</th>
+        </tr></thead>
+        <tbody>
+        {% for item in items %}
+            <tr>
+                <td class="fw-medium">{{ item.nombre }}</td>
+                <td class="text-center"><span class="badge bg-success">{{ item.n_componentes }}</span></td>
+                <td class="text-center">
+                    <a href="{% url 'inventario:categoria_update' item.pk %}" class="btn btn-sm btn-outline-primary" title="Editar"><i class="fas fa-edit"></i></a>
+                    <a href="{% url 'inventario:categoria_delete' item.pk %}" class="btn btn-sm btn-outline-danger" title="Eliminar"><i class="fas fa-trash"></i></a>
+                </td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="3" class="text-center text-muted py-4"><i class="fas fa-inbox fa-2x mb-2 d-block"></i>No hay categorías registradas.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div></div></div>
+{% endblock %}

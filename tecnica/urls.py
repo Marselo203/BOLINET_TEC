@@ -6,6 +6,7 @@ from . import views_pdf
 app_name = 'tecnica'
 
 urlpatterns = [
+    path('', views.redirect_portal, name='index'),
     path('portal/', views.redirect_portal, name='portal'),
     
     # Rutas para Jefe

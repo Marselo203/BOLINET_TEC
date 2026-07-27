@@ -1,0 +1,137 @@
+{% extends "base_sistemas.html" %}
+{% block title %}Historial — {{ equipo }}{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+    <div>
+        <h1 class="h3 fw-bold">
+            <i class="fas fa-clock-rotate-left me-2 text-primary"></i>{{ equipo }}
+            <span class="badge bg-secondary text-capitalize align-middle ms-1">{{ tipo_equipo }}</span>
+        </h1>
+        <p class="text-muted mb-0">Ficha del equipo e historial completo de mantenimientos</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'mantenimiento:mantenimiento_list' %}" class="btn btn-outline-secondary"><i class="fas fa-arrow-left me-1"></i> Mantenimientos</a>
+        <a href="{% url 'mantenimiento:mantenimiento_create' %}?equipo={{ equipo_key }}" class="btn btn-primary shadow-sm"><i class="fas fa-plus me-1"></i> Nuevo Mantenimiento</a>
+    </div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-6 col-md-3"><div class="card shadow-sm border-0 h-100"><div class="card-body">
+        <div class="h3 fw-bold mb-0 text-primary">{{ total }}</div>
+        <small class="text-muted text-uppercase">Mantenimientos</small></div></div></div>
+    <div class="col-6 col-md-3"><div class="card shadow-sm border-0 h-100"><div class="card-body">
+        <div class="h3 fw-bold mb-0 text-success">{{ preventivos }}</div>
+        <small class="text-muted text-uppercase">Preventivos</small></div></div></div>
+    <div class="col-6 col-md-3"><div class="card shadow-sm border-0 h-100"><div class="card-body">
+        <div class="h3 fw-bold mb-0 text-warning">{{ correctivos }}</div>
+        <small class="text-muted text-uppercase">Correctivos</small></div></div></div>
+    <div class="col-6 col-md-3"><div class="card shadow-sm border-0 h-100"><div class="card-body">
+        <div class="h5 fw-bold mb-0">{{ ultimo.fecha|date:"d/m/Y"|default:"—" }}</div>
+        <small class="text-muted text-uppercase">Último mantenimiento</small></div></div></div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-4">
+        <div class="card shadow-sm border-0 h-100">
+            <div class="card-header bg-white fw-bold"><i class="fas fa-circle-info me-2 text-primary"></i>Información del Equipo</div>
+            <div class="card-body p-0">
+                <table class="table table-sm mb-0">
+                    <tbody>
+                    {% for label, valor in ficha %}
+                        <tr>
+                            <td class="text-muted small fw-bold" style="width:40%;">{{ label }}</td>
+                            <td>{{ valor }}</td>
+                        </tr>
+                    {% empty %}
+                        <tr><td class="text-muted text-center py-3">Sin información disponible.</td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-8">
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white fw-bold"><i class="fas fa-screwdriver-wrench me-2 text-primary"></i>Historial de Mantenimientos</div>
+            <div class="card-body p-0"><div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light"><tr>
+                        <th>Fecha</th><th class="text-center">Tipo</th><th>Técnico</th>
+                        <th>Materiales</th><th>Trabajos realizados</th><th class="text-center"></th>
+                    </tr></thead>
+                    <tbody>
+                    {% for m in mantenimientos %}
+                        <tr>
+                            <td class="text-nowrap">
+                                {{ m.fecha|date:"d/m/Y" }}
+                                {% if m.estado == 'Programado' %}<span class="badge bg-info text-dark ms-1">Programado</span>
+                                {% elif m.estado == 'En progreso' %}<span class="badge bg-warning text-dark ms-1">En progreso</span>
+                                {% elif m.estado == 'Realizado' %}<span class="badge bg-success ms-1"><i class="fas fa-check me-1"></i>Completado</span>{% endif %}
+                            </td>
+                            <td class="text-center">
+                                {% if m.tipo == 'Preventivo' %}<span class="badge bg-success">Preventivo</span>
+                                {% else %}<span class="badge bg-warning text-dark">Correctivo</span>{% endif %}
+                            </td>
+                            <td>{% firstof m.responsable.get_full_name m.responsable.username "—" %}</td>
+                            <td>{{ m.materiales|default:"—"|truncatechars:50 }}</td>
+                            <td>{{ m.descripcion|default:"—"|truncatechars:60 }}</td>
+                            <td class="text-center text-nowrap">
+                                {% if m.estado == 'Realizado' %}
+                                <a href="{% url 'mantenimiento:mantenimiento_detalle' m.pk %}" class="btn btn-sm btn-outline-secondary" title="Ver detalles"><i class="fas fa-eye"></i></a>
+                                <a href="{% url 'mantenimiento:mantenimiento_exportar_pdf' m.pk %}" class="btn btn-sm btn-outline-danger" target="_blank" title="Exportar PDF"><i class="fas fa-file-pdf"></i></a>
+                                {% else %}
+                                <a href="{% url 'mantenimiento:mantenimiento_update' m.pk %}" class="btn btn-sm btn-outline-primary" title="Tomar / editar"><i class="fas fa-edit"></i></a>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="6" class="text-center text-muted py-4">
+                            <i class="fas fa-inbox fa-2x mb-2 d-block"></i>Este equipo aún no tiene mantenimientos registrados.
+                        </td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div></div>
+        </div>
+
+        {% if tipo_equipo == 'pc' %}
+        <div class="card shadow-sm border-0 mt-3">
+            <div class="card-header bg-white fw-bold d-flex justify-content-between align-items-center">
+                <span><i class="fas fa-arrows-turn-to-dots me-2 text-primary"></i>Movimientos y cambios
+                    <small class="text-muted fw-normal">(ubicación, área, región, responsables y componentes)</small></span>
+                <a href="{% url 'inventario:movimiento_list' %}?equipo={{ equipo.pk }}" class="btn btn-sm btn-outline-primary">Ver todo</a>
+            </div>
+            <div class="card-body p-0"><div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light"><tr>
+                        <th>Fecha</th><th class="text-center">Cambio</th>
+                        <th>Antes</th><th>Después</th><th>Usuario</th>
+                    </tr></thead>
+                    <tbody>
+                    {% for mov in movimientos %}
+                        <tr>
+                            <td class="text-nowrap">{{ mov.fecha|date:"d/m/Y H:i" }}</td>
+                            <td class="text-center">
+                                {% if mov.campo == 'Componente' %}<span class="badge bg-info text-dark">{{ mov.campo }}</span>
+                                {% elif mov.campo == 'Responsable' %}<span class="badge bg-warning text-dark">{{ mov.campo }}</span>
+                                {% else %}<span class="badge bg-primary">{{ mov.campo }}</span>{% endif %}
+                            </td>
+                            <td>{{ mov.anterior|default:"—" }}</td>
+                            <td>{{ mov.nuevo|default:"—" }}</td>
+                            <td>{% firstof mov.usuario.get_full_name mov.usuario.username "—" %}</td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="5" class="text-center text-muted py-4">
+                            Sin movimientos registrados. Se anotan solos al editar el equipo o sus componentes.
+                        </td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div></div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

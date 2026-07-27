@@ -1,0 +1,115 @@
+{% extends "base_sistemas.html" %}
+{% block title %}Líneas SIM{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+    <div>
+        <h1 class="h3 fw-bold"><i class="fas fa-sim-card me-2 text-primary"></i>Líneas SIM</h1>
+        <p class="text-muted mb-0">Gestiona las líneas que los scrapers de ENTEL y TIGO procesan</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="/reportes/sims/" class="btn btn-outline-secondary"><i class="fas fa-chart-line me-1"></i> Consumos</a>
+        <a href="/reportes/sims/lineas/crear/" class="btn btn-primary shadow-sm"><i class="fas fa-plus me-1"></i> Nueva línea</a>
+    </div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-6 col-md-3"><div class="card shadow-sm border-0 h-100"><div class="card-body">
+        <div class="h3 fw-bold mb-0 text-primary">{{ total }}</div>
+        <small class="text-muted text-uppercase">Líneas (filtro)</small></div></div></div>
+    <div class="col-6 col-md-3"><div class="card shadow-sm border-0 h-100"><div class="card-body">
+        <div class="h3 fw-bold mb-0 text-success">{{ activas }}</div>
+        <small class="text-muted text-uppercase">Activas (se scrapean)</small></div></div></div>
+</div>
+
+<form method="get" class="card shadow-sm border-0 mb-3"><div class="card-body py-3">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-4">
+            <label class="form-label small mb-1">Buscar</label>
+            <input type="text" name="q" value="{{ filtro_q }}" class="form-control" placeholder="Instancia, código o plan">
+        </div>
+        <div class="col-md-4">
+            <label class="form-label small mb-1">Proveedor</label>
+            <select name="proveedor" class="form-select">
+                <option value="">Todos</option>
+                {% for p in proveedores %}
+                <option value="{{ p.pk }}" {% if filtro_proveedor == p.pk|stringformat:'s' %}selected{% endif %}>{{ p.nombre }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label small mb-1">Región</label>
+            <select name="region" class="form-select">
+                <option value="">Todas</option>
+                {% for r in regiones %}
+                <option value="{{ r.pk }}" {% if filtro_region == r.pk|stringformat:'s' %}selected{% endif %}>{{ r.nombre }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label small mb-1">Dispositivo</label>
+            <select name="dispositivo" class="form-select">
+                <option value="">Todos</option>
+                <option value="mochila" {% if filtro_dispositivo == 'mochila' %}selected{% endif %}>Mochila UM</option>
+                <option value="camara" {% if filtro_dispositivo == 'camara' %}selected{% endif %}>Cámara</option>
+                <option value="celular" {% if filtro_dispositivo == 'celular' %}selected{% endif %}>Celular</option>
+                <option value="roumod" {% if filtro_dispositivo == 'roumod' %}selected{% endif %}>Roumod</option>
+                <option value="none" {% if filtro_dispositivo == 'none' %}selected{% endif %}>No asignado</option>
+            </select>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label small mb-1">Plan</label>
+            <select name="plan" class="form-select">
+                <option value="">Todos</option>
+                {% for pl in planes %}
+                <option value="{{ pl }}" {% if filtro_plan == pl %}selected{% endif %}>{{ pl }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small mb-1">Estado</label>
+            <select name="activo" class="form-select">
+                <option value="">Todos</option>
+                <option value="1" {% if filtro_activo == '1' %}selected{% endif %}>Activas</option>
+                <option value="0" {% if filtro_activo == '0' %}selected{% endif %}>Inactivas</option>
+            </select>
+        </div>
+        <div class="col-md-2 d-flex gap-2">
+            <button type="submit" class="btn btn-primary w-100"><i class="fas fa-filter me-1"></i> Filtrar</button>
+            <a href="/reportes/sims/lineas/" class="btn btn-outline-secondary">Limpiar</a>
+        </div>
+    </div>
+</div></form>
+
+<div class="card shadow-sm border-0"><div class="card-body p-0"><div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+        <thead class="table-light"><tr>
+            <th>Instancia</th><th>Código SIM</th><th>Plan</th><th>Proveedor</th>
+            <th>Región</th><th>Dispositivo</th><th>Ubicación</th><th class="text-center">Activa</th><th class="text-center">Acciones</th>
+        </tr></thead>
+        <tbody>
+        {% for sim in items %}
+            <tr>
+                <td>{{ sim.instancia|default:"—" }}</td>
+                <td>{{ sim.sim_codigo|default:"—" }}</td>
+                <td>{{ sim.plan|default:"—" }}</td>
+                <td>{{ sim.proveedor.nombre|default:"—" }}</td>
+                <td>{{ sim.region.nombre|default:"—" }}</td>
+                <td>{{ sim.get_id_disp }}</td>
+                <td>{% if sim.sububicacion %}<span class="badge bg-info">{{ sim.sububicacion.nombre }}</span>{% else %}—{% endif %}</td>
+                <td class="text-center">
+                    {% if sim.activo %}<span class="badge bg-success">Sí</span>
+                    {% else %}<span class="badge bg-secondary">No</span>{% endif %}
+                </td>
+                <td class="text-center">
+                    <a href="/reportes/sims/lineas/{{ sim.pk }}/editar/" class="btn btn-sm btn-outline-primary" title="Editar"><i class="fas fa-edit"></i></a>
+                    <a href="/reportes/sims/lineas/{{ sim.pk }}/eliminar/" class="btn btn-sm btn-outline-danger" title="Eliminar"><i class="fas fa-trash"></i></a>
+                </td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="9" class="text-center text-muted py-4"><i class="fas fa-inbox fa-2x mb-2 d-block"></i>No hay líneas SIM registradas.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div></div></div>
+{% endblock %}

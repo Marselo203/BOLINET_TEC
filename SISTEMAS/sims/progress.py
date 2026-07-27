@@ -1,4 +1,5 @@
 # sims/progress.py
+import time
 from threading import Lock
 from typing import Dict, Any, Optional
 from django.core.cache import cache
@@ -14,6 +15,7 @@ def _merge(job_id: str, data: Dict[str, Any]) -> Dict[str, Any]:
     merged = {**prev, **data}
     if "status" not in merged:
         merged["status"] = "running"
+    merged["updated_at"] = time.time()  # heartbeat: permite detectar runs colgados
     cache.set(key, merged, DEFAULT_TTL)
     return merged
 
