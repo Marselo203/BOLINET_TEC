@@ -107,7 +107,7 @@ ALL_MODULES = [
                 'key': 'mantenimiento',
                 'name': 'Mantenimiento',
                 'icon': 'fas fa-tools',
-                'url': '/mantenimiento/',
+                'url': '/mantenimiento/registros/',
                 'description': 'Control y registro de mantenimientos.',
                 'color': '#00D17A',
             },

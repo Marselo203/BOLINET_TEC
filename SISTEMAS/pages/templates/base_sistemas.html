@@ -231,7 +231,7 @@
 
             {% for mod in user_token.modules %}
                 {% if mod.key == 'mantenimiento' %}
-                <a href="/mantenimiento/" class="nav-link {% if 'mantenimiento' in request.path %}active{% endif %}">
+                <a href="/mantenimiento/registros/" class="nav-link {% if 'mantenimiento' in request.path %}active{% endif %}">
                     <i class="fas fa-tools"></i> Mantenimiento
                 </a>
                 {% elif mod.key == 'sistemas' %}

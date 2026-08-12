@@ -1,11 +1,12 @@
 # mantenimiento/urls.py
 from django.urls import path
+from django.views.generic import RedirectView
 from . import views
 
 app_name = "mantenimiento"
 
 urlpatterns = [
-    path("", views.inventario, name="inventario"),
+    path("", RedirectView.as_view(pattern_name="mantenimiento:mantenimiento_list", permanent=False), name="inventario"),
 
     # Registro de mantenimientos (polimórfico)
     path("registros/", views.mantenimiento_list, name="mantenimiento_list"),

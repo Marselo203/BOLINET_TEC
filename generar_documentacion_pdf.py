@@ -238,7 +238,7 @@ def build_content():
         ["Técnica", "/tecnica/", "Mantenimientos e inventario del área técnica"],
         ["SISTEMAS", "/", "Dashboard, SIMs, monitores de streaming"],
         ["SIMs", "/reportes/sims/", "Consumo de datos, scrapers Entel y Tigo"],
-        ["Mantenimiento", "/mantenimiento/", "Mantenimiento interno del área Sistemas"],
+        ["Mantenimiento", "/mantenimiento/registros/", "Mantenimiento interno del área Sistemas"],
         ["Monitores", "/monitor/", "Monitoreo de señales RTMP en tiempo real"],
         ["Admin", "/admin/", "Panel de administración Django"],
     ]
