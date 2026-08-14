@@ -274,7 +274,7 @@ def mantenimiento_list(request):
         'total_registros': qs.count(),
         'programados_pendientes': Mantenimiento.objects.filter(
             is_deleted=False, estado='Programado').count(),
-        'tecnicos': get_user_model().objects.filter(groups__name='Sistemas').order_by('username'),
+        'tecnicos': get_user_model().objects.filter(groups__name='Sistemas').exclude(username='admin').order_by('username'),
         'filtro_tipo': filtros['tipo'],
         'filtro_estado': filtros['estado'],
         'filtro_responsable': filtros['responsable'],
