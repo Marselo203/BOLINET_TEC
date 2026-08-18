@@ -43,10 +43,6 @@ class Mantenimiento(TimeStampedSoftDelete, models.Model):
     descripcion = models.TextField(
         blank=True, null=True, verbose_name="Trabajos realizados"
     )
-    materiales = models.TextField(
-        blank=True, null=True,
-        verbose_name="Equipo, material e insumos utilizados",
-    )
     responsable = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,

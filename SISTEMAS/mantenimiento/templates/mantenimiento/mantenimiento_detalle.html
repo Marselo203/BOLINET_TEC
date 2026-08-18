@@ -45,7 +45,6 @@
                 <tr><td class="text-muted small fw-bold">Estado</td><td>{{ obj.estado }}</td></tr>
                 <tr><td class="text-muted small fw-bold">Responsable</td>
                     <td>{% firstof obj.responsable.get_full_name obj.responsable.username "—" %}</td></tr>
-                <tr><td class="text-muted small fw-bold">Materiales / insumos</td><td>{{ obj.materiales|default:"—"|linebreaksbr }}</td></tr>
                 <tr><td class="text-muted small fw-bold">Trabajos realizados</td><td>{{ obj.descripcion|default:"—"|linebreaksbr }}</td></tr>
             </tbody>
         </table>

@@ -21,6 +21,9 @@ def user_has_full_tecnica_scope(user) -> bool:
         return False
     if user.is_superuser:
         return True
+    prof = getattr(user, 'profile', None)
+    if prof and getattr(prof, 'vision_global_tecnica', False):
+        return True
     return user.groups.filter(name__in=FULL_SCOPE_GROUPS).exists()
 
 

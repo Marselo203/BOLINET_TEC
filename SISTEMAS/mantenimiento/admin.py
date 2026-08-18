@@ -34,7 +34,6 @@ class MantenimientoAdmin(AuditFieldsAdminMixin):
             "fields": (
                 ("fecha", "tipo"),
                 "descripcion",
-                "materiales",
                 "responsable",
             )
         }),

@@ -69,11 +69,6 @@
                         {{ form.descripcion }}
                         {% for e in form.descripcion.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
                     </div>
-                    <div>
-                        <label class="form-label fw-medium" for="{{ form.materiales.id_for_label }}">{{ form.materiales.label }}</label>
-                        {{ form.materiales }}
-                        {% for e in form.materiales.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
-                    </div>
                 </div>
             </div>
 

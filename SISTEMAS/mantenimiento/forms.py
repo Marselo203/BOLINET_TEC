@@ -28,12 +28,11 @@ class MantenimientoForm(forms.ModelForm):
         model = Mantenimiento
         # estado y responsable los fija la vista: el responsable siempre es
         # quien está logueado y el estado depende del botón pulsado.
-        fields = ['fecha', 'tipo', 'descripcion', 'materiales']
+        fields = ['fecha', 'tipo', 'descripcion']
         widgets = {
             'fecha': forms.DateInput(attrs=_DATE),
             'tipo': forms.Select(attrs=_SELECT_PLAIN),
             'descripcion': forms.Textarea(attrs=_TEXTAREA),
-            'materiales': forms.Textarea(attrs=_TEXTAREA),
         }
 
     def __init__(self, *args, **kwargs):

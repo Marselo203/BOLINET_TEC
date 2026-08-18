@@ -44,6 +44,11 @@ class UserProfile(models.Model):
             'mantenimientos e informes de turno a esta región. Dejar vacío hasta asignar.'
         ),
     )
+    vision_global_tecnica = models.BooleanField(
+        default=False,
+        verbose_name='Visión Global (Técnica)',
+        help_text='Si está marcado, el técnico podrá ver el inventario y mantenimientos de todas las regiones.',
+    )
 
     class Meta:
         verbose_name = 'Perfil de usuario'

@@ -33,7 +33,7 @@
 
 <div class="row g-3">
     <div class="col-lg-4">
-        <div class="card shadow-sm border-0 h-100">
+        <div class="card shadow-sm border-0">
             <div class="card-header bg-white fw-bold"><i class="fas fa-circle-info me-2 text-primary"></i>Información del Equipo</div>
             <div class="card-body p-0">
                 <table class="table table-sm mb-0">
@@ -50,6 +50,39 @@
                 </table>
             </div>
         </div>
+
+        {% if tipo_equipo == 'pc' %}
+        <div class="card shadow-sm border-0 mt-3">
+            <div class="card-header bg-white fw-bold"><i class="fas fa-memory me-2 text-primary"></i>Componentes Asignados</div>
+            <div class="card-body p-0">
+                <ul class="list-group list-group-flush small">
+                    {% regroup equipo.componentes.all by categoria.nombre as categorias_list %}
+                    {% for cat in categorias_list %}
+                        <li class="list-group-item bg-light text-muted fw-bold py-1">{{ cat.grouper|default:"Otros" }}</li>
+                        {% for c in cat.list %}
+                            <li class="list-group-item py-1">
+                                {{ c.marca|default:"" }} {{ c.modelo|default:"" }} 
+                                <span class="text-muted">({{ c.nserie|default:"S/N" }})</span>
+                            </li>
+                        {% endfor %}
+                    {% endfor %}
+                    
+                    {% if equipo.accesorios.all %}
+                        <li class="list-group-item bg-light text-muted fw-bold py-1">Accesorios</li>
+                        {% for a in equipo.accesorios.all %}
+                            <li class="list-group-item py-1">
+                                {{ a.tipo|default:"Accesorio" }}: {{ a.marca|default:"" }} {{ a.modelo|default:"" }}
+                            </li>
+                        {% endfor %}
+                    {% endif %}
+                    
+                    {% if not equipo.componentes.all and not equipo.accesorios.all %}
+                        <li class="list-group-item text-center text-muted py-3">Sin componentes asignados.</li>
+                    {% endif %}
+                </ul>
+            </div>
+        </div>
+        {% endif %}
     </div>
 
     <div class="col-lg-8">
@@ -59,7 +92,7 @@
                 <table class="table table-hover align-middle mb-0">
                     <thead class="table-light"><tr>
                         <th>Fecha</th><th class="text-center">Tipo</th><th>Técnico</th>
-                        <th>Materiales</th><th>Trabajos realizados</th><th class="text-center"></th>
+                        <th>Trabajos realizados</th><th class="text-center"></th>
                     </tr></thead>
                     <tbody>
                     {% for m in mantenimientos %}
@@ -75,7 +108,6 @@
                                 {% else %}<span class="badge bg-warning text-dark">Correctivo</span>{% endif %}
                             </td>
                             <td>{% firstof m.responsable.get_full_name m.responsable.username "—" %}</td>
-                            <td>{{ m.materiales|default:"—"|truncatechars:50 }}</td>
                             <td>{{ m.descripcion|default:"—"|truncatechars:60 }}</td>
                             <td class="text-center text-nowrap">
                                 {% if m.estado == 'Realizado' %}

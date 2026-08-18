@@ -436,7 +436,7 @@ def mantenimiento_exportar_pdf(request, pk):
     ]
     filas = [(
         obj.fecha.strftime('%d/%m/%Y'), obj.tipo, equipo_txt,
-        _nombre_usuario(obj.responsable), obj.materiales or "—", obj.descripcion or "—",
+        _nombre_usuario(obj.responsable), obj.descripcion or "—",
     )]
     return _reporte_pdf(titulo, meta, filas, f'mantenimiento_{obj.pk}')
 
@@ -501,7 +501,6 @@ def _datos_reporte(request):
         i.tipo,
         f"{i.content_type.model.capitalize()}: {i.dispositivo or '(no encontrado)'}",
         _nombre_usuario(i.responsable),
-        i.materiales or "—",
         i.descripcion or "—",
     ) for i in items]
 
@@ -510,7 +509,7 @@ def _datos_reporte(request):
     return titulo, meta, filas, filename
 
 
-ENCABEZADOS = ("Fecha", "Tipo", "Equipo", "Técnico", "Materiales", "Trabajos realizados")
+ENCABEZADOS = ("Fecha", "Tipo", "Equipo", "Técnico", "Trabajos realizados")
 
 # Paleta corporativa (misma de base_sistemas.html / tecnica/views_pdf.py)
 AZUL = '#00A7FF'       # Bolivisión Blue (primario de SISTEMAS)
@@ -597,7 +596,7 @@ def _reporte_pdf(titulo, meta, filas, filename):
     data = [ENCABEZADOS] + [
         [Paragraph(str(c), st_celda) for c in fila] for fila in filas
     ]
-    tabla = Table(data, colWidths=[2.2*cm, 2.4*cm, 5.5*cm, 4*cm, 6*cm, 7*cm], repeatRows=1)
+    tabla = Table(data, colWidths=[2.2*cm, 2.4*cm, 5.5*cm, 4*cm, 13*cm], repeatRows=1)
     tabla.setStyle(TableStyle([
         ('BACKGROUND', (0, 0), (-1, 0), azul),
         ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
