@@ -55,6 +55,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "mantenimiento.apps.MantenimientoConfig",
     "tecnica.apps.TecnicaConfig",
+    "operaciones.apps.OperacionesConfig",
     "django.contrib.postgres",
     "Monitores",
     "impresoras.apps.ImpresorasConfig",
@@ -87,6 +88,7 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "core.middleware.NoCacheMiddleware",   # ← previene cache post-logout
+    "tecnica.middleware.TecnicaAuditMiddleware", # ponytail: native middleware to log everything in one go instead of touching 20 views
 ]
 
 ROOT_URLCONF = 'core.urls'

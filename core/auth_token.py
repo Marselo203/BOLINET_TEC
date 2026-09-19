@@ -16,6 +16,8 @@ GROUP_REDIRECT_MAP = [
     ('Visualizadores',     'tecnica:tecnico_dashboard',    False),
     ('Jefe_de_Sistemas',   'dashboard',                    True),
     ('Sistemas',           'dashboard',                    False),
+    ('Jefe_de_Operaciones', 'operaciones:dashboard',       True),
+    ('Operaciones',        'operaciones:dashboard',        False),
     # ── Add new areas below ──
     # ('Jefe_de_Contabilidad', 'contabilidad:jefe_dashboard', True),
     # ('Contabilidad',         'contabilidad:dashboard',      False),
@@ -137,6 +139,24 @@ ALL_MODULES = [
         'description': 'Panel de administración Django.',
         'color': '#6b7280',
     },
+    {
+        'key': 'operaciones',
+        'name': 'Operaciones',
+        'icon': 'fas fa-clipboard-check',
+        'url': '/operaciones/dashboard/',
+        'description': 'Gestión del área de Operaciones.',
+        'color': '#FFC107',
+        'submodules': [
+            {
+                'key': 'operaciones_reportes',
+                'name': 'Reportes de Seguridad',
+                'icon': 'fas fa-shield-alt',
+                'url': '/operaciones/dashboard/',
+                'description': 'Panel de reportes diarios de seguridad.',
+                'color': '#FFC107',
+            }
+        ]
+    },
 ]
 
 # Group → module mapping
@@ -144,13 +164,15 @@ ALL_MODULES = [
 # Jefe_de_Sistemas: acceso a TODO (supervisa todas las áreas)
 # Sistemas: solo módulos del directorio SISTEMAS (no tecnica)
 GROUP_MODULE_MAP = {
-    'Jefe_de_Sistemas': ['sistemas', 'tecnica', 'admin'],
+    'Jefe_de_Sistemas': ['sistemas', 'tecnica', 'operaciones', 'admin'],
     'Sistemas':          ['sistemas'],
-    'Admin':             ['sistemas', 'tecnica', 'admin'],
-    'Administradores':   ['sistemas', 'tecnica', 'admin'],
+    'Admin':             ['sistemas', 'tecnica', 'operaciones', 'admin'],
+    'Administradores':   ['sistemas', 'tecnica', 'operaciones', 'admin'],
     'Jefe de Técnica':   ['tecnica'],
     'Técnicos':          ['tecnica'],
     'Visualizadores':    ['tecnica'],
+    'Jefe_de_Operaciones': ['operaciones'],
+    'Operaciones':       ['operaciones'],
 }
 
 

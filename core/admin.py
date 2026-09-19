@@ -30,6 +30,13 @@ class UserProfileInline(admin.StackedInline):
 class UserAdmin(BaseUserAdmin):
     inlines = (UserProfileInline,)
 
+    def get_inline_instances(self, request, obj=None):
+        # ponytail: avoid duplicate creation error (signal vs inline).
+        # if obj is None (creating new user), hide inline.
+        if not obj:
+            return []
+        return super().get_inline_instances(request, obj)
+
 
 # Re-register User with the new admin
 admin.site.unregister(User)

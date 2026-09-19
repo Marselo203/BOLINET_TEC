@@ -38,9 +38,8 @@ urlpatterns = [
     path("reportes/sims/", include("sims.urls")),  # Aquí se incluyen las rutas de 'sims'
     path("api/", include(api_router.urls)),
     path("mantenimiento/", include("mantenimiento.urls")),
-
-    #path("mantenimientos/",include("manteniemiento.urls")),
     path("tecnica/", include("tecnica.urls")),
+    path("operaciones/", include("operaciones.urls")),
     path("monitor/", include("Monitores.urls")),
     path("impresoras/", include("impresoras.urls")),
 ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
