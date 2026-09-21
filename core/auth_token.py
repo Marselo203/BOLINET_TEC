@@ -55,6 +55,7 @@ ALL_MODULES = [
     {
         'key': 'tecnica',
         'name': 'Técnica',
+        'app_label': 'tecnica',
         'icon': 'fas fa-network-wired',
         'url': '/tecnica/',
         'description': 'Portal de Gestión Técnica',
@@ -83,6 +84,7 @@ ALL_MODULES = [
     {
         'key': 'sistemas',
         'name': 'SISTEMAS',
+        'app_label': 'core',
         'icon': 'fas fa-cube',
         'url': '/',
         'description': 'Dashboard de sistemas, inventario y reportes.',
@@ -134,6 +136,7 @@ ALL_MODULES = [
     {
         'key': 'admin',
         'name': 'Administración',
+        'app_label': 'auth',
         'icon': 'fas fa-cog',
         'url': '/admin/',
         'description': 'Panel de administración Django.',
@@ -142,6 +145,7 @@ ALL_MODULES = [
     {
         'key': 'operaciones',
         'name': 'Operaciones',
+        'app_label': 'operaciones',
         'icon': 'fas fa-clipboard-check',
         'url': '/operaciones/dashboard/',
         'description': 'Gestión del área de Operaciones.',
@@ -189,8 +193,12 @@ def get_allowed_modules(user, groups, is_staff):
     filtered_modules = []
     
     for m in ALL_MODULES:
+        # Verifica si el usuario tiene algún permiso a nivel de modelo para la app asociada a este módulo
+        app_label = m.get('app_label')
+        has_django_perm = user.has_module_perms(app_label) if app_label else False
+        
         # Check if user has access to the main module
-        has_main_access = is_staff or user.is_superuser or (m['key'] in allowed_keys)
+        has_main_access = is_staff or user.is_superuser or (m['key'] in allowed_keys) or has_django_perm
         
         if has_main_access:
             m_copy = dict(m)
@@ -200,7 +208,7 @@ def get_allowed_modules(user, groups, is_staff):
                 else:
                     m_copy['submodules'] = [
                         sub for sub in m_copy['submodules'] 
-                        if not sub.get('roles') or any(g in sub.get('roles', []) for g in groups)
+                        if not sub.get('roles') or any(g in sub.get('roles', []) for g in groups) or has_django_perm
                     ]
                 
                 # Only include the group module if there are submodules available, 

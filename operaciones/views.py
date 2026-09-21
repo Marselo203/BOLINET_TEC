@@ -52,10 +52,9 @@ def reporte_detalle(request, pk):
         for area, checks in checklist.items():
             checklist_list.append({
                 'area_nombre': area.replace('_', ' ').title(),
-                'equipos_apagados': checks.get('equipos_apagados', False),
-                'garrafas_gas': checks.get('garrafas_gas', False),
+                'equipos': checks.get('equipos', False),
+                'garrafas': checks.get('garrafas', None), # None means not applicable for this area
                 'luces_ambiente': checks.get('luces_ambiente', False),
-                'luces_apagadas': checks.get('luces_apagadas', False),
             })
             
     context = {
@@ -101,21 +100,24 @@ def reporte_pdf(request, pk):
         except:
             checklist = {}
             
-    data = [['Área', 'Equipos Apagados', 'Garrafas Gas', 'Luces Ambiente', 'Luces Apagadas']]
+    data = [['Área', 'Equipos', 'Garrafas', 'Luces Ambiente']]
     
     for area, checks in checklist.items():
         area_nombre = area.replace('_', ' ').title()
         
+        garrafas_str = "N/A"
+        if 'garrafas' in checks:
+            garrafas_str = "Sí" if checks.get('garrafas') else "No"
+
         row = [
             Paragraph(area_nombre, normal_style),
-            "Sí" if checks.get('equipos_apagados') else "No",
-            "Sí" if checks.get('garrafas_gas') else "No",
-            "Sí" if checks.get('luces_ambiente') else "No",
-            "Sí" if checks.get('luces_apagadas') else "No"
+            "Sí" if checks.get('equipos') else "No",
+            garrafas_str,
+            "Sí" if checks.get('luces_ambiente') else "No"
         ]
         data.append(row)
         
-    table = Table(data, colWidths=[5*cm, 3*cm, 3*cm, 3*cm, 3*cm])
+    table = Table(data, colWidths=[5*cm, 3.5*cm, 3.5*cm, 4*cm])
     table.setStyle(TableStyle([
         ('BACKGROUND', (0, 0), (-1, 0), colors.grey),
         ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),

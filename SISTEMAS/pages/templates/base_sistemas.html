@@ -291,7 +291,7 @@
                     </div>
                     <div style="overflow: hidden;">
                         <small class="d-block text-white fw-bold text-truncate">{{ user.first_name|default:user.username }}</small>
-                        <small style="font-size: 0.75rem;">Conectado</small>
+                        <small style="font-size: 0.75rem;">{{ user.profile.cargo|default:"Sin cargo" }}</small>
                     </div>
                 </div>
                 <form action="{% url 'logout' %}" method="post">

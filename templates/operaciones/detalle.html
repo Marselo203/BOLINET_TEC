@@ -58,10 +58,9 @@
                     <thead class="table-light">
                         <tr>
                             <th scope="col" class="px-4">Área</th>
-                            <th scope="col" class="text-center">Equipos Apagados</th>
-                            <th scope="col" class="text-center">Garrafas Gas</th>
+                            <th scope="col" class="text-center">Equipos</th>
+                            <th scope="col" class="text-center">Garrafas</th>
                             <th scope="col" class="text-center">Luces Ambiente</th>
-                            <th scope="col" class="text-center">Luces Apagadas</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -69,16 +68,17 @@
                         <tr>
                             <td class="px-4 text-capitalize fw-semibold">{{ area_data.area_nombre }}</td>
                             <td class="text-center">
-                                {% if area_data.equipos_apagados %}<span class="badge bg-success">Sí</span>{% else %}<span class="badge bg-danger">No</span>{% endif %}
+                                {% if area_data.equipos %}<span class="badge bg-success">Sí</span>{% else %}<span class="badge bg-danger">No</span>{% endif %}
                             </td>
                             <td class="text-center">
-                                {% if area_data.garrafas_gas %}<span class="badge bg-success">Sí</span>{% else %}<span class="badge bg-danger">No</span>{% endif %}
+                                {% if area_data.garrafas is not None %}
+                                    {% if area_data.garrafas %}<span class="badge bg-success">Sí</span>{% else %}<span class="badge bg-danger">No</span>{% endif %}
+                                {% else %}
+                                    <span class="badge bg-secondary">N/A</span>
+                                {% endif %}
                             </td>
                             <td class="text-center">
                                 {% if area_data.luces_ambiente %}<span class="badge bg-success">Sí</span>{% else %}<span class="badge bg-danger">No</span>{% endif %}
-                            </td>
-                            <td class="text-center">
-                                {% if area_data.luces_apagadas %}<span class="badge bg-success">Sí</span>{% else %}<span class="badge bg-danger">No</span>{% endif %}
                             </td>
                         </tr>
                         {% empty %}

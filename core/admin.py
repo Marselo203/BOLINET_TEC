@@ -24,7 +24,7 @@ class UserProfileInline(admin.StackedInline):
     can_delete = False
     verbose_name = 'Perfil de Seguridad'
     verbose_name_plural = 'Perfil de Seguridad'
-    fields = ('force_password_change', 'region', 'vision_global_tecnica')
+    fields = ('cargo', 'force_password_change', 'region', 'vision_global_tecnica')
 
 
 class UserAdmin(BaseUserAdmin):

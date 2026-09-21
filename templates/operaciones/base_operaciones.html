@@ -235,7 +235,7 @@
                     </div>
                     <div>
                         <small class="d-block text-white fw-bold">{{ user.first_name }}</small>
-                        <small style="font-size: 0.75rem;">{{ user.groups.all.0.name }}</small>
+                        <small style="font-size: 0.75rem;">{{ user.profile.cargo|default:"Sin cargo" }}</small>
                     </div>
                 </div>
                 
