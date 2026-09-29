@@ -844,3 +844,16 @@ class Impresora(TimeStampedSoftDelete):
 
 
 
+
+class ConsumoStarlink(AuditFieldsMixin, models.Model):
+    id = models.BigAutoField(primary_key=True)
+    fecha = models.DateField()
+    hora = models.TimeField()
+    consumo_acumulado = models.FloatField(help_text="Consumo total del ciclo (GB)")
+    consumo_diario = models.FloatField(help_text="Consumo de las últimas 24h (GB)", default=0.0)
+    limite = models.FloatField(default=480.0, help_text="Límite mensual (GB)")
+    
+    class Meta:
+        db_table = "consumo_starlink"
+        verbose_name = "Consumo Starlink"
+        verbose_name_plural = "Consumos Starlink"

@@ -931,3 +931,27 @@ def dispositivo_delete(request, tipo, pk):
     return render(request, "mantenimiento/confirm_delete.html", {
         "obj": obj, "tipo": label, "cancel_url": "sims:dispositivos_list",
     })
+
+@csrf_exempt
+def start_axs(request):
+    logger.info("Entré a la vista start_axs con el usuario %s", request.user)
+    security_logger.info(f"User {request.user} started AXS task")
+
+    headless = request.POST.get('headless') in ('1', 'true', 'True', 'on', 'yes')
+    job_id = tasks.start_axs(headless=headless, actor="ui" if request.user.is_authenticated else "ui-anon")
+    return JsonResponse({"job_id": job_id})
+
+def sims_start_axs(request):
+    logger.info("Entré a la vista sims_start_axs con el usuario %s", request.user)
+    if request.method != "POST":
+        return JsonResponse({"error": "Método no permitido"}, status=405)
+    headless = request.POST.get("headless", "true") == "true"
+    
+    # Inicia la tarea y obtiene el job_id
+    job_id = tasks.start_axs(headless=headless, actor="ui" if request.user.is_authenticated else "ui-anon")
+    
+    # Retorna un JSON con el estado de inicio
+    return JsonResponse({
+        "status": "started",
+        "job_id": job_id
+    })

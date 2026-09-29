@@ -50,3 +50,19 @@ def start_tigo(*, headless=True, engine="selenium", actor="manual", sync=False):
     t.start()
     logger.info("TIGO (%s) lanzado por %s con job_id=%s (background=%s)", engine, actor, job_id, not sync)
     return job_id
+
+def start_axs(*, headless=True, engine="selenium", actor="manual", sync=False):
+    job_id = str(uuid.uuid4())
+    from sims.scraperAXS import run_axs
+    
+    scraper_fn = run_axs
+    kwargs = {"headless": headless}
+
+    if sync:
+        _safe(scraper_fn, job_id, **kwargs)
+        return job_id
+    t = Thread(target=_safe, args=(scraper_fn, job_id), kwargs=kwargs)
+    t.daemon = False
+    t.start()
+    logger.info("AXS lanzado por %s con job_id=%s (background=%s)", actor, job_id, not sync)
+    return job_id

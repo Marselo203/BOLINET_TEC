@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(awk '/class Responsables/,/^class [A-Z].*:/' core/models.py)",
+      "Bash(dpkg -l)",
+      "Bash(sudo apt-get install -y tesseract-ocr tesseract-ocr-spa)",
+      "Bash(tesseract --version)",
+      "Bash(grep -rniE \"\\(password|passwd|secret|api_key|apikey|token|pwd|credential\\)\\\\s*[:=]\\\\s*['\\\\\"][^'\\\\\"]{3,}['\\\\\"]\" --include=\"*.py\" .)"
+    ]
+  }
+}

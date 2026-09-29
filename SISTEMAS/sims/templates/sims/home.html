@@ -291,8 +291,21 @@
   const devImgTigo = $('devImgTigo');
   const badgeTigo = $('badgeTigo');
 
+  const btnAxs = $('btnAxs');
+  const statusAxs = $('statusAxs');
+  const barAxs = $('barAxs');
+  const barWrapAxs = $('barWrapAxs');
+  const logAxs = $('logAxs');
+  const stepsListAxs = $('stepsListAxs');
+  const devWrapAxs = $('devWrapAxs');
+  const devImgAxs = $('devImgAxs');
+  const badgeAxs = $('badgeAxs');
+  let pollAxs = null;
+
+
   let pollEntel = null;
   let pollTigo = null;
+let pollAxs = null;
   const rowIndexEntel = new Map();
 
   function resetEntelUI() {
@@ -330,6 +343,21 @@
     // Switch to action tab
     new bootstrap.Tab($('tigo-steps-tab')).show();
   }
+
+  function resetAxsUI() {
+    statusAxs.style.display = 'block';
+    barWrapAxs.style.display = 'flex';
+    barAxs.style.width = '0%';
+    statusAxs.textContent = 'Lanzando AXS...';
+    logAxs.textContent = '';
+    stepsListAxs.innerHTML = '';
+    devWrapAxs.style.display = 'none';
+    devImgAxs.src = '';
+    badgeAxs.className = 'badge bg-danger text-white rounded-pill px-3 py-2';
+    badgeAxs.textContent = 'Ejecutando';
+    new bootstrap.Tab($('axs-steps-tab')).show();
+  }
+
 
   function addStep(container, step, level = 'INFO') {
     const div = document.createElement('div');
